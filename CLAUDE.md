@@ -4,11 +4,24 @@ Monorepo. `apps/universal` is the product (Expo SDK 57, NativeWind 4, Tailwind 3
 `apps/api` is the backend; everything shared lives in `packages/*`.
 
 ```
-pnpm check          lint + typecheck + test (run before calling anything done)
-pnpm build:tokens   regenerate the token preset after editing packages/design-tokens
-pnpm gen:i18n-keys  regenerate keys.generated.ts after adding catalogue strings
-pnpm i18n:check     assert en / ar / en-XA catalogues agree
+bash scripts/test-changed.sh   targeted tests for this branch's changes (run before every push)
+pnpm build:tokens              regenerate the token preset after editing packages/design-tokens
+pnpm gen:i18n-keys             regenerate keys.generated.ts after adding catalogue strings
+pnpm i18n:check                assert en / ar / en-XA catalogues agree
 ```
+
+### Testing — targeted here, full suite in the cloud
+
+- **Never run the full suite on this machine**: no `pnpm check`, no `pnpm test`, no bare
+  `php artisan test`. It runs once per PR in a Claude cloud session (`scripts/cloud-ci.sh`, driven
+  by the "Healthy360 CI" scheduled task, `scripts/cloud-ci-task.md`). GitHub Actions no longer runs
+  it.
+- **Before every push**: `bash scripts/test-changed.sh`, then `git pull --rebase` (the cloud run may
+  have pushed a fix to the branch), then push.
+- **PRs go into `dev` as drafts** (`gh pr create --draft --base dev`) while work continues. When
+  the branch is done, `gh pr ready <n>` starts the cloud run. It fixes what it can on the branch
+  and comments a ✅/❌ table on the PR. Adding the `run-tests` label reruns it.
+- Merging into `dev` and `dev → main` run no tests, only `deploy.yml`.
 
 ---
 
@@ -256,6 +269,13 @@ a place a palette change does not reach, and ESLint rejects it.
 
 ### The structural layer already exists
 
+**Where components live, and which one to use, is `.claude/rules/components.md`** — shared parts go
+in `packages/design-system`, never in a feature folder; check `/showcase-components` before building.
+Every "pick a value" dropdown is `Select` (`trigger="pill"` on a toolbar); every button is `Button`
+or `IconButton`; a status label is `Badge`; a tick is `Checkbox`; a choice is `ChoiceChips` or
+`ChoiceRow`; tabs are `Tabs` strip (page views) or segmented (toggles); steps are `Tabs` pills (a form's
+sections) or `StatusSteps` (a record's progress); a day is `DatePicker` (`trigger="pill"` on a toolbar); a table is `DataTable` (`lines` for a form's own rows); a list's toolbar is `LensBar` (`FigureChips` for counts alone); any other page opens with `PageHeader`. The admin look comes from `AreaLookScope look="desk"` in the area's layout.
+
 The wellness-green handoff's component phase shipped. Use these rather than rebuilding:
 
 | Need                                                                    | Use                                                                    |
@@ -266,8 +286,8 @@ The wellness-green handoff's component phase shipped. Use these rather than rebu
 | Page opening with weight — the canopy band (`/kitchens`, `/dietitians`) | `apps/universal/src/ui/page-hero.tsx`                                  |
 | Storefront opening — canopy panel beside a photo                        | `apps/universal/src/ui/storefront-hero.tsx`                            |
 | Account menu / any popover with a button trigger                        | `Popover` `triggerVariant="button"` `align="end"`                      |
-| One-row filter/sort/count bar                                           | `marketplace/toolbar-row.tsx`, `kitchen-admin/list-toolbar.tsx`        |
+| One-row filter/sort/count bar                                           | admin: `LensBar` (design system); shop: `marketplace/toolbar-row.tsx`  |
 | Machine-generated content band                                          | `ui/ai-surface.tsx`                                                    |
 
-Then: shells → screens. Update `screens/showcase-screen.tsx` in the same commit as any component
-change — a component change that has not reached `/showcase` is not done.
+Then: shells → screens. Update `screens/components-showcase-screen.tsx` in the same commit as any
+component change — a component change that has not reached `/showcase-components` is not done.
