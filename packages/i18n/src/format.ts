@@ -31,6 +31,13 @@ export interface Formatter {
     formatDate(value: Date | string | number, options?: Intl.DateTimeFormatOptions): string;
     /** Relative time between `value` and `now` (defaults to the current instant). */
     formatRelativeTime(value: Date | string | number, now?: Date | number): string;
+    /**
+     * A country's name in the reader's language, from its ISO 3166-1 alpha-2 code (`AE` → "United
+     * Arab Emirates"). The code itself where the runtime has no names for it.
+     */
+    formatRegionName(code: string): string;
+    /** A currency's name in the reader's language, from its ISO 4217 code (`AED` → "UAE Dirham"). */
+    formatCurrencyName(code: string): string;
 }
 
 /**
@@ -72,11 +79,38 @@ const RELATIVE_UNITS: ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]> = [
     ['second', 1000],
 ];
 
+/**
+ * `Intl.DisplayNames` for one kind of code, or null where the runtime lacks it.
+ *
+ * Hermes ships without `Intl.DisplayNames`, and a phone build must still draw the field, so the
+ * caller falls back to the code rather than throwing.
+ */
+function displayNames(locale: string, type: 'region' | 'currency'): Intl.DisplayNames | null {
+    if (typeof Intl.DisplayNames !== 'function') return null;
+    try {
+        return new Intl.DisplayNames([locale], { type, fallback: 'code' });
+    } catch {
+        return null;
+    }
+}
+
+function nameOf(names: Intl.DisplayNames | null, code: string): string {
+    if (names === null) return code;
+    try {
+        return names.of(code) ?? code;
+    } catch {
+        return code;
+    }
+}
+
 export function createFormatter(options: FormatterOptions): Formatter {
     const numberingSystem = options.numberingSystem ?? DEFAULT_NUMBERING_SYSTEM;
     const resolvedLocale = withNumberingSystem(options.locale, numberingSystem);
     const dateDefaults: Intl.DateTimeFormatOptions =
         options.timeZone === undefined ? {} : { timeZone: options.timeZone };
+    // Built on first use: most screens never name a country.
+    let regionNames: Intl.DisplayNames | null | undefined;
+    let currencyNames: Intl.DisplayNames | null | undefined;
 
     return {
         locale: options.locale,
@@ -125,6 +159,16 @@ export function createFormatter(options: FormatterOptions): Formatter {
 
             const formatter = new Intl.RelativeTimeFormat(resolvedLocale, { numeric: 'auto' });
             return formatter.format(Math.round(deltaMs / unitMs), unit);
+        },
+
+        formatRegionName(code) {
+            regionNames ??= displayNames(options.locale, 'region');
+            return nameOf(regionNames, code);
+        },
+
+        formatCurrencyName(code) {
+            currencyNames ??= displayNames(options.locale, 'currency');
+            return nameOf(currencyNames, code);
         },
     };
 }

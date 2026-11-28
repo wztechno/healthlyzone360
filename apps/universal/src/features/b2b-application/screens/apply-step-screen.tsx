@@ -7,6 +7,8 @@ import type {
 import type { PickedFile } from '@healthy360/design-system';
 import type { IconName } from '@healthy360/design-system';
 import { Checkbox, Icon, Select, TextInputField, cx } from '@healthy360/design-system';
+import { COUNTRY_CODES, CURRENCY_CODES } from '@healthy360/domain-types';
+import { useFormatter } from '@healthy360/i18n';
 import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -353,6 +355,27 @@ function SectionStep({
     readonly onSave: (payload: B2BSectionPayload, markComplete: boolean) => void;
 }) {
     const { t } = useTranslation();
+    const formatter = useFormatter();
+
+    /*
+     * Country and currency are standard codes the server checks against its own tables. Nobody
+     * knows that "AE" is the Emirates, so each is picked by its name in the reader's language and
+     * the code is what is saved. Countries are every code the server holds, by name; currencies are
+     * the ones the platform quotes in, which is all an agreement can be written in.
+     */
+    const codeOptions = useMemo(
+        () => ({
+            countries: COUNTRY_CODES.map((code) => ({
+                value: code,
+                label: formatter.formatRegionName(code),
+            })).sort((a, b) => a.label.localeCompare(b.label, formatter.locale)),
+            currencies: CURRENCY_CODES.map((code) => {
+                const name = formatter.formatCurrencyName(code);
+                return { value: code, label: name === code ? code : `${name} (${code})` };
+            }),
+        }),
+        [formatter],
+    );
 
     /**
      * The form's basis is the server's values; `draft` is what has been typed since.
@@ -448,11 +471,14 @@ function SectionStep({
                             field.kind === 'boolean';
                         const cell = wide ? 'w-full' : 'min-w-[240px] flex-1 basis-[45%]';
 
-                        if (field.kind === 'select') {
-                            const options = VOCABULARIES[field.vocabulary].map((value) => ({
-                                value,
-                                label: t(`b2bApplication:${field.vocabulary}.${value}`),
-                            }));
+                        if (field.kind === 'select' || field.kind === 'code') {
+                            const options =
+                                field.kind === 'code'
+                                    ? codeOptions[field.codes]
+                                    : VOCABULARIES[field.vocabulary].map((value) => ({
+                                          value,
+                                          label: t(`b2bApplication:${field.vocabulary}.${value}`),
+                                      }));
                             return (
                                 <View key={field.name} className={cell}>
                                     <Select
@@ -462,6 +488,11 @@ function SectionStep({
                                         {...(hint === undefined ? {} : { hint })}
                                         required={field.required}
                                         options={options}
+                                        // Two hundred and forty-nine countries are found by
+                                        // typing, not by scrolling.
+                                        searchable={
+                                            field.kind === 'code' && field.codes === 'countries'
+                                        }
                                         value={
                                             typeof draft[field.name] === 'string'
                                                 ? text(field.name)
@@ -944,6 +975,14 @@ type FieldDescriptor =
           readonly kind: 'boolean';
           readonly required: boolean;
           readonly hint?: boolean;
+      }
+    | {
+          /** A standard code picked by its name (country, currency), never typed. */
+          readonly name: string;
+          readonly kind: 'code';
+          readonly required: boolean;
+          readonly codes: 'countries' | 'currencies';
+          readonly hint?: boolean;
       };
 
 /**
@@ -959,7 +998,7 @@ const FIELDS: Readonly<Record<B2BApplicationSection, readonly FieldDescriptor[]>
         { name: 'legalNameAr', kind: 'text', required: false },
         { name: 'tradingName', kind: 'text', required: false, hint: true },
         { name: 'businessType', kind: 'select', required: false, vocabulary: 'businessTypes' },
-        { name: 'countryCode', kind: 'text', required: true },
+        { name: 'countryCode', kind: 'code', required: true, codes: 'countries' },
         { name: 'commercialRegistrationNumber', kind: 'text', required: true },
         { name: 'taxRegistrationNumber', kind: 'text', required: false, hint: true },
         { name: 'incorporatedOn', kind: 'text', required: false },
@@ -979,7 +1018,7 @@ const FIELDS: Readonly<Record<B2BApplicationSection, readonly FieldDescriptor[]>
             vocabulary: 'paymentTerms',
         },
         { name: 'requestedCreditLimitMinor', kind: 'number', required: false, hint: true },
-        { name: 'currencyCode', kind: 'text', required: false },
+        { name: 'currencyCode', kind: 'code', required: false, codes: 'currencies' },
         { name: 'expectedVolumeBand', kind: 'select', required: false, vocabulary: 'volumeBands' },
         {
             name: 'expectedOrderFrequency',
