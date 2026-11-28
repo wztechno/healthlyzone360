@@ -27,3 +27,9 @@
 # template now quotes its empty value and separates the budget with a comment. This
 # exception covers only the historical finding.
 c7170d5b5bcb929c1f8b996054cd2ef26d61b68e:apps/api/.env.example:generic-api-key:2
+#
+# e4fd33e8 ("Return to the invitation after sign-up") — a made-up invitation token in a test,
+# random-looking enough for `generic-api-key`. It is no credential: the test renders the
+# invitation page with a stub repository. The test now uses a plainly fake token; this entry
+# covers only the historical finding.
+e4fd33e8306555b79322e13f3cd54bef494e5a9d:apps/universal/src/features/invitations/invitation-screen.test.tsx:generic-api-key:16

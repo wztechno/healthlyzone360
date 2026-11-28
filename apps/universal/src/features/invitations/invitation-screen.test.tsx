@@ -13,7 +13,8 @@ import { InvitationScreen } from './screens/invitation-screen.tsx';
  * out carries the link, token and all, as `?returnTo=`.
  */
 
-const TOKEN = 'lOnx2kGCO21DqILkSUKGSFcWqPZqI5rV';
+// Plainly made up: a random-looking one read as a leaked key to the secret scan.
+const TOKEN = 'test-invitation-token';
 const HERE = `/invitations/${TOKEN}`;
 
 const INVITATION: Invitation = {
