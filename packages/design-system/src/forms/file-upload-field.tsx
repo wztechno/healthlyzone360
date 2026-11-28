@@ -79,6 +79,11 @@ export interface PickedFile {
 
 export interface FileUploadFieldProps {
     readonly label: string;
+    /**
+     * Draws no label above the box, for a field whose own heading already names it right there
+     * (a document slot's title). The name stays for a screen reader. See `FormField.labelHidden`.
+     */
+    readonly labelHidden?: boolean | undefined;
     readonly hint?: string | undefined;
     /** Validation message. Its presence marks the control invalid, as on every other field. */
     readonly error?: string | undefined;
@@ -121,6 +126,7 @@ function formatBytes(bytes: number): string {
 
 export function FileUploadField({
     label,
+    labelHidden = false,
     hint,
     error,
     required = false,
@@ -192,6 +198,7 @@ export function FileUploadField({
     return (
         <FormField
             label={label}
+            labelHidden={labelHidden}
             {...(hint === undefined ? {} : { hint })}
             {...(error === undefined ? {} : { error })}
             required={required}
