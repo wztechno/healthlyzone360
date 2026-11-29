@@ -174,3 +174,22 @@ describe('formatRelativeTime', () => {
         expect(() => formatter.formatRelativeTime('not a date')).toThrow(TypeError);
     });
 });
+
+describe('formatRegionName and formatCurrencyName', () => {
+    it('names a country and a currency in the reader’s language', () => {
+        const english = createFormatter({ locale: 'en' });
+        const arabic = createFormatter({ locale: 'ar' });
+
+        expect(english.formatRegionName('AE')).toBe('United Arab Emirates');
+        expect(english.formatRegionName('LB')).toBe('Lebanon');
+        expect(arabic.formatRegionName('LB')).toMatch(/[؀-ۿ]/);
+        expect(english.formatCurrencyName('AED')).toMatch(/Dirham/i);
+    });
+
+    it('answers with the code itself when it has no name for it', () => {
+        const english = createFormatter({ locale: 'en' });
+
+        expect(english.formatRegionName('not a code')).toBe('not a code');
+        expect(english.formatCurrencyName('???')).toBe('???');
+    });
+});

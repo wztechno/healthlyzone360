@@ -1,9 +1,10 @@
 import { fireEvent, screen } from '@testing-library/react-native';
-import { Platform, Text as RNText } from 'react-native';
+import { Platform, Text as RNText, StyleSheet } from 'react-native';
 
 import { Text } from '../primitives/text.tsx';
 import { assertSubtreeIsLogical, renderWithI18n, withI18n } from '../testing/render.tsx';
 import { Checkbox } from './checkbox.tsx';
+import { FileUploadField } from './file-upload-field.tsx';
 import {
     daysInMonth,
     isIsoDate,
@@ -16,7 +17,7 @@ import { DateField } from './date-field.native.tsx';
 import { DateField as WebDateField } from './date-field.web.tsx';
 import { SliderField } from './slider-field.native.tsx';
 import { SliderField as WebSliderField } from './slider-field.web.tsx';
-import { FormField, NUMBER_MAX_LENGTH } from './form-field.tsx';
+import { FormField, NUMBER_FIELD_MAX_WIDTH, NUMBER_MAX_LENGTH } from './form-field.tsx';
 import { FormIssueBanner } from './form-issue-banner.tsx';
 import { FormIssueScope } from './form-issue-scope.tsx';
 import { NumberStepper, clampToStep } from './number-stepper.tsx';
@@ -1662,4 +1663,47 @@ describe('number fields', () => {
         expect(screen.getByTestId('name-input').props.maxLength).toBeUndefined();
         expect(screen.getByTestId('phone-input').props.maxLength).toBeUndefined();
     });
+
+    it('cap the box at a half track, never the label above it', async () => {
+        await renderWithI18n(
+            <TextInputField
+                testID="credit"
+                label="Credit limit you want"
+                hint="In whole units."
+                inputMode="numeric"
+            />,
+        );
+
+        // Capped as a whole, a label longer than the box wrapped and dropped the box below its
+        // neighbours. Only the box is held to the half track.
+        expect(flatStyle(screen.getByTestId('credit-box')).maxWidth).toBe(NUMBER_FIELD_MAX_WIDTH);
+        expect(flatStyle(screen.getByTestId('credit')).maxWidth).toBeUndefined();
+    });
 });
+
+describe('FileUploadField', () => {
+    it('drops its label under a heading that already names it, and keeps the name', async () => {
+        await renderWithI18n(
+            <>
+                <FileUploadField testID="shown" label="Trade licence" onPick={jest.fn()} />
+                <FileUploadField
+                    testID="hidden"
+                    label="Commercial registration"
+                    labelHidden
+                    required
+                    onPick={jest.fn()}
+                />
+            </>,
+        );
+
+        expect(screen.getByTestId('shown-label')).toBeTruthy();
+        expect(screen.queryByTestId('hidden-label')).toBeNull();
+        // Still named for a screen reader, required mark and all.
+        expect(screen.getByLabelText('Commercial registration *')).toBeTruthy();
+    });
+});
+
+/** A node's style as one object, whichever array or registered form it was given in. */
+function flatStyle(node: { props: { style?: unknown } }): { maxWidth?: unknown } {
+    return (StyleSheet.flatten(node.props.style as never) ?? {}) as { maxWidth?: unknown };
+}

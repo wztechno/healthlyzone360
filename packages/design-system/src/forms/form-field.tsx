@@ -89,9 +89,10 @@ export interface FormFieldProps extends GridSpanProps {
     /** Stable id root. Generated when omitted, which is fine for everything except tests. */
     readonly id?: string | undefined;
     /**
-     * The control holds a number. The field is then never wider than one half track (132px) — the
+     * The control holds a number. Its box is then never wider than one half track (132px) — the
      * smallest field the forms draw — so a two-digit value never sits in a 280px box. A narrower
-     * container (a table cell) still wins: this is a ceiling, not a width.
+     * container (a table cell) still wins: this is a ceiling, not a width. The label above it is not
+     * capped, so a long one stays on one line.
      */
     readonly numeric?: boolean | undefined;
     readonly className?: string | undefined;
@@ -158,11 +159,7 @@ export function FormField({
          * container has no business ordering anything, so it opts out and lets the panel compete
          * where it should: against its ancestors' siblings.
          */
-        <View
-            testID={testID}
-            className={cx('z-auto flex-col gap-hair', className)}
-            style={numeric ? { maxWidth: NUMBER_FIELD_MAX_WIDTH } : undefined}
-        >
+        <View testID={testID} className={cx('z-auto flex-col gap-hair', className)}>
             {/*
              * The label is an element in its own right, and on the web it is a real `<label
              * for="…">`. `aria-labelledby` alone reads as "labelled by a hidden thing" to axe the
@@ -208,7 +205,22 @@ export function FormField({
                 </RNText>
             )}
 
-            {children(control)}
+            {/*
+             * A number's cap is on its box, not on the field: capped as a whole, a label longer than
+             * the box ("Credit limit you want") wrapped onto a second line and dropped the box below
+             * its neighbours'. The label, the tip and the messages keep the cell's width.
+             */}
+            {numeric ? (
+                <View
+                    className="z-auto"
+                    style={{ maxWidth: NUMBER_FIELD_MAX_WIDTH }}
+                    {...(testID === undefined ? {} : { testID: `${testID}-box` })}
+                >
+                    {children(control)}
+                </View>
+            ) : (
+                children(control)
+            )}
 
             {error === undefined ? null : (
                 <View className="flex-row items-center gap-1">

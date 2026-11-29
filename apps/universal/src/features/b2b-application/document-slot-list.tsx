@@ -182,6 +182,9 @@ export function DocumentSlotList({
                                     testID={`${slotTestID}-upload`}
                                     id={`${slotTestID}-upload`}
                                     label={kindLabel}
+                                    // The slot's heading above already names it, with Required
+                                    // beside it; a second label repeated it word for word.
+                                    labelHidden
                                     required={slot.required}
                                     uploading={uploadingKind === slot.kind}
                                     {...(slot.current === null

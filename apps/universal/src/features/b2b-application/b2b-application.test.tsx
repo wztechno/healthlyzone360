@@ -402,6 +402,58 @@ describe('the wizard', () => {
         });
     });
 
+    it('picks the country by its name and saves its code', async () => {
+        const saveSection = jest.fn(async () => testApplication({ lockVersion: 1 }));
+        await renderStubScreen(<ApplyStepScreen step="company" />, {
+            session: APPLICANT,
+            repositories: {
+                b2bApplication: {
+                    getApplication: async () => testApplication(),
+                    saveSection,
+                },
+            },
+        });
+
+        // Nobody knows "AE": the field names the country, and no box takes a typed code.
+        await waitFor(() => {
+            expect(screen.getByTestId('b2b-apply-step-countryCode-value')).toHaveTextContent(
+                'United Arab Emirates',
+            );
+        });
+        expect(screen.queryByTestId('b2b-apply-step-countryCode-input')).toBeNull();
+
+        await fireEvent.press(screen.getByTestId('b2b-apply-step-countryCode-trigger'));
+        await fireEvent.press(screen.getByTestId('b2b-apply-step-countryCode-option-LB'));
+        await fireEvent.press(screen.getByTestId('b2b-apply-step-save'));
+
+        await waitFor(() => {
+            expect(saveSection).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    section: 'company',
+                    payload: expect.objectContaining({ countryCode: 'LB' }),
+                }),
+            );
+        });
+    });
+
+    it('offers only the currencies the platform quotes in, each by its name', async () => {
+        await renderStubScreen(<ApplyStepScreen step="trade-terms" />, {
+            session: APPLICANT,
+            repositories: {
+                b2bApplication: { getApplication: async () => testApplication() },
+            },
+        });
+
+        await waitFor(() => {
+            expect(screen.getByTestId('b2b-apply-step-currencyCode-trigger')).toBeTruthy();
+        });
+        await fireEvent.press(screen.getByTestId('b2b-apply-step-currencyCode-trigger'));
+        expect(screen.getByTestId('b2b-apply-step-currencyCode-option-AED')).toHaveTextContent(
+            /Dirham \(AED\)/u,
+        );
+        expect(screen.queryByTestId('b2b-apply-step-currencyCode-option-EUR')).toBeNull();
+    });
+
     it('offers Replace on a held document, never Remove, and asks for a supersede', async () => {
         const held = testDocument(1, 'commercial_registration');
         const replacement = testDocument(2, 'commercial_registration', {

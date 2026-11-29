@@ -86,6 +86,9 @@ export type {
     TextDirection,
 } from './enums.ts';
 
+export { COUNTRY_CODES } from './countries.ts';
+export type { CountryCode } from './countries.ts';
+
 export {
     CURRENCY_CODES,
     CurrencyMismatchError,

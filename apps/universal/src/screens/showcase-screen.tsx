@@ -3884,6 +3884,20 @@ export function ShowcaseScreen() {
                         onPick={() => undefined}
                         onRemove={() => undefined}
                     />
+                    {/*
+                     * Under a heading that already names it (a document slot's title), the field
+                     * draws no second label; the name stays for a screen reader.
+                     */}
+                    <Text variant="bodyStrong">
+                        {t('b2bApplication:documents.kinds.trade_licence')}
+                    </Text>
+                    <FileUploadField
+                        testID="showcase-file-upload-label-hidden"
+                        id="showcase-file-upload-label-hidden"
+                        label={t('b2bApplication:documents.kinds.trade_licence')}
+                        labelHidden
+                        onPick={() => undefined}
+                    />
                     <Checkbox
                         testID="showcase-checkbox"
                         id="showcase-checkbox"
