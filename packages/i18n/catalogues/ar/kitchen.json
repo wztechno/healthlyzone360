@@ -3494,6 +3494,8 @@
         "columnName": "الصنف",
         "columnCategory": "الفئة",
         "columnAllergens": "مسبّبات الحساسية",
+        "columnDiets": "الأنظمة الغذائية",
+        "noDiets": "غير محدّدة",
         "columnStatus": "الحالة",
         "columnUpdated": "آخر تغيير",
         "actionHeader": "إجراءات",
@@ -3613,6 +3615,8 @@
         "arabicShort": "{{field}} (AR)"
     },
     "fields": {
+        "diets": "الأنظمة الغذائية",
+        "dietsHint": "تحصل الوصفة على نظام غذائي فقط إذا كان كل مكوّن فيها يناسبه.",
         "name": "الاسم",
         "reference": "مرجع المطبخ",
         "referenceHint": "الرمز المكتوب على إشعار التسليم، مثل IG-014.",
@@ -3986,6 +3990,15 @@
         "sheetConfidential": "هذه المعلومات خاصة ومقيّدة — لا يجوز مشاركتها خارج المطبخ.",
         "sheetDesignation": "الصنف",
         "sheetKind": "النوع",
+        "sheetDiets": "الأنظمة الغذائية",
+        "sheetDietsHint": "يظهر النظام الغذائي فقط إذا كان كل مكوّن يناسبه.",
+        "sheetDietsFromIngredients": "من المكوّنات",
+        "sheetDietsMissing_zero": "{{count}} مكوّن بلا أنظمة غذائية: {{names}}",
+        "sheetDietsMissing_one": "مكوّن واحد بلا أنظمة غذائية: {{names}}",
+        "sheetDietsMissing_two": "مكوّنان بلا أنظمة غذائية: {{names}}",
+        "sheetDietsMissing_few": "{{count}} مكوّنات بلا أنظمة غذائية: {{names}}",
+        "sheetDietsMissing_many": "{{count}} مكوّنًا بلا أنظمة غذائية: {{names}}",
+        "sheetDietsMissing_other": "{{count}} مكوّن بلا أنظمة غذائية: {{names}}",
         "sheetKindUnstated": "غير مذكور",
         "sheetQuantityProduced": "الكمية المنتجة",
         "sheetQuantityWithPieces": "{{pieces}} قطعة ({{quantity}} {{unit}})",
@@ -5738,6 +5751,8 @@
         "notPerGram": "غير مقاس بالغرام"
     },
     "assist": {
+        "askDiets": "اسأل الذكاء الاصطناعي",
+        "dietsUnavailable": "تعذّر على المساعد الإجابة. حدّد الأنظمة الغذائية بنفسك.",
         "title": "مساعد الذكاء الاصطناعي",
         "checking": "جارٍ التحقق من الاسم…",
         "rerun": "إعادة التشغيل",

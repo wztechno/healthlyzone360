@@ -301,6 +301,7 @@ function ingredient(ordinal: number, overrides: Partial<IngredientAdmin> = {}): 
         nutritionNote: null,
         allergens: [],
         dietClassifications: [],
+        dietsAssessed: false,
         aliases: [],
         organisationId: TEST_ORGANISATION_ID,
         forkedFromId: null,
@@ -694,6 +695,8 @@ function rollupPreview(overrides: Partial<RecipeRollupPreview> = {}): RecipeRoll
         perRecipe: facts(),
         perServing: facts(),
         per100g: null,
+        dietClassifications: [],
+        ingredientsWithoutDiets: [],
         allergenSources: [
             {
                 allergenCode: AllergenCode.parse('gluten'),
@@ -4125,6 +4128,55 @@ describe('the roll-up preview', () => {
         jest.useRealTimers();
     });
 
+    it('shows the diets every ingredient shares on the Technical sheet', async () => {
+        const stored = recipe({ ordinal: 5, name: 'Mujaddara' });
+
+        await renderStubScreen(<RecipeEditScreen recipe={String(stored.id)} />, {
+            session: kitchenManagerSession(),
+            latencyMs: 1,
+            repositories: {
+                kitchenAdmin: {
+                    ...editorReads(() => stored),
+                    previewRecipeRollup: async () =>
+                        rollupPreview({ dietClassifications: ['vegetarian', 'vegan'] }),
+                },
+            },
+        });
+
+        await untilVisible('kitchen-recipe-editor-screen-header');
+        await openTab('sheet');
+        await untilVisible('kitchen-recipe-sheet-diet-chips');
+
+        expect(screen.getByTestId('kitchen-recipe-sheet-diet-vegan')).toHaveTextContent('Vegan');
+        expect(screen.getByTestId('kitchen-recipe-sheet-diet-vegetarian')).toBeTruthy();
+        expect(screen.queryByTestId('kitchen-recipe-sheet-diets-missing')).toBeNull();
+    });
+
+    it('withholds the diets and counts the ingredients nobody has assessed', async () => {
+        const stored = recipe({ ordinal: 5, name: 'Mujaddara' });
+
+        await renderStubScreen(<RecipeEditScreen recipe={String(stored.id)} />, {
+            session: kitchenManagerSession(),
+            latencyMs: 1,
+            repositories: {
+                kitchenAdmin: {
+                    ...editorReads(() => stored),
+                    previewRecipeRollup: async () =>
+                        rollupPreview({ ingredientsWithoutDiets: [MAPPED_INGREDIENT.id] }),
+                },
+            },
+        });
+
+        await untilVisible('kitchen-recipe-editor-screen-header');
+        await openTab('sheet');
+        await untilVisible('kitchen-recipe-sheet-diets-missing');
+
+        expect(screen.getByTestId('kitchen-recipe-sheet-diets-missing')).toHaveTextContent(
+            /1 ingredient has no diets set/,
+        );
+        expect(screen.queryByTestId('kitchen-recipe-sheet-diet-chips')).toBeNull();
+    });
+
     it('keeps the previous allergen list on screen while the next one is fetched', async () => {
         const stored = recipe({ ordinal: 5, name: 'Mujaddara' });
         // A closure the override reads, so the *next* answer can be held open mid-test — the
@@ -5052,6 +5104,7 @@ describe('adding an ingredient from the line picker', () => {
             unit: null,
             gramsPerUnit: null,
             allergens: { candidates: [], notices: [], pick: null, codes: null, reason: null },
+            diets: null,
             unavailable: [],
             ...overrides,
         };

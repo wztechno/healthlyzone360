@@ -72,6 +72,7 @@ final readonly class IngredientCatalogueService
         private AllergenReferenceService $allergenReferences,
         private AllergenMappingService $allergenMappings,
         private IngredientAssistService $assistant,
+        private IngredientDietService $diets,
     ) {}
 
     /**
@@ -102,6 +103,7 @@ final readonly class IngredientCatalogueService
      *     yield_factor?: float|string|null,
      *     availability_tier?: string|null,
      *     notes?: string|null,
+     *     diet_classifications?: list<string>,
      *     source_ref?: string|null,
      *     nutrition_reference?: string,
      *     nutrition_reference_hash?: string,
@@ -273,6 +275,7 @@ final readonly class IngredientCatalogueService
      *     yield_factor?: float|string|null,
      *     availability_tier?: string|null,
      *     notes?: string|null,
+     *     diet_classifications?: list<string>,
      *     source_ref?: string|null
      * }  $attributes
      *
@@ -358,6 +361,11 @@ final readonly class IngredientCatalogueService
         $ingredient->source_ref = $this->trimmedOrNull($attributes['source_ref'] ?? null)
             ?? $this->nextReferenceFor($organisationId, $this->referencePrefixFor($ingredient->ingredient_category_id));
         $ingredient->save();
+
+        // Sent at all — even empty — means somebody answered; absent leaves the row unassessed.
+        if (array_key_exists('diet_classifications', $attributes)) {
+            $this->diets->replace($ingredient, $attributes['diet_classifications'], IngredientDietService::SOURCE_OPERATOR);
+        }
 
         $this->audit->record(
             'catalogue.ingredient_created',
@@ -482,6 +490,10 @@ final readonly class IngredientCatalogueService
 
             $this->copyAliases($source, $fork);
             $this->copyAllergenMappings($source, $fork);
+
+            if ($source->diets_assessed_at !== null) {
+                $this->diets->replace($fork, $this->diets->codesFor($source), IngredientDietService::SOURCE_OPERATOR);
+            }
 
             return $fork;
         });
@@ -726,6 +738,15 @@ final readonly class IngredientCatalogueService
             $changes['grams_per_unit'] = null;
         }
 
+        // The diets live beside the row; the stamp is what makes the edit a change of the row itself.
+        $diets = array_key_exists('diet_classifications', $attributes) ? $this->diets->clean($attributes['diet_classifications']) : null;
+
+        if ($diets !== null && ($ingredient->diets_assessed_at === null || $diets !== $this->diets->codesFor($ingredient))) {
+            $changes['diets_assessed_at'] = now();
+        } else {
+            $diets = null;
+        }
+
         if ($changes === []) {
             return $ingredient;
         }
@@ -733,6 +754,10 @@ final readonly class IngredientCatalogueService
         $changes['updated_by'] = $this->context->userId();
 
         $this->compareAndSwap($ingredient, $changes, $expectedLockVersion);
+
+        if ($diets !== null) {
+            $this->diets->replace($ingredient, $diets, IngredientDietService::SOURCE_OPERATOR, touch: false);
+        }
 
         [$stale, $organisations] = $this->invalidateNutritionDerivations($ingredient, $changes);
 

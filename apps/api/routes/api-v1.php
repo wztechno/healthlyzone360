@@ -199,6 +199,7 @@ use Healthy360\Ingredients\Http\Controllers\IngredientBarcodeStoreController;
 use Healthy360\Ingredients\Http\Controllers\IngredientCategoryIndexController;
 use Healthy360\Ingredients\Http\Controllers\IngredientCategoryStoreController;
 use Healthy360\Ingredients\Http\Controllers\IngredientCategoryUpdateController;
+use Healthy360\Ingredients\Http\Controllers\IngredientDietAssistController;
 use Healthy360\Ingredients\Http\Controllers\IngredientExportController;
 use Healthy360\Ingredients\Http\Controllers\IngredientForkController;
 use Healthy360\Ingredients\Http\Controllers\IngredientImportController;
@@ -1099,6 +1100,8 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
                 ->middleware('permission:catalogue.manage_organisation')->name('catalogue.ingredients.allergen-references');
             Route::post('/ingredients/assist', IngredientAssistController::class)
                 ->middleware(['permission:catalogue.manage_organisation', 'throttle:ingredient-assist'])->name('catalogue.ingredients.assist');
+            Route::post('/ingredients/{ingredient}/assist-diets', IngredientDietAssistController::class)
+                ->middleware(['permission:catalogue.manage_organisation', 'throttle:ingredient-assist'])->name('catalogue.ingredients.assist-diets');
             Route::middleware('permission:catalogue.view_organisation')->group(function (): void {
                 Route::get('/ingredients', IngredientIndexController::class)->name('catalogue.ingredients.index');
                 // Static segments before `{ingredient}` — nothing here constrains the parameter to a

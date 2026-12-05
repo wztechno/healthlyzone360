@@ -78,6 +78,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $allergens_reviewed_by
  * @property CarbonImmutable|null $allergens_reviewed_at
  * @property string|null $allergens_review_evidence
+ * @property CarbonImmutable|null $diets_assessed_at when the diets were last set; null = nobody has said
  */
 #[Classified(DataClassification::Internal, 'slug', 'name_en', 'name_ar', 'notes', 'source_system', 'source_ref')]
 class Ingredient extends BaseModel implements OrganisationScoped
@@ -102,6 +103,7 @@ class Ingredient extends BaseModel implements OrganisationScoped
             'pending_nutrition' => 'array',
             'allergen_review_required' => 'boolean',
             'allergens_reviewed_at' => 'immutable_datetime',
+            'diets_assessed_at' => 'immutable_datetime',
             'availability_tier' => AvailabilityTier::class,
             'status' => IngredientStatus::class,
             'verification_status' => IngredientVerificationStatus::class,
@@ -267,6 +269,16 @@ class Ingredient extends BaseModel implements OrganisationScoped
     public function allergenMappings(): HasMany
     {
         return $this->hasMany(IngredientAllergen::class);
+    }
+
+    /**
+     * The diets this ingredient fits, one row each.
+     *
+     * @return HasMany<IngredientDietClassification, $this>
+     */
+    public function dietTags(): HasMany
+    {
+        return $this->hasMany(IngredientDietClassification::class);
     }
 
     /**

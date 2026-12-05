@@ -1683,6 +1683,12 @@ paths:
           schema:
             type: string
             enum: [ING-, PKG-]
+        - name: diet
+          in: query
+          required: false
+          description: Keep only the ingredients that fit this diet.
+          schema:
+            $ref: '#/components/schemas/IngredientDietCode'
         - $ref: '#/components/parameters/AcceptLanguage'
         - $ref: '#/components/parameters/XClientRequestId'
       responses:
@@ -1872,6 +1878,12 @@ paths:
           schema:
             type: string
             enum: [ING-, PKG-]
+        - name: diet
+          in: query
+          required: false
+          description: Keep only the ingredients that fit this diet.
+          schema:
+            $ref: '#/components/schemas/IngredientDietCode'
         - $ref: '#/components/parameters/AcceptLanguage'
         - $ref: '#/components/parameters/XClientRequestId'
       responses:
@@ -2074,6 +2086,41 @@ paths:
           $ref: '#/components/responses/ContextOrPermissionDenied'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /catalogue/ingredients/{ingredient}/assist-diets:
+    post:
+      operationId: assistIngredientDiets
+      tags: [Kitchen catalogue]
+      summary: Suggest the diets a saved ingredient fits
+      description: |
+        Requires catalogue management permission. Writes nothing: the form
+        ticks the answer and the cook saves it with the ingredient. A
+        free-from diet the ingredient's own allergens contradict is dropped.
+        Always 200; `diets` is null when the assistant did not answer.
+      parameters:
+        - $ref: '#/components/parameters/IngredientPath'
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+      responses:
+        '200':
+          description: The suggested diets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IngredientDietSuggestion'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -29193,6 +29240,21 @@ components:
         updated_by_name:
           type: ['string', 'null']
           description: Who last changed the record, from their profile. Set on the single-record read only; null on lists.
+        diet_classifications:
+          type: array
+          description: |
+            The diets this ingredient fits. A recipe fits a diet only when
+            every one of its ingredients does. A preference filter, never an
+            allergen statement.
+          items:
+            $ref: '#/components/schemas/IngredientDietCode'
+        diets_assessed:
+          type: boolean
+          description: |
+            False while nobody has said which diets the ingredient fits. An
+            empty `diet_classifications` with this true means "assessed, none
+            apply"; with it false the ingredient withholds every diet from a
+            recipe that uses it.
         allergens:
           type: array
           description: |
@@ -29601,9 +29663,32 @@ components:
           type: ['string', 'null']
       additionalProperties: false
 
+    IngredientDietCode:
+      type: string
+      enum: [vegan, vegetarian, pescatarian, halal_friendly, keto, gluten_free, dairy_free, nut_free]
+      description: |
+        The diets an ingredient can carry. The rest of the diet vocabulary
+        (high protein, low carb, Mediterranean, omnivore) describes a whole
+        dish and is set on the listing.
+
+    IngredientDietSuggestion:
+      type: object
+      required: [diets, reason]
+      properties:
+        diets:
+          description: The diets the assistant picked. Null when it did not answer; empty means none fits.
+          oneOf:
+            - type: 'null'
+            - type: array
+              items:
+                $ref: '#/components/schemas/IngredientDietCode'
+        reason:
+          type: ['string', 'null']
+      additionalProperties: false
+
     IngredientAssistSuggestion:
       type: object
-      required: [existing_matches, possible_duplicates, name_ar, category_code, subcategory_code, nutrition, unit, grams_per_unit, allergens, unavailable]
+      required: [existing_matches, possible_duplicates, name_ar, category_code, subcategory_code, nutrition, unit, grams_per_unit, allergens, diets, diets_reason, unavailable]
       properties:
         existing_matches:
           type: array
@@ -29677,6 +29762,15 @@ components:
             reason:
               type: ['string', 'null']
           additionalProperties: false
+        diets:
+          description: The diets the model read for the ingredient. Null when it did not answer; empty means none fits.
+          oneOf:
+            - type: 'null'
+            - type: array
+              items:
+                $ref: '#/components/schemas/IngredientDietCode'
+        diets_reason:
+          type: ['string', 'null']
         unavailable:
           type: array
           items:
@@ -29836,6 +29930,13 @@ components:
         notes:
           type: ['string', 'null']
           maxLength: 2000
+        diet_classifications:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          description: The diets the ingredient fits. Sent — even empty — it is an answer; absent, nobody has said.
+          items:
+            $ref: '#/components/schemas/IngredientDietCode'
       additionalProperties: false
 
     UpdateIngredientRequest:
@@ -29955,6 +30056,13 @@ components:
         notes:
           type: ['string', 'null']
           maxLength: 2000
+        diet_classifications:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          description: The diets the ingredient fits. Sent — even empty — it is an answer; absent, nobody has said.
+          items:
+            $ref: '#/components/schemas/IngredientDietCode'
       additionalProperties: false
 
     ReplaceIngredientAllergensRequest:
@@ -47239,7 +47347,7 @@ components:
 
     RecipeRollupPreview:
       type: object
-      required: [per_recipe, per_serving, per_100g, allergen_sources, estimated_cost, computed_cost, warnings]
+      required: [per_recipe, per_serving, per_100g, allergen_sources, diet_classifications, ingredients_without_diets, estimated_cost, computed_cost, warnings]
       properties:
         per_recipe:
           oneOf:
@@ -47278,6 +47386,19 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecipeRollupAllergenSource'
+        diet_classifications:
+          type: array
+          description: |
+            The diets every ingredient of the draft shares, minus any free-from
+            diet the allergens above contradict. Empty while any ingredient is
+            listed in `ingredients_without_diets`.
+          items:
+            $ref: '#/components/schemas/IngredientDietCode'
+        ingredients_without_diets:
+          type: array
+          description: The draft's ingredients nobody has assessed for diets yet; each withholds every diet.
+          items:
+            $ref: '#/components/schemas/Uuid'
         estimated_cost:
           oneOf:
             - type: object

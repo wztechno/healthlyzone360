@@ -6,6 +6,7 @@ namespace Healthy360\Ingredients\Http\Requests;
 
 use Closure;
 use Healthy360\Ingredients\Enums\AvailabilityTier;
+use Healthy360\Ingredients\Services\IngredientDietService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
@@ -198,6 +199,19 @@ class StoreIngredientRequest extends FormRequest
     }
 
     /**
+     * The diets the ingredient fits. Sent — even empty — it is an answer; absent, nobody has said.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function dietRules(): array
+    {
+        return [
+            'diet_classifications' => ['sometimes', 'array', 'max:'.count(IngredientDietService::CODES)],
+            'diet_classifications.*' => ['string', 'distinct', Rule::in(IngredientDietService::CODES)],
+        ];
+    }
+
+    /**
      * Authorisation is the route's `permission` middleware and the service's
      * platform-row rule; a form request that also guessed would give two
      * answers to one question.
@@ -238,6 +252,7 @@ class StoreIngredientRequest extends FormRequest
             ...self::priceRules(),
             ...self::packagingRules(),
             ...self::referenceRules(),
+            ...self::dietRules(),
             /*
              * The recipe editor's quick add: a food row created with nobody there to confirm a
              * nutrition reference. It lands owing one (`pending_nutrition`), holding the

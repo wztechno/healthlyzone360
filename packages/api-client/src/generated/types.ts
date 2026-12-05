@@ -627,6 +627,21 @@ export type AdminIngredient = {
      */
     updated_by_name?: string | null;
     /**
+     * The diets this ingredient fits. A recipe fits a diet only when
+     * every one of its ingredients does. A preference filter, never an
+     * allergen statement.
+     *
+     */
+    diet_classifications?: Array<IngredientDietCode>;
+    /**
+     * False while nobody has said which diets the ingredient fits. An
+     * empty `diet_classifications` with this true means "assessed, none
+     * apply"; with it false the ingredient withholds every diet from a
+     * recipe that uses it.
+     *
+     */
+    diets_assessed?: boolean;
+    /**
      * The allergen mappings visible to this caller — the platform
      * baseline, plus the caller's own overlay in a tenant context. Both
      * layers, each labelled, for the reason the dedicated sub-resource
@@ -886,6 +901,22 @@ export type IngredientAssistReference = {
     reason?: string | null;
 };
 
+/**
+ * The diets an ingredient can carry. The rest of the diet vocabulary
+ * (high protein, low carb, Mediterranean, omnivore) describes a whole
+ * dish and is set on the listing.
+ *
+ */
+export type IngredientDietCode = 'vegan' | 'vegetarian' | 'pescatarian' | 'halal_friendly' | 'keto' | 'gluten_free' | 'dairy_free' | 'nut_free';
+
+export type IngredientDietSuggestion = {
+    /**
+     * The diets the assistant picked. Null when it did not answer; empty means none fits.
+     */
+    diets: null | Array<IngredientDietCode>;
+    reason: string | null;
+};
+
 export type IngredientAssistSuggestion = {
     existing_matches: Array<IngredientAssistReference>;
     possible_duplicates: Array<IngredientAssistReference>;
@@ -922,6 +953,11 @@ export type IngredientAssistSuggestion = {
         }>;
         reason: string | null;
     };
+    /**
+     * The diets the model read for the ingredient. Null when it did not answer; empty means none fits.
+     */
+    diets: null | Array<IngredientDietCode>;
+    diets_reason: string | null;
     unavailable: Array<'assistant' | 'nutrition' | 'allergens'>;
 };
 
@@ -1013,6 +1049,10 @@ export type CreateIngredientRequest = {
     yield_factor?: number;
     availability_tier?: AvailabilityTier;
     notes?: string | null;
+    /**
+     * The diets the ingredient fits. Sent — even empty — it is an answer; absent, nobody has said.
+     */
+    diet_classifications?: Array<IngredientDietCode>;
 };
 
 /**
@@ -1087,6 +1127,10 @@ export type UpdateIngredientRequest = {
     yield_factor?: number;
     availability_tier?: AvailabilityTier;
     notes?: string | null;
+    /**
+     * The diets the ingredient fits. Sent — even empty — it is an answer; absent, nobody has said.
+     */
+    diet_classifications?: Array<IngredientDietCode>;
 };
 
 export type ReplaceIngredientAllergensRequest = {
@@ -13051,6 +13095,17 @@ export type RecipeRollupPreview = {
     per_100g: MarketplaceNutritionFacts | null;
     allergen_sources: Array<RecipeRollupAllergenSource>;
     /**
+     * The diets every ingredient of the draft shares, minus any free-from
+     * diet the allergens above contradict. Empty while any ingredient is
+     * listed in `ingredients_without_diets`.
+     *
+     */
+    diet_classifications: Array<IngredientDietCode>;
+    /**
+     * The draft's ingredients nobody has assessed for diets yet; each withholds every diet.
+     */
+    ingredients_without_diets: Array<Uuid>;
+    /**
      * `null` when the caller does not hold
      * `recipe.view_costs_organisation`, when no line is fully costed,
      * when the costed lines disagree about currency, or when a line is
@@ -18200,6 +18255,10 @@ export type ListIngredientsData = {
          *
          */
         reference_series?: 'ING-' | 'PKG-';
+        /**
+         * Keep only the ingredients that fit this diet.
+         */
+        diet?: IngredientDietCode;
     };
     url: '/catalogue/ingredients';
 };
@@ -18419,6 +18478,10 @@ export type ExportIngredientsData = {
          * As on `listIngredients`.
          */
         reference_series?: 'ING-' | 'PKG-';
+        /**
+         * Keep only the ingredients that fit this diet.
+         */
+        diet?: IngredientDietCode;
     };
     url: '/catalogue/ingredients/export';
 };
@@ -18746,6 +18809,63 @@ export type AssistIngredientResponses = {
 };
 
 export type AssistIngredientResponse = AssistIngredientResponses[keyof AssistIngredientResponses];
+
+export type AssistIngredientDietsData = {
+    body?: never;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+    };
+    path: {
+        /**
+         * The ingredient identifier.
+         */
+        ingredient: Uuid;
+    };
+    query?: never;
+    url: '/catalogue/ingredients/{ingredient}/assist-diets';
+};
+
+export type AssistIngredientDietsErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The resource does not exist, or is not the caller's to see.
+     */
+    404: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type AssistIngredientDietsError = AssistIngredientDietsErrors[keyof AssistIngredientDietsErrors];
+
+export type AssistIngredientDietsResponses = {
+    /**
+     * The suggested diets.
+     */
+    200: {
+        data: IngredientDietSuggestion;
+        meta?: Meta;
+    };
+};
+
+export type AssistIngredientDietsResponse = AssistIngredientDietsResponses[keyof AssistIngredientDietsResponses];
 
 export type ConfirmIngredientAllergensData = {
     body: ConfirmIngredientAllergensRequest;

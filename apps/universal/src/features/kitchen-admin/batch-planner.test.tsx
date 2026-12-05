@@ -174,6 +174,7 @@ function ingredient(id: IngredientId, name: string): IngredientAdmin {
         nutritionNote: null,
         allergens: [],
         dietClassifications: [],
+        dietsAssessed: false,
         aliases: [],
         organisationId: TEST_ORGANISATION_ID,
         forkedFromId: null,

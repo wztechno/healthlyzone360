@@ -53,6 +53,7 @@ final class RecipeRollupPreviewService
         private readonly RecipeNutritionService $nutrition,
         private readonly TechnicalSheetPresenter $sheet,
         private readonly TenantContext $context,
+        private readonly DietRollupService $dietRollup,
     ) {}
 
     /**
@@ -73,6 +74,8 @@ final class RecipeRollupPreviewService
      *     per_serving: array<string, mixed>|null,
      *     per_100g: array<string, mixed>|null,
      *     allergen_sources: list<array{allergen_code: string, containment: string, ingredient_ids: list<string>}>,
+     *     diet_classifications: list<string>,
+     *     ingredients_without_diets: list<string>,
      *     estimated_cost: array{amount: string, currency: string}|null,
      *     computed_cost: array<string, mixed>|null,
      *     warnings: list<array{code: string, message: string, ingredient_ids?: list<string>}>
@@ -182,11 +185,21 @@ final class RecipeRollupPreviewService
         $servings = isset($draft['servings']) ? (string) $draft['servings'] : null;
         $servings = $servings !== null && is_numeric($servings) ? $servings : null;
 
+        $allergenSources = $this->allergenSources($orderedIngredientIds, $effective);
+        // An unknown line could be anything, so it withholds the diets as it withholds the figures.
+        $diets = $hasUnknownLine
+            ? ['diet_classifications' => [], 'ingredients_without_diets' => []]
+            : $this->dietRollup->rollUp(
+                array_map(fn (array $line): Ingredient => $line['ingredient'], $prepared),
+                array_column($allergenSources, 'allergen_code'),
+            );
+
         return [
             'per_recipe' => $hasUnknownLine ? null : $nutrition->perRecipe(),
             'per_serving' => $hasUnknownLine ? null : $nutrition->perServing($servings),
             'per_100g' => $hasUnknownLine ? null : $nutrition->per100g(),
-            'allergen_sources' => $this->allergenSources($orderedIngredientIds, $effective),
+            'allergen_sources' => $allergenSources,
+            ...$diets,
             'estimated_cost' => $includeCost ? $this->estimatedCost($draft['lines'], $draft['waste_percent'], $warnings) : null,
             'computed_cost' => $includeCost ? $this->computedCost($draft) : null,
             'warnings' => $warnings,

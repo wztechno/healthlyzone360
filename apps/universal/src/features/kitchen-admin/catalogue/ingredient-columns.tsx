@@ -6,6 +6,7 @@ import type { TFunction } from 'i18next';
 import { View } from 'react-native';
 
 import {
+    dietClassificationKey,
     displayName,
     ingredientRowTestId,
     statusShortKey,
@@ -102,8 +103,8 @@ export interface IngredientColumnDeps {
 }
 
 /**
- * The six a first visit draws. Allergens stays in — it is the column read for safety — and Unit is
- * the one that steps out, one pick away with the extra fields.
+ * The seven a first visit draws. Allergens stays in — it is the column read for safety — Diets sits
+ * beside it, and Unit is the one that steps out, one pick away with the extra fields.
  */
 export const INGREDIENT_DEFAULT_COLUMNS: readonly string[] = [
     'reference',
@@ -111,6 +112,7 @@ export const INGREDIENT_DEFAULT_COLUMNS: readonly string[] = [
     'category',
     'unitPrice',
     'allergens',
+    'diets',
     'status',
 ];
 
@@ -354,6 +356,42 @@ export function ingredientColumns({
                                 key={String(mapping.allergenCode)}
                                 code={String(mapping.allergenCode)}
                                 containment={mapping.containment}
+                            />
+                        ))}
+                    </View>
+                );
+            },
+        },
+        {
+            key: 'diets',
+            label: t('kitchen:list.columnDiets'),
+            width: 180,
+            min: 132,
+            priority: DATA_TABLE_PRIORITY.allergens,
+            role: 'meta',
+            // The diets the ingredient fits; a recipe's diets are worked out from these.
+            value: (row) =>
+                row.dietClassifications.map((diet) => t(dietClassificationKey(diet))).join(', '),
+            render: (row) => {
+                const testID = ingredientRowTestId(row.id);
+                if (row.dietClassifications.length === 0) {
+                    return (
+                        <Text testID={`${testID}-diets-none`} tone="secondary">
+                            {t('kitchen:list.noDiets')}
+                        </Text>
+                    );
+                }
+                return (
+                    <View
+                        testID={`${testID}-diets`}
+                        className="min-w-0 flex-row flex-wrap gap-1 self-stretch py-1"
+                    >
+                        {row.dietClassifications.map((diet) => (
+                            <Badge
+                                key={diet}
+                                tone="info"
+                                size="sm"
+                                label={t(dietClassificationKey(diet))}
                             />
                         ))}
                     </View>

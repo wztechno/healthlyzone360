@@ -172,6 +172,7 @@ function ingredient(ordinal: number, name: string): IngredientAdmin {
         // Assessed, so the publish dialog has nothing to say about it.
         allergensAssessedClear: true,
         dietClassifications: [],
+        dietsAssessed: false,
         aliases: [],
         organisationId: TEST_ORGANISATION_ID,
         forkedFromId: null,
@@ -261,6 +262,8 @@ const NO_PREVIEW: RecipeRollupPreview = {
     perRecipe: null,
     perServing: null,
     per100g: null,
+    dietClassifications: [],
+    ingredientsWithoutDiets: [],
     allergenSources: [],
     estimatedCost: null,
     computedCost: null,

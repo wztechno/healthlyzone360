@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 10998 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11008 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -3714,10 +3714,12 @@ export interface NamespaceKeys {
     | 'assist.allergensNone'
     | 'assist.apply'
     | 'assist.arabicFilled'
+    | 'assist.askDiets'
     | 'assist.assistantUnavailable'
     | 'assist.categorySuggested'
     | 'assist.checking'
     | 'assist.chooseAnother'
+    | 'assist.dietsUnavailable'
     | 'assist.existingMatch'
     | 'assist.existingTitle'
     | 'assist.gramsFilled'
@@ -4650,6 +4652,8 @@ export interface NamespaceKeys {
     | 'fields.descriptionPlaceholderAr'
     | 'fields.descriptionPlaceholderEn'
     | 'fields.designation'
+    | 'fields.diets'
+    | 'fields.dietsHint'
     | 'fields.gramsPerUnit'
     | 'fields.gramsPerUnitPlaceholder'
     | 'fields.ingredientNamePlaceholderAr'
@@ -4957,6 +4961,7 @@ export interface NamespaceKeys {
     | 'list.columnCategory'
     | 'list.columnComposition'
     | 'list.columnCostPer100g'
+    | 'list.columnDiets'
     | 'list.columnGramsPerUnit'
     | 'list.columnItem'
     | 'list.columnItemsPerUnit'
@@ -4986,6 +4991,7 @@ export interface NamespaceKeys {
     | 'list.missingArabicHint'
     | 'list.noAllergens'
     | 'list.noCategory'
+    | 'list.noDiets'
     | 'list.noValue'
     | 'list.open'
     | 'list.rowActions'
@@ -7951,6 +7957,10 @@ export interface NamespaceKeys {
     | 'recipes.sheetCostWeekly'
     | 'recipes.sheetCostWithWaste'
     | 'recipes.sheetDesignation'
+    | 'recipes.sheetDiets'
+    | 'recipes.sheetDietsFromIngredients'
+    | 'recipes.sheetDietsHint'
+    | 'recipes.sheetDietsMissing'
     | 'recipes.sheetKind'
     | 'recipes.sheetKindUnstated'
     | 'recipes.sheetNoLines'
@@ -14730,10 +14740,12 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:assist.allergensNone',
   'kitchen:assist.apply',
   'kitchen:assist.arabicFilled',
+  'kitchen:assist.askDiets',
   'kitchen:assist.assistantUnavailable',
   'kitchen:assist.categorySuggested',
   'kitchen:assist.checking',
   'kitchen:assist.chooseAnother',
+  'kitchen:assist.dietsUnavailable',
   'kitchen:assist.existingMatch',
   'kitchen:assist.existingTitle',
   'kitchen:assist.gramsFilled',
@@ -15666,6 +15678,8 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:fields.descriptionPlaceholderAr',
   'kitchen:fields.descriptionPlaceholderEn',
   'kitchen:fields.designation',
+  'kitchen:fields.diets',
+  'kitchen:fields.dietsHint',
   'kitchen:fields.gramsPerUnit',
   'kitchen:fields.gramsPerUnitPlaceholder',
   'kitchen:fields.ingredientNamePlaceholderAr',
@@ -15973,6 +15987,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:list.columnCategory',
   'kitchen:list.columnComposition',
   'kitchen:list.columnCostPer100g',
+  'kitchen:list.columnDiets',
   'kitchen:list.columnGramsPerUnit',
   'kitchen:list.columnItem',
   'kitchen:list.columnItemsPerUnit',
@@ -16002,6 +16017,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:list.missingArabicHint',
   'kitchen:list.noAllergens',
   'kitchen:list.noCategory',
+  'kitchen:list.noDiets',
   'kitchen:list.noValue',
   'kitchen:list.open',
   'kitchen:list.rowActions',
@@ -18967,6 +18983,10 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.sheetCostWeekly',
   'kitchen:recipes.sheetCostWithWaste',
   'kitchen:recipes.sheetDesignation',
+  'kitchen:recipes.sheetDiets',
+  'kitchen:recipes.sheetDietsFromIngredients',
+  'kitchen:recipes.sheetDietsHint',
+  'kitchen:recipes.sheetDietsMissing',
   'kitchen:recipes.sheetKind',
   'kitchen:recipes.sheetKindUnstated',
   'kitchen:recipes.sheetNoLines',

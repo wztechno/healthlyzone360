@@ -37,6 +37,7 @@ final class IngredientAssistant implements Agent, HasStructuredOutput
      * @param  list<string>  $candidates  one line per USDA candidate, numbered
      * @param  list<string>  $allergenClasses  one line per active allergen class
      * @param  list<string>  $allergenCandidates  one line per Open Food Facts product, numbered
+     * @param  list<string>  $diets  one line per diet an ingredient may carry
      */
     public function __construct(
         private readonly array $categories,
@@ -44,6 +45,7 @@ final class IngredientAssistant implements Agent, HasStructuredOutput
         private readonly array $candidates,
         private readonly array $allergenClasses = [],
         private readonly array $allergenCandidates = [],
+        private readonly array $diets = [],
     ) {}
 
     /** `OPENAI_MODEL`, read through config so a cached config still answers. */
@@ -69,6 +71,8 @@ final class IngredientAssistant implements Agent, HasStructuredOutput
             'allergen_pick: the number of the OPEN FOOD FACTS product that is plainly this ingredient as a kitchen buys it — not a branded mix or another food — choosing only one marked importable. Null when none fits.',
             'allergens: the codes from ALLERGEN CLASSES this ingredient itself carries as typically purchased (sesame in tahini, milk in butter, gluten in bulgur), each "contains"; use "may_contain" only for well-known cross-contact. An empty list when it carries none.',
             'allergens_reason: one short sentence the cook will read.',
+            'diets: every code from DIETS this ingredient itself fits as typically purchased, judged on the ingredient alone. Plain vegetables, fruit, grains, pulses and oils are vegan, vegetarian, pescatarian and halal_friendly. Meat and poultry are never vegan, vegetarian or pescatarian; fish and seafood are pescatarian only of those three. Dairy, eggs and honey are vegetarian and pescatarian, not vegan. Alcohol, pork and anything made with them are not halal_friendly. keto only for foods very low in net carbohydrate (meat, fish, eggs, oils, butter, leafy vegetables, nuts), never grains, sugar, pulses or starchy vegetables. gluten_free, dairy_free and nut_free must agree with your allergens answer. An empty list when none fits.',
+            'diets_reason: one short sentence the cook will read.',
             '',
             'CATEGORIES (code — name — parent):',
             ...$this->categories,
@@ -81,6 +85,9 @@ final class IngredientAssistant implements Agent, HasStructuredOutput
             '',
             'ALLERGEN CLASSES (code — name):',
             ...$this->allergenClasses,
+            '',
+            'DIETS (code — name):',
+            ...$this->diets,
             '',
             'OPEN FOOD FACTS PRODUCTS (number — product — brand — declared allergens — importability):',
             ...($this->allergenCandidates === [] ? ['(none)'] : $this->allergenCandidates),
@@ -108,6 +115,8 @@ final class IngredientAssistant implements Agent, HasStructuredOutput
                 'containment' => $item->string()->enum(['contains', 'may_contain'])->required(),
             ]))->required(),
             'allergens_reason' => $schema->string()->nullable()->required(),
+            'diets' => $schema->array()->items($schema->string())->required(),
+            'diets_reason' => $schema->string()->nullable()->required(),
         ];
     }
 }

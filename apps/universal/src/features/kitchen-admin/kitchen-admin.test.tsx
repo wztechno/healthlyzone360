@@ -293,6 +293,7 @@ function ingredient(ordinal: number, overrides: Partial<IngredientAdmin> = {}): 
         nutritionNote: null,
         allergens: [],
         dietClassifications: [],
+        dietsAssessed: false,
         aliases: [],
         organisationId: TEST_ORGANISATION_ID,
         forkedFromId: null,
@@ -877,7 +878,29 @@ describe('the ingredient list', () => {
         forgetColumnChoice('kitchen-ingredients');
     });
 
-    it('lets the reader choose up to six columns, keeping Item', async () => {
+    it("draws each ingredient's diets as a column of its own", async () => {
+        const fitted = ingredient(1, {
+            dietClassifications: ['vegan', 'keto'],
+            dietsAssessed: true,
+        });
+        const unset = ingredient(2);
+        await renderStubScreen(<IngredientsScreen />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                kitchenAdmin: { listIngredients: ingredientListing(() => [fitted, unset]) },
+            },
+        });
+        await untilVisible('kitchen-ingredients-table');
+
+        expect(
+            screen.getByTestId(`kitchen-ingredient-${String(fitted.id)}-diets`),
+        ).toHaveTextContent(/Vegan.*Keto/);
+        expect(
+            screen.getByTestId(`kitchen-ingredient-${String(unset.id)}-diets-none`),
+        ).toBeTruthy();
+    });
+
+    it('lets the reader choose up to seven columns, keeping Item', async () => {
         const row = ingredient(1);
         await renderStubScreen(<IngredientsScreen />, {
             session: kitchenManagerSession(),
@@ -888,16 +911,17 @@ describe('the ingredient list', () => {
         await untilVisible('kitchen-ingredients-table');
         const cell = (suffix: string) => `kitchen-ingredient-${String(row.id)}-${suffix}`;
 
-        // The six defaults: Allergens in, Unit one pick away.
+        // The seven defaults: Allergens and Diets in, Unit one pick away.
         expect(screen.getByTestId(cell('allergens-none'))).toBeTruthy();
+        expect(screen.getByTestId(cell('diets-none'))).toBeTruthy();
         expect(screen.queryByTestId(cell('unit'))).toBeNull();
-        // The desk pill reads "6 of 6"; its full name is "Show columns · 6 of 6".
+        // The desk pill reads "7 of 7"; its full name is "Show columns · 7 of 7".
         expect(screen.getByTestId('kitchen-ingredients-columns-trigger')).toHaveTextContent(
-            /6 of 6/,
+            /7 of 7/,
         );
         expect(
             screen.getByTestId('kitchen-ingredients-columns-trigger').props.accessibilityLabel,
-        ).toMatch(/Show columns · 6 of 6/);
+        ).toMatch(/Show columns · 7 of 7/);
 
         await act(async () => {
             fireEvent.press(screen.getByTestId('kitchen-ingredients-columns-trigger'));
@@ -941,7 +965,7 @@ describe('the ingredient list', () => {
         ).toEqual(expect.objectContaining({ checked: true }));
         expect(
             screen.getByTestId('kitchen-ingredients-columns-trigger').props.accessibilityLabel,
-        ).toMatch(/Show columns · 1 of 6/);
+        ).toMatch(/Show columns · 1 of 7/);
         expect(
             screen.getByTestId('kitchen-ingredients-columns-clear').props.accessibilityState,
         ).toEqual(expect.objectContaining({ disabled: true }));
@@ -3288,6 +3312,7 @@ describe('the ingredient assistant', () => {
             unit: null,
             gramsPerUnit: null,
             allergens: { candidates: [], notices: [], pick: null, codes: null, reason: null },
+            diets: null,
             unavailable: [],
             ...overrides,
         };
@@ -3321,6 +3346,23 @@ describe('the ingredient assistant', () => {
             fireEvent(screen.getByTestId('kitchen-ingredient-name-en-input'), 'blur');
         });
     }
+
+    it('ticks the diets the assistant read for a new ingredient', async () => {
+        await openForm(async () => suggestion({ diets: ['vegetarian', 'vegan'] }));
+
+        await typeName('Burghul');
+        await leaveName();
+
+        await untilVisible('kitchen-ingredient-diets-ai');
+        expect(
+            screen.getByTestId('kitchen-ingredient-diet-vegan-control').props.accessibilityState
+                ?.checked,
+        ).toBe(true);
+        expect(
+            screen.getByTestId('kitchen-ingredient-diet-keto-control').props.accessibilityState
+                ?.checked,
+        ).toBe(false);
+    });
 
     it('runs once per name and fills the empty fields, marking the Arabic as AI', async () => {
         const { repositories } = await openForm(async () => suggestion());
@@ -3926,5 +3968,103 @@ describe('leaving the ingredient form with unsaved work', () => {
         expect(screen.getByTestId('kitchen-ingredient-name-en-input').props.value).toBe(
             'Sumac, ground',
         );
+    });
+});
+
+describe("the ingredient's diets", () => {
+    async function openSaved(
+        stored: IngredientAdmin,
+        overrides: RepositoryOverrides['kitchenAdmin'] = {},
+    ) {
+        const rendered = await renderStubScreen(
+            <IngredientEditScreen ingredient={String(stored.id)} />,
+            {
+                session: kitchenManagerSession(),
+                repositories: {
+                    kitchenAdmin: {
+                        ...editorReads(() => [stored]),
+                        getIngredient: async () => stored,
+                        updateIngredient: async () => stored,
+                        ...overrides,
+                    },
+                },
+            },
+        );
+        await untilVisible('kitchen-ingredient-diets-options');
+        return rendered;
+    }
+
+    const checked = (diet: string): unknown =>
+        screen.getByTestId(`kitchen-ingredient-diet-${diet}-control`).props.accessibilityState
+            ?.checked;
+
+    it('ticks the saved diets and sends the edited set on save', async () => {
+        const stored = ingredient(3, {
+            dietClassifications: ['vegetarian'],
+            dietsAssessed: true,
+            meta: meta({ lockVersion: 2 }),
+        });
+        const { repositories } = await openSaved(stored);
+
+        expect(checked('vegetarian')).toBe(true);
+        expect(checked('vegan')).toBe(false);
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-diet-vegan-control'));
+        });
+        expect(screen.getByTestId('kitchen-ingredient-editor-screen-dirty')).toBeTruthy();
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
+        });
+
+        await waitFor(() => {
+            expect(repositories.kitchenAdmin.updateIngredient).toHaveBeenCalledWith(
+                stored.id,
+                expect.objectContaining({ dietClassifications: ['vegetarian', 'vegan'] }),
+            );
+        });
+    });
+
+    it('leaves the diets unsaid on a save that never touched them', async () => {
+        const stored = ingredient(3, { name: { en: 'Unsaid', ar: '' } });
+        const { repositories } = await openSaved(stored);
+
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('kitchen-ingredient-name-ar-input'), 'x');
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
+        });
+
+        await waitFor(() => {
+            expect(repositories.kitchenAdmin.updateIngredient).toHaveBeenCalled();
+        });
+        const request = (repositories.kitchenAdmin.updateIngredient as jest.Mock).mock
+            .calls[0][1] as Record<string, unknown>;
+        expect('dietClassifications' in request).toBe(false);
+    });
+
+    it('ticks what the assistant answers for a saved ingredient, marked as AI until changed', async () => {
+        const stored = ingredient(3);
+        const { repositories } = await openSaved(stored, {
+            assistIngredientDiets: async () => ['vegetarian', 'keto'],
+        });
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-diets-ask'));
+        });
+        await untilVisible('kitchen-ingredient-diets-ai');
+
+        expect(repositories.kitchenAdmin.assistIngredientDiets).toHaveBeenCalledWith(stored.id);
+        expect(checked('vegetarian')).toBe(true);
+        expect(checked('keto')).toBe(true);
+        expect(checked('vegan')).toBe(false);
+
+        // The cook's own change takes the AI mark off.
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-diet-keto-control'));
+        });
+        expect(screen.queryByTestId('kitchen-ingredient-diets-ai')).toBeNull();
     });
 });

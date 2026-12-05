@@ -6,6 +6,7 @@ import {
     ProductId,
     RecipeId,
     SubscriptionPlanId,
+    isIngredientDiet,
 } from '@healthy360/domain-types';
 import type {
     DeliveryWindowId,
@@ -87,6 +88,7 @@ import type {
     EnergyBand,
     IngredientAssistReference as IngredientAssistReferenceWire,
     IngredientAssistSuggestion as IngredientAssistSuggestionWire,
+    IngredientDietSuggestion as IngredientDietSuggestionWire,
     IngredientCategory,
     MealCombinationOption,
     PlanDurationOption,
@@ -130,6 +132,7 @@ export type ApiKitchenAdminWrites = Pick<
     | 'importIngredientAllergenReference'
     | 'searchNutritionReferences'
     | 'assistIngredient'
+    | 'assistIngredientDiets'
     | 'confirmIngredientAllergens'
     | 'createRecipe'
     | 'createRecipeVersion'
@@ -811,8 +814,17 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                         })) ?? null,
                     reason: wire.allergens.reason,
                 },
+                diets: wire.diets?.filter(isIngredientDiet) ?? null,
                 unavailable: wire.unavailable,
             };
+        },
+        async assistIngredientDiets(ingredientId) {
+            const wire = await transport.request<IngredientDietSuggestionWire>({
+                method: 'POST',
+                path: `/catalogue/ingredients/${encodeURIComponent(String(ingredientId))}/assist-diets`,
+                body: {},
+            });
+            return wire.diets?.filter(isIngredientDiet) ?? null;
         },
         async confirmIngredientAllergens(ingredientId, request) {
             await transport.requestEnvelope({
@@ -954,6 +966,9 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                         ? {}
                         : { is_sellable: request.isSellable }),
                     ...(request.notes === undefined ? {} : { notes: request.notes }),
+                    ...(request.dietClassifications === undefined
+                        ? {}
+                        : { diet_classifications: request.dietClassifications }),
                 },
             });
 
@@ -1025,6 +1040,9 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
             if (request.isSellable !== undefined) body.is_sellable = request.isSellable;
             Object.assign(body, referenceFields(request.nutritionReference));
             if (request.notes !== undefined) body.notes = request.notes;
+            if (request.dietClassifications !== undefined) {
+                body.diet_classifications = request.dietClassifications;
+            }
 
             await transport.request({
                 method: 'PATCH',

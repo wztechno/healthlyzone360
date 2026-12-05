@@ -724,6 +724,16 @@ export function useIngredientAssist() {
     });
 }
 
+/** The assistant's diets for a saved ingredient. Writes nothing; the form ticks the answer. */
+export function useIngredientDietAssist() {
+    const repositories = useRepositories();
+    return useMutation({
+        mutationFn: (ingredientId: IngredientId) =>
+            repositories.kitchenAdmin.assistIngredientDiets(ingredientId),
+        retry: false,
+    });
+}
+
 export function useConfirmIngredientAllergensMutation() {
     const repositories = useRepositories();
     const queryClient = useQueryClient();

@@ -8,6 +8,7 @@ use Healthy360\Ingredients\Contracts\IngredientUsageRegistry;
 use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Ingredients\Presenters\IngredientPresenter;
 use Healthy360\Ingredients\Services\AllergenMappingService;
+use Healthy360\Ingredients\Services\IngredientDietService;
 use Healthy360\Ingredients\Services\IngredientListQuery;
 use Healthy360\Support\Api\ApiResponse;
 use Healthy360\Support\Api\CursorPage;
@@ -47,6 +48,7 @@ final class IngredientIndexController
         private readonly AllergenMappingService $mappings,
         private readonly IngredientListQuery $list,
         private readonly IngredientUsageRegistry $usage,
+        private readonly IngredientDietService $diets,
     ) {}
 
     /**
@@ -117,11 +119,13 @@ final class IngredientIndexController
         // Which recipe makes each row, for the page in one query: a preparation is told apart
         // from something bought in, and its line can send a cook to the recipe behind it.
         $producers = $this->usage->producedByRecipes($ids);
+        $diets = $this->diets->codesForMany($ids);
 
         return array_values($rows
             ->map(fn (Ingredient $ingredient): array => $this->presenter->ingredient(
                 $ingredient,
                 $mappings[(string) $ingredient->getKey()] ?? [],
+                $diets[(string) $ingredient->getKey()] ?? [],
             ) + ['produced_by_recipe' => $producers[(string) $ingredient->getKey()] ?? null])
             ->all());
     }

@@ -758,6 +758,9 @@ export const apiKitchenAdminRepository: KitchenAdminRepository = {
     assistIngredient() {
         return notImplemented(`POST ${BASE}/catalogue/ingredients/assist`);
     },
+    assistIngredientDiets() {
+        return notImplemented(`POST ${BASE}/catalogue/ingredients/{ingredient}/assist-diets`);
+    },
     confirmIngredientAllergens() {
         return notImplemented(`POST ${BASE}/catalogue/ingredients/{ingredient}/allergens/confirm`);
     },

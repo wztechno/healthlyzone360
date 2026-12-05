@@ -475,6 +475,77 @@ export const zIngredientAllergenMapping = z.object({
     evidence: z.string().nullish()
 });
 
+export const zIngredientAllergenCollection = z.object({
+    data: z.array(zIngredientAllergenMapping),
+    meta: zMeta
+});
+
+export const zAllergenReferenceCandidate = z.object({
+    ref: z.string(),
+    provider: z.enum(['open_food_facts']),
+    label: z.string(),
+    brand: z.string().nullable(),
+    source_url: z.url(),
+    attribution: z.string(),
+    mappings: z.array(z.object({
+        allergen_code: zAllergenCode,
+        containment: z.enum(['contains', 'may_contain']),
+        source_tag: z.string()
+    })),
+    unmapped_terms: z.array(z.string()),
+    source_hash: z.string(),
+    retrieved_at: z.iso.datetime({ offset: true }),
+    importable: z.boolean(),
+    selection_token: z.string().nullable()
+});
+
+export const zAllergenReferenceSearchResult = z.object({
+    candidates: z.array(zAllergenReferenceCandidate),
+    notices: z.array(z.string())
+});
+
+export const zNutritionReferenceCandidate = z.object({
+    ref: z.string(),
+    provider: z.enum(['usda']),
+    label: z.string(),
+    brand: z.string().nullable(),
+    data_type: z.string(),
+    nutrition_per_100g: zIngredientNutritionPer100g,
+    suitable: z.boolean(),
+    reasons: z.array(z.string()),
+    missing_nutrients: z.array(z.string()),
+    unsupported_basis: z.boolean(),
+    source_hash: z.string().regex(/^[a-f0-9]{64}$/),
+    retrieved_at: z.iso.datetime({ offset: true })
+});
+
+export const zIngredientAssistReference = z.object({
+    id: z.string(),
+    name: z.object({
+        en: z.string(),
+        ar: z.string()
+    }),
+    is_platform: z.boolean(),
+    reason: z.string().nullish()
+});
+
+/**
+ * The diets an ingredient can carry. The rest of the diet vocabulary
+ * (high protein, low carb, Mediterranean, omnivore) describes a whole
+ * dish and is set on the listing.
+ *
+ */
+export const zIngredientDietCode = z.enum([
+    'vegan',
+    'vegetarian',
+    'pescatarian',
+    'halal_friendly',
+    'keto',
+    'gluten_free',
+    'dairy_free',
+    'nut_free'
+]);
+
 /**
  * The administrative shape of an ingredient. Carries **both** names and
  * ignores `Accept-Language` for them: a bilingual editor has to see what
@@ -536,6 +607,8 @@ export const zAdminIngredient = z.object({
     created_at: z.iso.datetime({ offset: true }).nullish(),
     updated_at: z.iso.datetime({ offset: true }).nullish(),
     updated_by_name: z.string().nullish(),
+    diet_classifications: z.array(zIngredientDietCode).optional(),
+    diets_assessed: z.boolean().optional(),
     allergens: z.array(zIngredientAllergenMapping).optional()
 });
 
@@ -546,58 +619,9 @@ export const zIngredientEnvelope = z.object({
     meta: zMeta
 });
 
-export const zIngredientAllergenCollection = z.object({
-    data: z.array(zIngredientAllergenMapping),
-    meta: zMeta
-});
-
-export const zAllergenReferenceCandidate = z.object({
-    ref: z.string(),
-    provider: z.enum(['open_food_facts']),
-    label: z.string(),
-    brand: z.string().nullable(),
-    source_url: z.url(),
-    attribution: z.string(),
-    mappings: z.array(z.object({
-        allergen_code: zAllergenCode,
-        containment: z.enum(['contains', 'may_contain']),
-        source_tag: z.string()
-    })),
-    unmapped_terms: z.array(z.string()),
-    source_hash: z.string(),
-    retrieved_at: z.iso.datetime({ offset: true }),
-    importable: z.boolean(),
-    selection_token: z.string().nullable()
-});
-
-export const zAllergenReferenceSearchResult = z.object({
-    candidates: z.array(zAllergenReferenceCandidate),
-    notices: z.array(z.string())
-});
-
-export const zNutritionReferenceCandidate = z.object({
-    ref: z.string(),
-    provider: z.enum(['usda']),
-    label: z.string(),
-    brand: z.string().nullable(),
-    data_type: z.string(),
-    nutrition_per_100g: zIngredientNutritionPer100g,
-    suitable: z.boolean(),
-    reasons: z.array(z.string()),
-    missing_nutrients: z.array(z.string()),
-    unsupported_basis: z.boolean(),
-    source_hash: z.string().regex(/^[a-f0-9]{64}$/),
-    retrieved_at: z.iso.datetime({ offset: true })
-});
-
-export const zIngredientAssistReference = z.object({
-    id: z.string(),
-    name: z.object({
-        en: z.string(),
-        ar: z.string()
-    }),
-    is_platform: z.boolean(),
-    reason: z.string().nullish()
+export const zIngredientDietSuggestion = z.object({
+    diets: z.array(zIngredientDietCode).nullable(),
+    reason: z.string().nullable()
 });
 
 export const zIngredientAssistSuggestion = z.object({
@@ -632,6 +656,8 @@ export const zIngredientAssistSuggestion = z.object({
         })).nullable(),
         reason: z.string().nullable()
     }),
+    diets: z.array(zIngredientDietCode).nullable(),
+    diets_reason: z.string().nullable(),
     unavailable: z.array(z.enum([
         'assistant',
         'nutrition',
@@ -677,7 +703,8 @@ export const zCreateIngredientRequest = z.object({
     is_sellable: z.boolean().optional(),
     yield_factor: z.number().gt(0).lte(99.9999).optional(),
     availability_tier: zAvailabilityTier.optional(),
-    notes: z.string().max(2000).nullish()
+    notes: z.string().max(2000).nullish(),
+    diet_classifications: z.array(zIngredientDietCode).max(8).optional()
 });
 
 /**
@@ -711,7 +738,8 @@ export const zUpdateIngredientRequest = z.object({
     is_sellable: z.boolean().optional(),
     yield_factor: z.number().gt(0).lte(99.9999).optional(),
     availability_tier: zAvailabilityTier.optional(),
-    notes: z.string().max(2000).nullish()
+    notes: z.string().max(2000).nullish(),
+    diet_classifications: z.array(zIngredientDietCode).max(8).optional()
 });
 
 export const zReplaceIngredientAllergensRequest = z.object({
@@ -8587,6 +8615,8 @@ export const zRecipeRollupPreview = z.object({
     per_serving: zMarketplaceNutritionFacts.nullable(),
     per_100g: zMarketplaceNutritionFacts.nullable(),
     allergen_sources: z.array(zRecipeRollupAllergenSource),
+    diet_classifications: z.array(zIngredientDietCode),
+    ingredients_without_diets: z.array(zUuid),
     estimated_cost: z.object({
         amount: z.string(),
         currency: z.string().length(3)
@@ -11981,7 +12011,8 @@ export const zListIngredientsQuery = z.object({
     status: zIngredientStatus.optional(),
     category: zUuid.optional(),
     exclude_category: zUuid.optional(),
-    reference_series: z.enum(['ING-', 'PKG-']).optional()
+    reference_series: z.enum(['ING-', 'PKG-']).optional(),
+    diet: zIngredientDietCode.optional()
 });
 
 /**
@@ -12028,7 +12059,8 @@ export const zExportIngredientsQuery = z.object({
     status: zIngredientStatus.optional(),
     category: zUuid.optional(),
     exclude_category: zUuid.optional(),
-    reference_series: z.enum(['ING-', 'PKG-']).optional()
+    reference_series: z.enum(['ING-', 'PKG-']).optional(),
+    diet: zIngredientDietCode.optional()
 });
 
 /**
@@ -12116,6 +12148,22 @@ export const zAssistIngredientHeaders = z.object({
  */
 export const zAssistIngredientResponse = z.object({
     data: zIngredientAssistSuggestion,
+    meta: zMeta.optional()
+});
+
+export const zAssistIngredientDietsHeaders = z.object({
+    'X-Organisation-Id': zUuid
+});
+
+export const zAssistIngredientDietsPath = z.object({
+    ingredient: zUuid
+});
+
+/**
+ * The suggested diets.
+ */
+export const zAssistIngredientDietsResponse = z.object({
+    data: zIngredientDietSuggestion,
     meta: zMeta.optional()
 });
 

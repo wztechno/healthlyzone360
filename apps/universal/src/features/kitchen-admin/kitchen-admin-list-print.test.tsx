@@ -283,6 +283,7 @@ const BURGHUL: IngredientAdmin = {
     nutritionNote: null,
     allergens: [],
     dietClassifications: [],
+    dietsAssessed: false,
     aliases: [],
     organisationId: TEST_ORGANISATION_ID,
     forkedFromId: null,

@@ -42,6 +42,7 @@ final class IngredientListQuery
         $this->applyExcludedCategory($request, $query);
         $this->applyReferenceSeries($request, $query);
         $this->applyAllergen($request, $query);
+        $this->applyDiet($request, $query);
         $this->applySearch($request, $query);
         $this->hideForkedPlatformRows($query);
 
@@ -243,6 +244,28 @@ final class IngredientListQuery
         $query->where(function (Builder $scoped) use ($category): void {
             $scoped->where('ingredient_category_id', $category)
                 ->orWhere('ingredient_subcategory_id', $category);
+        });
+    }
+
+    /**
+     * Narrows to the rows that fit one diet (`?diet=vegan`).
+     *
+     * @param  Builder<Ingredient>  $query
+     */
+    private function applyDiet(Request $request, Builder $query): void
+    {
+        $diet = $request->query('diet');
+
+        if (! is_string($diet) || $diet === '') {
+            return;
+        }
+
+        $query->whereExists(function ($scoped) use ($diet): void {
+            $scoped->selectRaw('1')
+                ->from('ingredient_diet_classifications')
+                ->join('diet_classifications', 'diet_classifications.id', '=', 'ingredient_diet_classifications.diet_classification_id')
+                ->whereColumn('ingredient_diet_classifications.ingredient_id', 'ingredients.id')
+                ->where('diet_classifications.code', $diet);
         });
     }
 

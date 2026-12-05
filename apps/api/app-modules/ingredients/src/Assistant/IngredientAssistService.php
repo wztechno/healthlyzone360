@@ -11,7 +11,9 @@ use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Ingredients\Models\IngredientAlias;
 use Healthy360\Ingredients\Models\IngredientCategory;
 use Healthy360\Ingredients\Nutrition\NutritionReferenceService;
+use Healthy360\Ingredients\Services\IngredientDietService;
 use Healthy360\Ingredients\Services\PackagingBranch;
+use Healthy360\ReferenceData\Models\DietClassification;
 use Healthy360\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -52,6 +54,7 @@ final readonly class IngredientAssistService
         private AllergenReferenceService $allergenReferences,
         private PackagingBranch $packaging,
         private TenantContext $context,
+        private IngredientDietService $dietService,
     ) {}
 
     /** @return array<string, mixed> */
@@ -102,6 +105,7 @@ final readonly class IngredientAssistService
                     implode(', ', array_map(fn (array $mapping): string => $mapping['allergen_code'].' '.$mapping['containment'], $candidate['mappings'])) ?: 'none declared',
                     $candidate['importable'] ? 'importable' : 'not importable',
                 ), array_keys($allergenLookup['candidates']), $allergenLookup['candidates']),
+                diets: $this->dietLines(),
             ))->prompt($nameEn);
             $answer = $response instanceof StructuredAgentResponse ? $response->toArray() : [];
         } catch (Throwable $error) {
@@ -114,6 +118,8 @@ final readonly class IngredientAssistService
         [$categoryCode, $subcategoryCode] = $this->categoryPair(
             $categories, $this->stringOrNull($answer['category_code'] ?? null), $this->stringOrNull($answer['subcategory_code'] ?? null),
         );
+
+        $answeredAllergens = $assistantAnswered ? $this->allergenCodes($answer['allergens'] ?? [], array_keys($allergenCodes)) : null;
 
         return [
             'existing_matches' => $existing->map(fn (Ingredient $row): array => $this->reference($row))->values()->all(),
@@ -129,11 +135,58 @@ final readonly class IngredientAssistService
                 'notices' => $allergenLookup['notices'],
                 'pick' => $this->allergenPick($answer['allergen_pick'] ?? null, $allergenLookup['candidates']),
                 // Null, not empty, when the model did not answer: an empty list means "none".
-                'codes' => $assistantAnswered ? $this->allergenCodes($answer['allergens'] ?? [], array_keys($allergenCodes)) : null,
+                'codes' => $answeredAllergens,
                 'reason' => $assistantAnswered ? $this->stringOrNull($answer['allergens_reason'] ?? null) : null,
             ],
+            // Null when the model did not answer; an empty list means "none fits".
+            'diets' => $assistantAnswered ? $this->diets($answer['diets'] ?? [], $answeredAllergens ?? []) : null,
+            'diets_reason' => $assistantAnswered ? $this->stringOrNull($answer['diets_reason'] ?? null) : null,
             'unavailable' => $unavailable,
         ];
+    }
+
+    /**
+     * The diets alone, for an ingredient that is already saved. One model call,
+     * no USDA or Open Food Facts search, and the ingredient's own allergen
+     * classes are what a free-from diet is checked against.
+     *
+     * @param  list<string>  $allergenCodes  the classes the ingredient already declares
+     * @return array{diets: list<string>|null, reason: string|null}
+     */
+    public function assistDiets(string $nameEn, array $allergenCodes): array
+    {
+        try {
+            $response = (new IngredientAssistant(categories: [], ingredients: [], candidates: [], diets: $this->dietLines()))->prompt($nameEn);
+            $answer = $response instanceof StructuredAgentResponse ? $response->toArray() : [];
+        } catch (Throwable $error) {
+            report($error);
+
+            return ['diets' => null, 'reason' => null];
+        }
+
+        return [
+            'diets' => $this->dietService->withoutContradicted($this->dietService->clean($answer['diets'] ?? []), $allergenCodes),
+            'reason' => $this->stringOrNull($answer['diets_reason'] ?? null),
+        ];
+    }
+
+    /** @return list<string> */
+    private function dietLines(): array
+    {
+        $names = DietClassification::query()->whereIn('code', IngredientDietService::CODES)->pluck('name_en', 'code');
+
+        return array_map(fn (string $code): string => $code.' — '.($names[$code] ?? $code), IngredientDietService::CODES);
+    }
+
+    /**
+     * Allowed codes only, minus any free-from diet the model's own allergen read contradicts.
+     *
+     * @param  list<array{code: string, containment: string}>  $allergens
+     * @return list<string>
+     */
+    private function diets(mixed $answered, array $allergens): array
+    {
+        return $this->dietService->withoutContradicted($this->dietService->clean($answered), array_column($allergens, 'code'));
     }
 
     /**

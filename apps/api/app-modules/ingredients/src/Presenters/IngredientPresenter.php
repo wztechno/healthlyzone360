@@ -13,6 +13,7 @@ use Healthy360\Ingredients\Models\IngredientBarcode;
 use Healthy360\Ingredients\Models\IngredientCategory;
 use Healthy360\Ingredients\Services\AllergenMappingService;
 use Healthy360\Ingredients\Services\IngredientCatalogueService;
+use Healthy360\Ingredients\Services\IngredientDietService;
 use Healthy360\Support\Identifiers\Gs1;
 use Healthy360\Support\Identifiers\Gs1Scan;
 
@@ -40,6 +41,7 @@ final class IngredientPresenter
         private readonly IngredientCatalogueService $catalogue,
         private readonly AllergenMappingService $mappings,
         private readonly RecordPhotoService $photos,
+        private readonly IngredientDietService $diets,
     ) {}
 
     /**
@@ -51,6 +53,7 @@ final class IngredientPresenter
      *                                                        loaded" are different answers and a
      *                                                        client must not render the second as
      *                                                        the first
+     * @param  list<string>|null  $diets  the ingredient's diet codes when a list already read them in one query
      * @return array{
      *     id: string,
      *     organisation_id: string|null,
@@ -96,10 +99,12 @@ final class IngredientPresenter
      *     created_at: string|null,
      *     updated_at: string|null,
      *     updated_by_name: string|null,
+     *     diet_classifications: list<string>,
+     *     diets_assessed: bool,
      *     allergens?: list<array<string, mixed>>
      * }
      */
-    public function ingredient(Ingredient $ingredient, ?iterable $allergens = null): array
+    public function ingredient(Ingredient $ingredient, ?iterable $allergens = null, ?array $diets = null): array
     {
         $presented = [
             'id' => (string) $ingredient->getKey(),
@@ -192,6 +197,10 @@ final class IngredientPresenter
             // Only where the caller loaded `updater.profile` (the show endpoint): a list
             // naming every row's editor would be a query per row.
             'updated_by_name' => $ingredient->relationLoaded('updater') ? $ingredient->updater?->displayName() : null,
+            // The diets this ingredient fits. `diets_assessed` false means nobody has said yet,
+            // which withholds every diet from a recipe that uses it.
+            'diet_classifications' => $diets ?? $this->diets->codesFor($ingredient),
+            'diets_assessed' => $ingredient->diets_assessed_at !== null,
         ];
 
         // Added rather than spread in: a conditional spread leaves the shape of what comes back

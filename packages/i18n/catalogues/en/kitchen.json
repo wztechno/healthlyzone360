@@ -3127,6 +3127,8 @@
         "columnName": "Item",
         "columnCategory": "Category",
         "columnAllergens": "Allergens",
+        "columnDiets": "Diets",
+        "noDiets": "None set",
         "columnStatus": "Status",
         "columnUpdated": "Last changed",
         "actionHeader": "Actions",
@@ -3246,6 +3248,8 @@
         "arabicShort": "{{field}} (AR)"
     },
     "fields": {
+        "diets": "Diets",
+        "dietsHint": "A recipe gets a diet only when every ingredient in it has that diet.",
         "name": "Name",
         "reference": "Kitchen reference",
         "referenceHint": "The code on the delivery note, for example IG-014.",
@@ -3579,6 +3583,11 @@
         "sheetConfidential": "This information is private and restricted — it must not be shared outside the kitchen.",
         "sheetDesignation": "Item",
         "sheetKind": "Kind",
+        "sheetDiets": "Diets",
+        "sheetDietsHint": "A diet shows only when every ingredient has it.",
+        "sheetDietsFromIngredients": "From ingredients",
+        "sheetDietsMissing_one": "{{count}} ingredient has no diets set: {{names}}",
+        "sheetDietsMissing_other": "{{count}} ingredients have no diets set: {{names}}",
         "sheetKindUnstated": "Not stated",
         "sheetQuantityProduced": "Quantity produced",
         "sheetQuantityWithPieces": "{{pieces}} pieces ({{quantity}} {{unit}})",
@@ -5019,6 +5028,8 @@
         "notPerGram": "Not measured per gram"
     },
     "assist": {
+        "askDiets": "Ask AI",
+        "dietsUnavailable": "The AI assistant could not answer. Tick the diets yourself.",
         "title": "AI assistant",
         "checking": "Checking the name…",
         "rerun": "Run again",

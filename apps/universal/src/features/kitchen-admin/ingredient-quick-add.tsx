@@ -97,6 +97,8 @@ export function useIngredientQuickAdd({
                 ...(assisted && result.gramsPerUnit !== null
                     ? { gramsPerUnit: result.gramsPerUnit }
                     : {}),
+                // The assistant's diets, so the recipe being written can work out its own.
+                ...(assisted && result.diets !== null ? { dietClassifications: result.diets } : {}),
                 nutritionPending: {
                     suggestion:
                         pick === undefined ? null : { ref: pick.ref, sourceHash: pick.source_hash },

@@ -106,6 +106,7 @@ export type { CurrencyCode, Money } from './money.ts';
 export {
     ACTIVITY_LEVELS,
     DIET_CLASSIFICATIONS,
+    INGREDIENT_DIETS,
     HEALTH_GOALS,
     MEAL_TYPES,
     MEASUREMENT_SYSTEMS,
@@ -119,6 +120,7 @@ export {
     hasPrivatePricing,
     isActivityLevel,
     isDietClassification,
+    isIngredientDiet,
     isHealthGoal,
     isLiveSubscriptionState,
     isMealType,
@@ -138,6 +140,7 @@ export {
 export type {
     ActivityLevel,
     DietClassification,
+    IngredientDiet,
     HealthGoal,
     MealType,
     MeasurementSystem,

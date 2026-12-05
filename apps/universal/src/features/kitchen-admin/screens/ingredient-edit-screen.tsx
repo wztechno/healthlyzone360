@@ -56,8 +56,13 @@ import type {
     SelectOption,
     TagTone,
 } from '@healthy360/design-system';
-import { IngredientId, RecipeId } from '@healthy360/domain-types';
-import type { AllergenCode } from '@healthy360/domain-types';
+import {
+    INGREDIENT_DIETS,
+    IngredientId,
+    RecipeId,
+    isIngredientDiet,
+} from '@healthy360/domain-types';
+import type { AllergenCode, IngredientDiet } from '@healthy360/domain-types';
 import { isCurrencyCode } from '@healthy360/domain-types';
 import type { CurrencyCode } from '@healthy360/domain-types';
 import { useFormatter, useLocale } from '@healthy360/i18n';
@@ -84,6 +89,7 @@ import {
     useCreateIngredientMutation,
     useForkIngredientMutation,
     useIngredientAssist,
+    useIngredientDietAssist,
     useIngredientCategoriesQuery,
     useIngredientPageQuery,
     useIngredientQuery,
@@ -117,6 +123,7 @@ import {
     adminUnitsWith,
     amountToInput,
     containmentKey,
+    dietClassificationKey,
     displayName,
     humaniseCode,
     marginPercent,
@@ -287,6 +294,8 @@ interface DetailsDraft {
      */
     readonly nutritionEstimated: boolean;
     readonly nutritionNote: string;
+    /** The diets the ingredient fits. `null` = nobody has said, which a save leaves unsaid. */
+    readonly diets: readonly IngredientDiet[] | null;
 }
 
 /**
@@ -362,7 +371,17 @@ const EMPTY_DETAILS: DetailsDraft = {
     isSellable: false,
     nutritionEstimated: false,
     nutritionNote: '',
+    diets: null,
 };
+
+/** Two diet answers are the same answer: both unsaid, or the same set. */
+function sameDiets(
+    left: readonly IngredientDiet[] | null,
+    right: readonly IngredientDiet[] | null,
+): boolean {
+    if (left === null || right === null) return left === right;
+    return left.length === right.length && left.every((diet) => right.includes(diet));
+}
 
 function detailsFrom(ingredient: IngredientAdmin): DetailsDraft {
     return {
@@ -383,6 +402,9 @@ function detailsFrom(ingredient: IngredientAdmin): DetailsDraft {
         // like. Saving resolves it, which is the same answer the server reaches on its own.
         nutritionEstimated: ingredient.nutritionEstimated ?? false,
         nutritionNote: ingredient.nutritionNote ?? '',
+        diets: ingredient.dietsAssessed
+            ? ingredient.dietClassifications.filter(isIngredientDiet)
+            : null,
     };
 }
 
@@ -801,6 +823,7 @@ function IngredientEditor({
      * cook typed or picked is ever replaced.
      */
     const assist = useIngredientAssist();
+    const dietAssist = useIngredientDietAssist();
     const assistSequence = useRef(0);
     const assistedName = useRef<string | null>(null);
     /** Set by "Update ingredient name": the next rename carries the nutrition choice, unconfirmed. */
@@ -825,7 +848,10 @@ function IngredientEditor({
         pair: { readonly categoryCode: string; readonly subcategoryCode: string } | null;
         unit: MeasureUnit | null;
         grams: string | null;
-    }>({ arabic: null, pair: null, unit: null, grams: null });
+        diets: readonly IngredientDiet[] | null;
+    }>({ arabic: null, pair: null, unit: null, grams: null, diets: null });
+    /** The diets the assistant ticked; the marker holds while they are unchanged. */
+    const [dietsFromAi, setDietsFromAi] = useState<readonly IngredientDiet[] | null>(null);
     /** The unit and the mass of one litre or piece the assistant wrote; markers hold while unchanged. */
     const [unitFromAi, setUnitFromAi] = useState<MeasureUnit | null>(null);
     const [gramsFromAi, setGramsFromAi] = useState<string | null>(null);
@@ -1829,6 +1855,9 @@ function IngredientEditor({
                         ? {}
                         : { allergenReference }),
                     ...(nutritionReference === undefined ? {} : { nutritionReference }),
+                    ...(details.diets === null || !family.food
+                        ? {}
+                        : { dietClassifications: details.diets }),
                     isSellable: details.isSellable,
                 },
                 {
@@ -1921,6 +1950,9 @@ function IngredientEditor({
                     ...packagingWrite,
                     // Submit the reviewed reference; the server owns figures and provenance.
                     ...(nutritionReference === undefined ? {} : { nutritionReference }),
+                    ...(details.diets === null || !family.food
+                        ? {}
+                        : { dietClassifications: details.diets }),
                     isSellable: details.isSellable,
                 },
             },
@@ -2130,7 +2162,16 @@ function IngredientEditor({
         const fillGrams =
             family.food &&
             (fillUnit || ((gramsIsAi || current.gramsPerUnit === '') && gramsAnswer !== ''));
-        if (fillArabic || fillPair || fillLeaf || fillUnit || fillGrams) {
+        // The diets: into an untouched field, or over the assistant's own earlier answer.
+        const lastDiets = aiFilled.current.diets;
+        const dietsAreAi = lastDiets !== null && sameDiets(current.diets, lastDiets);
+        const fillDiets =
+            family.food && result.diets !== null && (current.diets === null || dietsAreAi);
+        if (fillDiets) {
+            aiFilled.current.diets = result.diets;
+            setDietsFromAi(result.diets);
+        }
+        if (fillArabic || fillPair || fillLeaf || fillUnit || fillGrams || fillDiets) {
             if (fillUnit) {
                 aiFilled.current.unit = result.unit;
                 setUnitFromAi(result.unit);
@@ -2171,6 +2212,7 @@ function IngredientEditor({
                       }
                     : {}),
                 ...(fillGrams ? { gramsPerUnit: gramsAnswer } : {}),
+                ...(fillDiets ? { diets: result.diets } : {}),
             }));
             markDetailsDirty();
         }
@@ -2229,6 +2271,25 @@ function IngredientEditor({
             onError: () => {
                 // A failed call leaves the name free to be tried again on the next blur.
                 if (sequence === assistSequence.current) assistedName.current = null;
+            },
+        });
+    };
+
+    /** Ask the assistant for a saved ingredient's diets and tick the answer; Save writes it. */
+    const askDiets = () => {
+        if (data === undefined) return;
+        dietAssist.mutate(data.id, {
+            onSuccess: (diets) => {
+                if (diets === null) {
+                    toast.show({ tone: 'danger', message: t('kitchen:assist.dietsUnavailable') });
+                    return;
+                }
+                setDietsFromAi(diets);
+                setDetails((previous) => ({ ...previous, diets }));
+                markDetailsDirty();
+            },
+            onError: () => {
+                toast.show({ tone: 'danger', message: t('kitchen:assist.dietsUnavailable') });
             },
         });
     };
@@ -3623,6 +3684,86 @@ function IngredientEditor({
                                         );
                                     })}
                                 />
+                            )}
+                        </FormSection>
+                    )}
+
+                    {/* ── diets (food) ─ what a recipe's diets are worked out from ─────────────── */}
+                    {!family.food ? null : (
+                        <FormSection
+                            variant={sectionVariant}
+                            testID="kitchen-ingredient-diets"
+                            title={t('kitchen:fields.diets')}
+                            {...(editable ? { description: t('kitchen:fields.dietsHint') } : {})}
+                            aside={
+                                <Inline space="xs" align="center" wrap>
+                                    {dietsFromAi !== null &&
+                                    sameDiets(details.diets, dietsFromAi) ? (
+                                        <Badge
+                                            variant="label"
+                                            testID="kitchen-ingredient-diets-ai"
+                                            tone="info"
+                                            label={t('kitchen:assist.aiPick')}
+                                        />
+                                    ) : null}
+                                    {editable && !isCreating ? (
+                                        <Button
+                                            testID="kitchen-ingredient-diets-ask"
+                                            variant="secondary"
+                                            size="sm"
+                                            iconStart={<Icon name="sparkle" size="sm" />}
+                                            label={t('kitchen:assist.askDiets')}
+                                            loading={dietAssist.isPending}
+                                            onPress={askDiets}
+                                        />
+                                    ) : null}
+                                </Inline>
+                            }
+                        >
+                            {editable ? (
+                                <View
+                                    testID="kitchen-ingredient-diets-options"
+                                    className="flex-row flex-wrap gap-2"
+                                >
+                                    {INGREDIENT_DIETS.map((diet) => (
+                                        <Checkbox
+                                            shape="card"
+                                            key={diet}
+                                            testID={`kitchen-ingredient-diet-${diet}`}
+                                            label={t(dietClassificationKey(diet))}
+                                            checked={details.diets?.includes(diet) ?? false}
+                                            onChange={(selected) => {
+                                                const chosen = details.diets ?? [];
+                                                edit({
+                                                    diets: INGREDIENT_DIETS.filter((entry) =>
+                                                        entry === diet
+                                                            ? selected
+                                                            : chosen.includes(entry),
+                                                    ),
+                                                });
+                                            }}
+                                        />
+                                    ))}
+                                </View>
+                            ) : details.diets === null || details.diets.length === 0 ? (
+                                <Text
+                                    testID="kitchen-ingredient-diets-none"
+                                    variant="mono"
+                                    tone="secondary"
+                                >
+                                    {t('kitchen:list.noValue')}
+                                </Text>
+                            ) : (
+                                <Inline space="xs" wrap>
+                                    {details.diets.map((diet) => (
+                                        <Badge
+                                            key={diet}
+                                            testID={`kitchen-ingredient-diet-${diet}`}
+                                            tone="info"
+                                            label={t(dietClassificationKey(diet))}
+                                        />
+                                    ))}
+                                </Inline>
                             )}
                         </FormSection>
                     )}
