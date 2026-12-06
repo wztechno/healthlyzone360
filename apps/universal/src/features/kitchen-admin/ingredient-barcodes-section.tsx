@@ -350,7 +350,11 @@ function BarcodesFrame({
                         label={t('kitchen:barcodes.generate')}
                         disabled={adding}
                         onPress={() => {
-                            onAdd({ origin: 'system' }, done);
+                            // The Pack size box counts for the kitchen code too: a label on a
+                            // 5 kg tub scans as 5 kg. A typed code waiting in its box stays.
+                            onAdd({ origin: 'system', ...pack }, () => {
+                                setPackQuantity('');
+                            });
                         }}
                     />
                 ) : undefined
@@ -390,12 +394,15 @@ function BarcodesFrame({
                                 kindTone={row.origin === 'system' ? 'kitchen' : 'supplier'}
                                 {...(row.code === null
                                     ? { note: t('kitchen:newIngredient.barcodes.madeOnSaveNote') }
-                                    : {
+                                    : {})}
+                                {...(row.code !== null || row.pack !== null
+                                    ? {
                                           scanLabel: t('kitchen:newIngredient.barcodes.oneScan'),
                                           scanValue:
                                               row.pack ??
                                               t('kitchen:newIngredient.barcodes.oneStockUnit'),
-                                      })}
+                                      }
+                                    : {})}
                                 {...(row.code === null || barcodeSymbology(row.code) === undefined
                                     ? {}
                                     : { symbology: barcodeSymbology(row.code) })}

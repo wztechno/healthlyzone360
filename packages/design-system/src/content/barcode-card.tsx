@@ -18,7 +18,7 @@ export interface BarcodeCardProps {
     /** "One scan =", then the amount in bold. */
     readonly scanLabel?: string | undefined;
     readonly scanValue?: string | undefined;
-    /** In place of the scan line: "The number is made when you save". */
+    /** Under the scan line, or alone: "The number is made when you save". */
     readonly note?: string | undefined;
     /** Buttons at the end: Print label, the remove ✕. */
     readonly actions?: ReactNode;
@@ -59,17 +59,21 @@ export function BarcodeCard({
                         <Badge variant="label" icon={null} tone="neutral" label={symbology} />
                     )}
                 </View>
-                {note !== undefined ? (
-                    <RNText className="text-role-caption text-content-secondary text-start">
-                        {note}
-                    </RNText>
-                ) : scanLabel === undefined || scanValue === undefined ? null : (
+                {scanLabel === undefined || scanValue === undefined ? null : (
                     <RNText
                         {...(testID === undefined ? {} : { testID: `${testID}-scan` })}
                         className="text-role-caption text-content-secondary text-start"
                     >
                         {`${scanLabel} `}
                         <RNText className="font-semibold text-content-primary">{scanValue}</RNText>
+                    </RNText>
+                )}
+                {note === undefined ? null : (
+                    <RNText
+                        {...(testID === undefined ? {} : { testID: `${testID}-note` })}
+                        className="text-role-caption text-content-secondary text-start"
+                    >
+                        {note}
                     </RNText>
                 )}
             </View>
