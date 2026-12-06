@@ -4,7 +4,9 @@ import type {
     IngredientAssistSuggestion,
     NutritionReferenceCandidate,
 } from '@healthy360/api-client/contracts';
-import { AllergenReferencePicker } from './allergen-reference-picker.tsx';
+import { AllergenAnswerPanel } from './allergen-answer-panel.tsx';
+import type { AllergenAnswer } from './allergen-answer.ts';
+import { halfSavedNotes } from './half-saved-notes.ts';
 import { IngredientAllergenEditor } from './ingredient-allergen-editor.tsx';
 import { NutritionReferencePicker } from './nutrition-reference-picker.tsx';
 import { apiFailure, conflictFailure, throwFailure } from '@healthy360/api-client/contracts';
@@ -31,6 +33,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { readKeptWork } from '../../navigation/kept-work.ts';
 import { clearAllSessionDrafts } from '../../navigation/session-draft.ts';
 import { guardNavigation } from '../../navigation/use-unsaved-guard.ts';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Dimensions } from 'react-native';
 
@@ -160,8 +163,23 @@ async function selectUsdaReference() {
     await fireEvent.press(screen.getByTestId('nutrition-reference-search'));
     await untilVisible('nutrition-reference-select-usda:12345');
     await fireEvent.press(screen.getByTestId('nutrition-reference-select-usda:12345'));
-    await untilVisible('nutrition-reference-confirm-control');
-    await fireEvent.press(screen.getByTestId('nutrition-reference-confirm-control'));
+    // Picked is applied: no tick to confirm it (New ingredient boards, 2026-12-06).
+    await untilVisible('nutrition-reference-match');
+}
+
+/** Answers the allergens by hand with "no allergens" — the one answer every new form needs. */
+async function answerNoAllergens() {
+    await untilVisible('allergen-answer-by-hand');
+    await fireEvent.press(screen.getByTestId('allergen-answer-by-hand'));
+    await untilVisible('allergen-answer-none');
+    await fireEvent.press(screen.getByTestId('allergen-answer-none-control'));
+}
+
+/** Picks the stock unit, which a new food ingredient starts without. */
+async function chooseStockUnit(unit: string) {
+    await fireEvent.press(screen.getByTestId('kitchen-ingredient-unit-trigger'));
+    await untilVisible(`kitchen-ingredient-unit-option-${unit}`);
+    await fireEvent.press(screen.getByTestId(`kitchen-ingredient-unit-option-${unit}`));
 }
 
 function untilVisible(testID: string) {
@@ -1254,6 +1272,7 @@ describe('the ingredient editor', () => {
                 kitchenAdmin: {
                     ...editorReads(() => [ingredient(1)]),
                     createIngredient: async () => created,
+                    setIngredientAllergens: async () => created,
                     searchNutritionReferences: async () => [USDA_CANDIDATE],
                 },
             },
@@ -1282,7 +1301,9 @@ describe('the ingredient editor', () => {
             );
         });
 
+        await chooseStockUnit('kg');
         await selectUsdaReference();
+        await answerNoAllergens();
 
         await act(async () => {
             fireEvent.changeText(
@@ -1309,7 +1330,7 @@ describe('the ingredient editor', () => {
             name: { en: 'Toasted burghul', ar: '' },
             categoryCode: 'store-cupboard',
             composition: 'Green wheat',
-            measurementUnit: 'g',
+            measurementUnit: 'kg',
             // Stated, and stated false. The Sale section's toggle is a field the form collects, so
             // omitting it would leave the server to pick — and "can this be sold on its own?"
             // defaulting to anything is the wrong shape of answer for a new record.
@@ -1318,7 +1339,112 @@ describe('the ingredient editor', () => {
         });
     });
 
-    it('saves no new food until a suitable reference is confirmed, and says why', async () => {
+    it('takes barcodes on the new form and writes them with the first save', async () => {
+        const created = ingredient(9, {
+            name: { en: 'Toasted burghul', ar: '' },
+            reference: null,
+            meta: meta({ status: 'draft' }),
+        });
+        const linked: unknown[] = [];
+
+        await renderStubScreen(<IngredientEditScreen ingredient="new" />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                kitchenAdmin: {
+                    ...editorReads(() => [ingredient(1)]),
+                    createIngredient: async () => created,
+                    setIngredientAllergens: async () => created,
+                    searchNutritionReferences: async () => [USDA_CANDIDATE],
+                },
+                kitchenOps: {
+                    addIngredientBarcode: async (id, request) => {
+                        linked.push({ id, request });
+                        return {
+                            id: 'barcode-1',
+                            ingredientId: id,
+                            gtin: '04006381333931',
+                            origin: request.origin,
+                            packQuantity: null,
+                            packUnitCode: null,
+                            createdAt: null,
+                        };
+                    },
+                },
+            },
+        });
+
+        await untilVisible('kitchen-ingredient-name-en-input');
+        // There from the start: no save is needed before a code can be typed.
+        expect(screen.getByTestId('kitchen-ingredient-barcodes')).toBeTruthy();
+
+        await act(async () => {
+            fireEvent.changeText(
+                screen.getByTestId('kitchen-ingredient-name-en-input'),
+                'Toasted burghul',
+            );
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-category-trigger'));
+        });
+        await untilVisible('kitchen-ingredient-category-option-store-cupboard');
+        await act(async () => {
+            fireEvent.press(
+                screen.getByTestId('kitchen-ingredient-category-option-store-cupboard'),
+            );
+        });
+        await chooseStockUnit('kg');
+        await selectUsdaReference();
+        await answerNoAllergens();
+
+        await act(async () => {
+            fireEvent.changeText(
+                screen.getByTestId('kitchen-ingredient-barcode-code-input'),
+                '4006381333931',
+            );
+        });
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('kitchen-ingredient-barcode-pack-input'), '5');
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-barcode-add'));
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-barcode-generate'));
+        });
+
+        // Listed on the form, and nothing written yet: there is no ingredient to point at.
+        expect(screen.getByTestId('kitchen-ingredient-barcode-pending-0')).toHaveTextContent(
+            /4006381333931/,
+        );
+        expect(screen.getByTestId('kitchen-ingredient-barcode-pending-1')).toBeTruthy();
+        expect(screen.queryByTestId('kitchen-ingredient-barcode-generate')).toBeNull();
+        expect(linked).toEqual([]);
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
+        });
+
+        await waitFor(() => {
+            expect(routerMock.__replace).toHaveBeenCalledWith(
+                `/kitchen/ingredients/${String(created.id)}`,
+            );
+        });
+        expect(linked).toEqual([
+            {
+                id: created.id,
+                request: {
+                    origin: 'supplier',
+                    code: '4006381333931',
+                    symbology: null,
+                    packQuantity: 5,
+                    packUnitCode: created.measurementUnit,
+                },
+            },
+            { id: created.id, request: { origin: 'system' } },
+        ]);
+    });
+
+    it('saves no new food until the form is complete, and says what is missing', async () => {
         const { repositories } = await renderStubScreen(<IngredientEditScreen ingredient="new" />, {
             session: kitchenManagerSession(),
             repositories: { kitchenAdmin: editorReads(() => []) },
@@ -1333,10 +1459,10 @@ describe('the ingredient editor', () => {
             fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
         });
 
-        // Pressable, and answered: the notice names the unconfirmed match with the blank fields.
+        // Pressable, and answered: the notice names each gap in plain words.
         await untilVisible('kitchen-ingredient-tray-blocked');
         expect(screen.getByTestId('kitchen-ingredient-tray-blocked-list')).toHaveTextContent(
-            /Confirm the nutrition match to save/,
+            /Type the English name.*Choose a category.*Choose the stock unit/,
         );
         expect(repositories.kitchenAdmin.createIngredient).not.toHaveBeenCalled();
 
@@ -1711,6 +1837,7 @@ describe('the ingredient editor', () => {
                         kitchenAdmin: {
                             ...editorReads(() => [ingredient(1)]),
                             createIngredient: async () => created,
+                            setIngredientAllergens: async () => created,
                             searchNutritionReferences: async () => [USDA_CANDIDATE],
                             setRecordPhoto: async () => 'https://media.test/photos/9',
                             removeRecordPhoto: async () => undefined,
@@ -1747,7 +1874,9 @@ describe('the ingredient editor', () => {
                     screen.getByTestId('kitchen-ingredient-category-option-store-cupboard'),
                 );
             });
+            await chooseStockUnit('kg');
             await selectUsdaReference();
+            await answerNoAllergens();
 
             await act(async () => {
                 fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
@@ -2233,11 +2362,11 @@ describe('a food ingredient with no price, sent from a recipe', () => {
     });
 });
 
-describe('USDA lookup and explicit allergen review', () => {
+describe('USDA lookup and allergen review', () => {
     it('searches only on submission and explains an empty response', async () => {
         const onChange = jest.fn();
         const { repositories } = await renderStubScreen(
-            <NutritionReferencePicker name="salt" value={undefined} onChange={onChange} />,
+            <NutritionReferencePicker name="salt" value={null} onChange={onChange} />,
             {
                 repositories: { kitchenAdmin: { searchNutritionReferences: async () => [] } },
             },
@@ -2252,7 +2381,7 @@ describe('USDA lookup and explicit allergen review', () => {
     it('shows unsuitable candidates without permitting selection', async () => {
         const onChange = jest.fn();
         await renderStubScreen(
-            <NutritionReferencePicker name="sauce" value={undefined} onChange={onChange} />,
+            <NutritionReferencePicker name="sauce" value={null} onChange={onChange} />,
             {
                 repositories: {
                     kitchenAdmin: {
@@ -2275,16 +2404,11 @@ describe('USDA lookup and explicit allergen review', () => {
         expect(onChange).not.toHaveBeenCalled();
         expect(screen.getByTestId('nutrition-reference-missing-usda:12345')).toBeTruthy();
         expect(screen.queryByTestId('nutrition-reference-basis-usda:12345')).toBeNull();
-        expect(screen.getByTestId('nutrition-reference-none-usable')).toBeTruthy();
     });
 
     it('names a per-ml basis, and never draws an empty "Missing" tag', async () => {
         await renderStubScreen(
-            <NutritionReferencePicker
-                name="louisiana sauce"
-                value={undefined}
-                onChange={jest.fn()}
-            />,
+            <NutritionReferencePicker name="louisiana sauce" value={null} onChange={jest.fn()} />,
             {
                 repositories: {
                     kitchenAdmin: {
@@ -2308,8 +2432,7 @@ describe('USDA lookup and explicit allergen review', () => {
         await untilVisible('nutrition-reference-basis-usda:1909200');
         expect(screen.queryByTestId('nutrition-reference-missing-usda:1909200')).toBeNull();
         expect(screen.getByTestId('nutrition-reference-select-usda:1909200')).toBeDisabled();
-        // One usable match is a way forward, so there is nothing to warn about.
-        expect(screen.queryByTestId('nutrition-reference-none-usable')).toBeNull();
+        expect(screen.getByTestId('nutrition-reference-select-usda:12345')).not.toBeDisabled();
     });
 
     it('confirms unchanged pending mappings using review evidence and the snapshot token', async () => {
@@ -2586,11 +2709,12 @@ describe('composition and allergens', () => {
         await withDeskWidth(async () => {
             await untilVisible('kitchen-ingredient-mapping-unassessed');
         });
-        const save = screen.getByTestId('kitchen-ingredient-mapping-save');
-        expect(save).toHaveTextContent(/Confirm no allergens/);
+        // Nothing to save until it is answered.
+        expect(screen.queryByTestId('kitchen-ingredient-mapping-save')).toBeNull();
+        await answerNoAllergens();
 
         await act(async () => {
-            fireEvent.press(save);
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-mapping-save'));
         });
 
         await waitFor(() => {
@@ -2654,11 +2778,9 @@ describe('composition and allergens', () => {
                 screen.getByTestId('kitchen-ingredient-category-option-store-cupboard'),
             );
         });
+        await chooseStockUnit('kg');
         await selectUsdaReference();
-        await untilVisible('kitchen-ingredient-no-allergens');
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('kitchen-ingredient-no-allergens-control'));
-        });
+        await answerNoAllergens();
 
         await act(async () => {
             fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
@@ -2692,6 +2814,10 @@ describe('composition and allergens', () => {
             },
         });
 
+        await untilVisible('allergen-answer-by-hand');
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('allergen-answer-by-hand'));
+        });
         await untilVisible('kitchen-ingredient-mapping-milk-contains');
         await act(async () => {
             fireEvent.press(screen.getByTestId('kitchen-ingredient-mapping-milk-contains'));
@@ -2726,6 +2852,10 @@ describe('composition and allergens', () => {
             },
         });
 
+        await untilVisible('allergen-answer-by-hand');
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('allergen-answer-by-hand'));
+        });
         await untilVisible('kitchen-ingredient-mapping-milk-contains');
         await act(async () => {
             fireEvent.press(screen.getByTestId('kitchen-ingredient-mapping-milk-contains'));
@@ -2739,7 +2869,7 @@ describe('composition and allergens', () => {
         });
     });
 
-    it('hides the allergen boxes once the reference lookup found the allergens', async () => {
+    it('opens a set a product lookup recorded as its rows, with nothing to save yet', async () => {
         const record = ingredient(12, {
             allergens: [mapping('milk', { lookupSource: { source_hash: 'abc', ref: 'off:1' } })],
         });
@@ -2752,11 +2882,12 @@ describe('composition and allergens', () => {
         });
 
         await untilVisible('ingredient-allergen-recorded-milk');
-        expect(screen.queryByTestId('kitchen-ingredient-mapping-grid')).toBeNull();
+        expect(screen.getByTestId('kitchen-ingredient-mapping-milk')).toBeTruthy();
+        expect(screen.queryByTestId('kitchen-ingredient-mapping-milk-changed')).toBeNull();
         expect(screen.queryByTestId('kitchen-ingredient-mapping-save')).toBeNull();
     });
 
-    it('hides the allergen boxes once the master list brought the allergens in', async () => {
+    it('opens a set the master list brought in as its rows, with nothing to save yet', async () => {
         const record = ingredient(13, {
             allergens: [mapping('gluten', { source: 'master_list' })],
         });
@@ -2769,7 +2900,7 @@ describe('composition and allergens', () => {
         });
 
         await untilVisible('ingredient-allergen-recorded-gluten');
-        expect(screen.queryByTestId('kitchen-ingredient-mapping-grid')).toBeNull();
+        expect(screen.getByTestId('kitchen-ingredient-mapping-gluten')).toBeTruthy();
         expect(screen.queryByTestId('kitchen-ingredient-mapping-save')).toBeNull();
     });
 
@@ -3028,175 +3159,174 @@ const ALLERGEN_CANDIDATE: AllergenReferenceCandidate = {
     selection_token: 'signed-selection',
 };
 
-describe('Open Food Facts allergen lookup', () => {
-    it('only searches on submission and does not treat empty results as confirmed absence', async () => {
+/** The allergen answer, held the way the form holds it. */
+function AnswerHarness({
+    initial = null,
+    onChange,
+}: {
+    readonly initial?: AllergenAnswer | null;
+    readonly onChange?: (next: AllergenAnswer | null) => void;
+}) {
+    const [value, setValue] = useState<AllergenAnswer | null>(initial);
+    return (
+        <AllergenAnswerPanel
+            name="spread"
+            classes={ALLERGEN_CLASSES}
+            value={value}
+            onChange={(next) => {
+                setValue(next);
+                onChange?.(next);
+            }}
+        />
+    );
+}
+
+const LISTS_NOTHING: AllergenReferenceCandidate = {
+    ...ALLERGEN_CANDIDATE,
+    mappings: [],
+    importable: false,
+    selection_token: null,
+};
+
+describe('the allergen answer (Open Food Facts, or by hand)', () => {
+    it('only searches when asked, and says when nothing was found', async () => {
         const onChange = jest.fn();
-        const { repositories } = await renderStubScreen(
-            <AllergenReferencePicker
-                name="spread"
-                classes={[]}
-                value={undefined}
-                onChange={onChange}
-            />,
-            {
-                repositories: {
-                    kitchenAdmin: {
-                        searchAllergenReferences: async () => ({ candidates: [], notices: [] }),
-                    },
+        const { repositories } = await renderStubScreen(<AnswerHarness onChange={onChange} />, {
+            repositories: {
+                kitchenAdmin: {
+                    searchAllergenReferences: async () => ({ candidates: [], notices: [] }),
                 },
             },
-        );
+        });
         expect(repositories.kitchenAdmin.searchAllergenReferences).not.toHaveBeenCalled();
-        await fireEvent.press(screen.getByTestId('allergen-reference-search'));
-        await untilVisible('allergen-reference-empty');
+        await fireEvent.press(screen.getByTestId('allergen-answer-search'));
+        await untilVisible('allergen-answer-nothing');
         expect(repositories.kitchenAdmin.searchAllergenReferences).toHaveBeenCalledWith({
             query: 'spread',
-            barcode: undefined,
         });
-        expect(onChange).toHaveBeenCalledWith(undefined);
+        // Nothing found is not "no allergens".
+        expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('shows outages separately and prevents selecting a reference with no declarations', async () => {
+    it('says the search is down, with a way to answer by hand', async () => {
+        await renderStubScreen(<AnswerHarness />, {
+            repositories: {
+                kitchenAdmin: {
+                    searchAllergenReferences: async () => ({
+                        candidates: [],
+                        notices: ['open_food_facts.throttled'],
+                    }),
+                },
+            },
+        });
+        await fireEvent.press(screen.getByTestId('allergen-answer-search'));
+        await untilVisible('allergen-answer-down');
+        expect(screen.queryByTestId('allergen-answer-nothing')).toBeNull();
+        await fireEvent.press(screen.getByTestId('allergen-answer-by-hand'));
+        await untilVisible('allergen-answer-grid');
+    });
+
+    it('asks for an answer when every product lists nothing, and never offers one to pick', async () => {
+        const onChange = jest.fn();
+        await renderStubScreen(<AnswerHarness onChange={onChange} />, {
+            repositories: {
+                kitchenAdmin: {
+                    searchAllergenReferences: async () => ({
+                        candidates: [LISTS_NOTHING],
+                        notices: [],
+                    }),
+                },
+            },
+        });
+        await fireEvent.press(screen.getByTestId('allergen-answer-search'));
+        await untilVisible('allergen-answer-none-listed');
+        expect(onChange).not.toHaveBeenCalled();
+
+        await fireEvent.press(screen.getByTestId('allergen-answer-see-products'));
+        await untilVisible('allergen-reference-lists-none-off:3017620422003');
+        expect(screen.queryByTestId('allergen-reference-select-off:3017620422003')).toBeNull();
+    });
+
+    it('takes "no allergens" ticked in the amber box as the answer', async () => {
+        const onChange = jest.fn();
+        await renderStubScreen(<AnswerHarness onChange={onChange} />, {
+            repositories: {
+                kitchenAdmin: {
+                    searchAllergenReferences: async () => ({
+                        candidates: [LISTS_NOTHING],
+                        notices: [],
+                    }),
+                },
+            },
+        });
+        await fireEvent.press(screen.getByTestId('allergen-answer-search'));
+        await untilVisible('allergen-answer-none-listed-tick');
+        await fireEvent.press(screen.getByTestId('allergen-answer-none-listed-tick-control'));
+        expect(onChange).toHaveBeenLastCalledWith(
+            expect.objectContaining({ kind: 'hand', none: true }),
+        );
+    });
+
+    it('draws a picked product as a card, with what it contains and what it does not list', async () => {
+        await renderStubScreen(<AnswerHarness />, {
+            repositories: {
+                kitchenAdmin: {
+                    searchAllergenReferences: async () => ({
+                        candidates: [ALLERGEN_CANDIDATE],
+                        notices: [],
+                    }),
+                },
+            },
+        });
+        await fireEvent.press(screen.getByTestId('allergen-answer-search'));
+        await untilVisible('allergen-reference-select-off:3017620422003');
+        await fireEvent.press(screen.getByTestId('allergen-reference-select-off:3017620422003'));
+
+        await untilVisible('allergen-answer-product');
+        expect(screen.getByTestId('allergen-answer-product-group-contains')).toHaveTextContent(
+            /milk/i,
+        );
+        expect(
+            screen.getByTestId('allergen-answer-product-group-not-listed-count'),
+        ).toHaveTextContent(String(ALLERGEN_CLASSES.length - 1));
+        expect(screen.getByTestId('allergen-answer-product-footnote')).toHaveTextContent(
+            /Picked by you/,
+        );
+
+        // Change lists the products again, the one in use marked.
+        await fireEvent.press(screen.getByTestId('allergen-answer-change'));
+        await untilVisible('allergen-reference-in-use-off:3017620422003');
+    });
+
+    it('opens "Edit by hand" from the product, and marks a row the reader changed', async () => {
         const onChange = jest.fn();
         await renderStubScreen(
-            <AllergenReferencePicker
-                name="spread"
-                classes={[]}
-                value={undefined}
+            <AnswerHarness
+                initial={{ kind: 'product', candidate: ALLERGEN_CANDIDATE, how: 'matched' }}
                 onChange={onChange}
             />,
-            {
-                repositories: {
-                    kitchenAdmin: {
-                        searchAllergenReferences: async () => ({
-                            candidates: [
-                                {
-                                    ...ALLERGEN_CANDIDATE,
-                                    mappings: [],
-                                    importable: false,
-                                    selection_token: null,
-                                },
-                            ],
-                            notices: ['open_food_facts.throttled'],
-                        }),
-                    },
-                },
-            },
         );
-        await fireEvent.press(screen.getByTestId('allergen-reference-search'));
-        await untilVisible('allergen-notice-open_food_facts.throttled');
-        expect(screen.queryByTestId('allergen-reference-empty')).toBeNull();
-        expect(screen.getByTestId('allergen-reference-select-off:3017620422003')).toBeDisabled();
+        await untilVisible('allergen-answer-edit');
+        await fireEvent.press(screen.getByTestId('allergen-answer-edit'));
+
+        await untilVisible('allergen-answer-grid');
+        expect(
+            screen.getByTestId('kitchen-ingredient-mapping-milk-contains').props.accessibilityState
+                ?.checked,
+        ).toBe(true);
+        expect(screen.queryByTestId('kitchen-ingredient-mapping-milk-changed')).toBeNull();
+
+        await fireEvent.press(screen.getByTestId('kitchen-ingredient-mapping-sesame-may_contain'));
+        expect(screen.getByTestId('kitchen-ingredient-mapping-sesame-changed')).toBeTruthy();
+        expect(onChange).toHaveBeenLastCalledWith(
+            expect.objectContaining({ kind: 'hand', none: false }),
+        );
     });
 
-    it('says so when a barcode finds a product that declares nothing, and not for a name', async () => {
-        const onNothingDeclared = jest.fn();
-        await renderStubScreen(
-            <AllergenReferencePicker
-                name="water"
-                classes={[]}
-                value={undefined}
-                onChange={jest.fn()}
-                onNothingDeclared={onNothingDeclared}
-            />,
-            {
-                repositories: {
-                    kitchenAdmin: {
-                        searchAllergenReferences: async () => ({
-                            candidates: [
-                                {
-                                    ...ALLERGEN_CANDIDATE,
-                                    mappings: [],
-                                    importable: false,
-                                    selection_token: null,
-                                },
-                            ],
-                            notices: [],
-                        }),
-                    },
-                },
-            },
-        );
-
-        // By name: a list of lookalikes, so nothing is ticked for the cook.
-        await fireEvent.press(screen.getByTestId('allergen-reference-search'));
-        await untilVisible('allergen-reference-off:3017620422003');
-        expect(onNothingDeclared).not.toHaveBeenCalled();
-
-        await fireEvent.changeText(
-            screen.getByTestId('allergen-reference-barcode-input'),
-            '5281023000030',
-        );
-        await fireEvent.press(screen.getByTestId('allergen-reference-search'));
-        await waitFor(() => expect(onNothingDeclared).toHaveBeenCalledTimes(1));
-    });
-
-    it('folds the edit form to one ticked "no allergens" box when a barcode declares nothing', async () => {
-        const record = ingredient(94, { allergens: [] });
-        const { repositories } = await renderStubScreen(
-            <IngredientAllergenEditor ingredient={record} classes={[]} />,
-            {
-                repositories: {
-                    kitchenAdmin: {
-                        searchAllergenReferences: async () => ({
-                            candidates: [
-                                {
-                                    ...ALLERGEN_CANDIDATE,
-                                    mappings: [],
-                                    importable: false,
-                                    selection_token: null,
-                                },
-                            ],
-                            notices: [],
-                        }),
-                        setIngredientAllergens: async () => record,
-                    },
-                },
-            },
-        );
-        expect(screen.getByTestId('kitchen-ingredient-mapping-grid')).toBeTruthy();
-
-        await fireEvent.changeText(
-            screen.getByTestId('allergen-reference-barcode-input'),
-            '5281023000030',
-        );
-        await fireEvent.press(screen.getByTestId('allergen-reference-search'));
-        await untilVisible('kitchen-ingredient-mapping-none');
-        expect(screen.queryByTestId('kitchen-ingredient-mapping-grid')).toBeNull();
-
-        await fireEvent.press(screen.getByTestId('kitchen-ingredient-mapping-save'));
-        await waitFor(() =>
-            expect(repositories.kitchenAdmin.setIngredientAllergens).toHaveBeenCalledWith(
-                record.id,
-                { lockVersion: record.meta.lockVersion, mappings: [] },
-            ),
-        );
-
-        // Unticked, the boxes come back for the cook to fill.
-        await fireEvent.press(screen.getByTestId('kitchen-ingredient-mapping-none-control'));
-        expect(screen.getByTestId('kitchen-ingredient-mapping-grid')).toBeTruthy();
-    });
-
-    it('drops the product lookup once allergens are recorded, and lists them instead', async () => {
-        const record = ingredient(92, { allergens: [mapping('milk')] });
-        await renderStubScreen(<IngredientAllergenEditor ingredient={record} classes={[]} />);
-        await untilVisible('ingredient-allergen-recorded-milk');
-        expect(screen.queryByTestId('allergen-reference-picker')).toBeNull();
-    });
-
-    it('offers the product lookup again when a changed reference asks for a review', async () => {
-        const record = ingredient(93, {
-            allergens: [mapping('milk')],
-            allergenReviewRequired: true,
-        });
-        await renderStubScreen(<IngredientAllergenEditor ingredient={record} classes={[]} />);
-        await untilVisible('allergen-reference-picker');
-    });
-
-    it('requires purchased-product acknowledgement before importing suggestions with the current review token', async () => {
+    it('saves a product on a saved record through its review token, with no second tick', async () => {
         const record = ingredient(90, { allergenReviewToken: 'b'.repeat(64), allergens: [] });
         const { repositories } = await renderStubScreen(
-            <IngredientAllergenEditor ingredient={record} classes={[]} />,
+            <IngredientAllergenEditor ingredient={record} classes={ALLERGEN_CLASSES} />,
             {
                 repositories: {
                     kitchenAdmin: {
@@ -3209,12 +3339,10 @@ describe('Open Food Facts allergen lookup', () => {
                 },
             },
         );
-        await fireEvent.press(screen.getByTestId('allergen-reference-search'));
         await untilVisible('allergen-reference-select-off:3017620422003');
         await fireEvent.press(screen.getByTestId('allergen-reference-select-off:3017620422003'));
-        expect(screen.getByTestId('allergen-reference-import')).toBeDisabled();
-        await fireEvent.press(screen.getByTestId('allergen-reference-confirm-control'));
-        await fireEvent.press(screen.getByTestId('allergen-reference-import'));
+        await untilVisible('kitchen-ingredient-mapping-save');
+        await fireEvent.press(screen.getByTestId('kitchen-ingredient-mapping-save'));
         await waitFor(() =>
             expect(
                 repositories.kitchenAdmin.importIngredientAllergenReference,
@@ -3227,59 +3355,16 @@ describe('Open Food Facts allergen lookup', () => {
         expect(repositories.kitchenAdmin.confirmIngredientAllergens).not.toHaveBeenCalled();
         expect(repositories.kitchenAdmin.setIngredientAllergens).not.toHaveBeenCalled();
     });
-});
 
-it('includes acknowledged allergen suggestions when creating a new ingredient and resets them after a name change', async () => {
-    const created = ingredient(92);
-    const { repositories } = await renderStubScreen(<IngredientEditScreen ingredient="new" />, {
-        session: kitchenManagerSession(),
-        repositories: {
-            kitchenAdmin: {
-                ...editorReads(() => [ingredient(1)]),
-                createIngredient: async () => created,
-                searchNutritionReferences: async () => [USDA_CANDIDATE],
-                searchAllergenReferences: async () => ({
-                    candidates: [ALLERGEN_CANDIDATE],
-                    notices: [],
-                }),
-            },
-        },
+    it('does not search by itself on a record whose allergens are recorded', async () => {
+        const record = ingredient(92, { allergens: [mapping('milk')] });
+        const { repositories } = await renderStubScreen(
+            <IngredientAllergenEditor ingredient={record} classes={ALLERGEN_CLASSES} />,
+        );
+        await untilVisible('ingredient-allergen-recorded-milk');
+        expect(screen.getByTestId('allergen-answer-grid')).toBeTruthy();
+        expect(repositories.kitchenAdmin.searchAllergenReferences).not.toHaveBeenCalled();
     });
-    await untilVisible('kitchen-ingredient-name-en-input');
-    await fireEvent.changeText(
-        screen.getByTestId('kitchen-ingredient-name-en-input'),
-        'Purchased spread',
-    );
-    await fireEvent.press(screen.getByTestId('kitchen-ingredient-category-trigger'));
-    await untilVisible('kitchen-ingredient-category-option-store-cupboard');
-    await fireEvent.press(screen.getByTestId('kitchen-ingredient-category-option-store-cupboard'));
-    await fireEvent.press(screen.getByTestId('allergen-reference-search'));
-    await untilVisible('allergen-reference-select-off:3017620422003');
-    await fireEvent.press(screen.getByTestId('allergen-reference-select-off:3017620422003'));
-    await fireEvent.press(screen.getByTestId('allergen-reference-confirm-control'));
-    await fireEvent.changeText(
-        screen.getByTestId('kitchen-ingredient-name-en-input'),
-        'Renamed spread',
-    );
-    expect(screen.queryByTestId('allergen-reference-confirm-control')).toBeNull();
-    await selectUsdaReference();
-    await fireEvent.press(screen.getByTestId('allergen-reference-search'));
-    await untilVisible('allergen-reference-select-off:3017620422003');
-    await fireEvent.press(screen.getByTestId('allergen-reference-select-off:3017620422003'));
-    // Unconfirmed, a Save is answered with the notice and sends nothing.
-    await fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
-    await untilVisible('kitchen-ingredient-tray-blocked');
-    expect(repositories.kitchenAdmin.createIngredient).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByTestId('kitchen-ingredient-tray-blocked-not-now'));
-    await fireEvent.press(screen.getByTestId('allergen-reference-confirm-control'));
-    await fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
-    await waitFor(() =>
-        expect(repositories.kitchenAdmin.createIngredient).toHaveBeenCalledWith(
-            expect.objectContaining({
-                allergenReference: { candidate: ALLERGEN_CANDIDATE, confirmed: true },
-            }),
-        ),
-    );
 });
 
 /* ------------------------------------------------------------------------------------------------
@@ -3318,8 +3403,13 @@ describe('the ingredient assistant', () => {
         };
     }
 
+    const AI_DOWN = async (): Promise<IngredientAssistSuggestion> => {
+        throw new Error('The assistant is not answering.');
+    };
+
     async function openForm(
         assistIngredient: (name: string) => Promise<IngredientAssistSuggestion>,
+        overrides: RepositoryOverrides['kitchenAdmin'] = {},
     ) {
         const rendered = await renderStubScreen(<IngredientEditScreen ingredient="new" />, {
             session: kitchenManagerSession(),
@@ -3328,6 +3418,7 @@ describe('the ingredient assistant', () => {
                     ...editorReads(() => []),
                     assistIngredient,
                     searchNutritionReferences: async () => [USDA_CANDIDATE],
+                    ...overrides,
                 },
             },
         });
@@ -3341,37 +3432,19 @@ describe('the ingredient assistant', () => {
         });
     }
 
-    async function leaveName() {
-        await act(async () => {
-            fireEvent(screen.getByTestId('kitchen-ingredient-name-en-input'), 'blur');
-        });
+    /** The assistant's answer has landed: the bar offers to run it again. */
+    function untilAnswered() {
+        return untilVisible('kitchen-ingredient-assist-rerun');
     }
 
-    it('ticks the diets the assistant read for a new ingredient', async () => {
-        await openForm(async () => suggestion({ diets: ['vegetarian', 'vegan'] }));
+    it('starts a second after typing stops, once per name, and marks what it filled as AI', async () => {
+        const { repositories } = await openForm(async () => suggestion({ unit: 'kg' }));
 
         await typeName('Burghul');
-        await leaveName();
+        // Not on the keystroke: it waits for the typing to stop.
+        expect(repositories.kitchenAdmin.assistIngredient).not.toHaveBeenCalled();
 
-        await untilVisible('kitchen-ingredient-diets-ai');
-        expect(
-            screen.getByTestId('kitchen-ingredient-diet-vegan-control').props.accessibilityState
-                ?.checked,
-        ).toBe(true);
-        expect(
-            screen.getByTestId('kitchen-ingredient-diet-keto-control').props.accessibilityState
-                ?.checked,
-        ).toBe(false);
-    });
-
-    it('runs once per name and fills the empty fields, marking the Arabic as AI', async () => {
-        const { repositories } = await openForm(async () => suggestion());
-
-        await typeName('Burghul');
-        await leaveName();
-        await leaveName();
-
-        await untilVisible('kitchen-ingredient-assist-arabic');
+        await untilVisible('kitchen-ingredient-name-ar-ai');
         expect(repositories.kitchenAdmin.assistIngredient).toHaveBeenCalledTimes(1);
         expect(repositories.kitchenAdmin.assistIngredient).toHaveBeenCalledWith('Burghul');
         expect(screen.getByTestId('kitchen-ingredient-name-ar-input').props.value).toBe('برغل');
@@ -3381,18 +3454,93 @@ describe('the ingredient assistant', () => {
         expect(screen.getByTestId('kitchen-ingredient-subcategory-trigger')).toHaveTextContent(
             /Grains/,
         );
-        // Preselected but never confirmed: the preparation state is the cook's to state.
-        expect(screen.getByTestId('nutrition-reference-ai-pick')).toBeTruthy();
-        expect(screen.getByTestId('nutrition-reference-confirm-control')).not.toBeChecked();
+        expect(screen.getByTestId('kitchen-ingredient-category-ai')).toBeTruthy();
+        expect(screen.getByTestId('kitchen-ingredient-unit-trigger')).toHaveTextContent(
+            /Kilograms/,
+        );
+        expect(screen.getByTestId('kitchen-ingredient-unit-ai')).toBeTruthy();
 
-        // Editing the Arabic takes the AI marker away with it.
+        // The same name again does not start it again.
+        await typeName('Burghul');
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 1_200));
+        });
+        expect(repositories.kitchenAdmin.assistIngredient).toHaveBeenCalledTimes(1);
+
+        // Editing the Arabic takes the AI mark away with it.
         await act(async () => {
             fireEvent.changeText(
                 screen.getByTestId('kitchen-ingredient-name-ar-input'),
                 'برغل ناعم',
             );
         });
-        expect(screen.queryByTestId('kitchen-ingredient-assist-arabic')).toBeNull();
+        expect(screen.queryByTestId('kitchen-ingredient-name-ar-ai')).toBeNull();
+    });
+
+    it('starts at once from "Fill with AI"', async () => {
+        const { repositories } = await openForm(async () => suggestion());
+
+        await typeName('Burghul');
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-assist-fill'));
+        });
+        expect(repositories.kitchenAdmin.assistIngredient).toHaveBeenCalledWith('Burghul');
+        await untilAnswered();
+    });
+
+    it('applies the best USDA and product matches by itself, with no tick and no AI mark', async () => {
+        await openForm(async () =>
+            suggestion({
+                allergens: {
+                    candidates: [ALLERGEN_CANDIDATE],
+                    notices: [],
+                    pick: 0,
+                    codes: null,
+                    reason: null,
+                },
+                diets: ['vegan'],
+            }),
+        );
+
+        await typeName('Butter');
+        await untilAnswered();
+
+        expect(screen.getByTestId('nutrition-reference-match')).toHaveTextContent(
+            /Matched from the name|matched from the name/,
+        );
+        expect(screen.getByTestId('allergen-answer-product-footnote')).toHaveTextContent(
+            /Matched from the name/,
+        );
+        expect(screen.queryByTestId('nutrition-reference-confirm-control')).toBeNull();
+        expect(screen.getByTestId('kitchen-ingredient-assist-chip-nutrition')).toBeTruthy();
+        expect(screen.getByTestId('kitchen-ingredient-assist-chip-allergens')).toBeTruthy();
+        // Diets are the reader's to ask for: nothing is ticked by the run.
+        expect(
+            screen.getByTestId('kitchen-ingredient-diet-vegan-control').props.accessibilityState
+                ?.checked,
+        ).toBe(false);
+    });
+
+    it('ticks the diets it read when asked on the new form', async () => {
+        await openForm(async () => suggestion({ diets: ['vegetarian', 'vegan'] }));
+
+        await typeName('Burghul');
+        await untilAnswered();
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-diets-ask'));
+        });
+
+        await waitFor(() => {
+            expect(
+                screen.getByTestId('kitchen-ingredient-diet-vegan-control').props.accessibilityState
+                    ?.checked,
+            ).toBe(true);
+        });
+        expect(
+            screen.getByTestId('kitchen-ingredient-diet-keto-control').props.accessibilityState
+                ?.checked,
+        ).toBe(false);
+        expect(screen.queryByTestId('kitchen-ingredient-diets-ai')).toBeNull();
     });
 
     it('never overwrites Arabic the cook typed or a category they chose', async () => {
@@ -3423,17 +3571,17 @@ describe('the ingredient assistant', () => {
         });
 
         await typeName('Burghul');
-        await leaveName();
-        await untilVisible('kitchen-ingredient-assist-ai');
+        await untilAnswered();
 
         expect(screen.getByTestId('kitchen-ingredient-name-ar-input').props.value).toBe('مكتوب');
-        expect(screen.queryByTestId('kitchen-ingredient-assist-arabic')).toBeNull();
+        expect(screen.queryByTestId('kitchen-ingredient-name-ar-ai')).toBeNull();
+        expect(screen.queryByTestId('kitchen-ingredient-category-ai')).toBeNull();
         expect(screen.getByTestId('kitchen-ingredient-subcategory-trigger')).toHaveTextContent(
             /Grains/,
         );
     });
 
-    it('applies only the latest of two overlapping runs for the same name', async () => {
+    it('applies only the latest of overlapping runs for the same name', async () => {
         const pending: ((value: IngredientAssistSuggestion) => void)[] = [];
         await openForm(
             () =>
@@ -3444,103 +3592,54 @@ describe('the ingredient assistant', () => {
 
         // Burghul → Bulgur → Burghul: the first and third runs share a name, so comparing names
         // cannot tell the stale one from the fresh one.
-        for (const name of ['Burghul', 'Bulgur', 'Burghul']) {
+        for (const [index, name] of ['Burghul', 'Bulgur', 'Burghul'].entries()) {
             await typeName(name);
-            await leaveName();
+            await waitFor(
+                () => {
+                    expect(pending).toHaveLength(index + 1);
+                },
+                { timeout: 5_000 },
+            );
         }
-        await waitFor(() => {
-            expect(pending).toHaveLength(3);
-        });
 
-        const duplicate = (reason: string) =>
-            suggestion({
-                possibleDuplicates: [
-                    {
-                        id: ingredient(5).id,
-                        name: { en: 'Bulgur wheat', ar: '' },
-                        isPlatform: false,
-                        reason,
-                    },
-                ],
-            });
         await act(async () => {
-            pending[2]!(duplicate('Newest run.'));
+            pending[2]!(suggestion({ nameAr: 'الأحدث' }));
         });
         await act(async () => {
-            pending[0]!(duplicate('Oldest run.'));
+            pending[0]!(suggestion({ nameAr: 'الأقدم' }));
         });
         // Every run settles, so no request is left pending once the test ends.
         await act(async () => {
-            pending[1]!(duplicate('Middle run.'));
+            pending[1]!(suggestion({ nameAr: 'الأوسط' }));
         });
 
-        await untilVisible('kitchen-ingredient-assist-arabic');
-        expect(screen.getByText(/Newest run\./)).toBeTruthy();
-        expect(screen.queryByText(/Oldest run\./)).toBeNull();
-        expect(screen.queryByText(/Middle run\./)).toBeNull();
+        await untilVisible('kitchen-ingredient-name-ar-ai');
+        expect(screen.getByTestId('kitchen-ingredient-name-ar-input').props.value).toBe('الأحدث');
     });
 
-    it('does not replace a nutrition match the cook already chose', async () => {
-        let answer: (value: IngredientAssistSuggestion) => void = () => undefined;
-        await openForm(
-            () =>
-                new Promise<IngredientAssistSuggestion>((resolve) => {
-                    answer = resolve;
-                }),
-        );
-
-        await typeName('Burghul');
-        await leaveName();
-        await selectUsdaReference();
-
-        await act(async () => {
-            answer(
-                suggestion({
-                    nutrition: {
-                        candidates: [OTHER_CANDIDATE, USDA_CANDIDATE],
-                        pick: 0,
-                        relation: 'same',
-                        reason: null,
-                    },
-                }),
-            );
-        });
-
-        await untilVisible('kitchen-ingredient-assist-arabic');
-        expect(screen.getByTestId('nutrition-reference-usda:12345')).toBeTruthy();
-        expect(screen.queryByTestId('nutrition-reference-usda:999')).toBeNull();
-        expect(screen.getByTestId('nutrition-reference-confirm-control')).toBeChecked();
-    });
-
-    it('asks about extra detail, and keeps the choice unconfirmed across a rename', async () => {
+    it('keeps a nutrition match the cook picked', async () => {
         await openForm(async () =>
             suggestion({
                 nutrition: {
-                    candidates: [OTHER_CANDIDATE],
+                    candidates: [OTHER_CANDIDATE, USDA_CANDIDATE],
                     pick: 0,
-                    relation: 'more_specific',
-                    reason: 'The match is cooked.',
+                    relation: 'same',
+                    reason: null,
                 },
             }),
         );
 
+        await selectUsdaReference();
         await typeName('Burghul');
-        await leaveName();
-        await untilVisible('nutrition-reference-relation-more_specific');
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('nutrition-reference-confirm-control'));
-        });
+        await untilAnswered();
 
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('nutrition-reference-rename'));
-        });
-        await typeName('Burghul, cooked');
-
-        expect(screen.getByTestId('nutrition-reference-usda:999')).toBeTruthy();
-        expect(screen.getByTestId('nutrition-reference-confirm-control')).not.toBeChecked();
+        expect(screen.getByTestId('nutrition-reference-match')).toHaveTextContent(/picked by you/i);
+        expect(screen.getByTestId('nutrition-reference-match')).not.toHaveTextContent(
+            /Bulgur, cooked/,
+        );
     });
 
-    it('warns on a different food without preselecting it', async () => {
+    it('applies nothing, and lists the rows, when the match is a different food', async () => {
         await openForm(async () =>
             suggestion({
                 nutrition: {
@@ -3553,10 +3652,9 @@ describe('the ingredient assistant', () => {
         );
 
         await typeName('Rice');
-        await leaveName();
+        await untilAnswered();
 
-        await untilVisible('nutrition-reference-relation-different');
-        expect(screen.queryByTestId('nutrition-reference-confirm-control')).toBeNull();
+        expect(screen.queryByTestId('nutrition-reference-match')).toBeNull();
         expect(screen.getByTestId('nutrition-reference-select-usda:12345')).toBeTruthy();
     });
 
@@ -3568,18 +3666,24 @@ describe('the ingredient assistant', () => {
         );
 
         await typeName('Cilantro');
-        await leaveName();
-        await waitFor(() => {
-            expect(screen.getByTestId('kitchen-ingredient-name-ar-input').props.value).toBe(
-                'كزبرة',
-            );
-        });
+        await waitFor(
+            () => {
+                expect(screen.getByTestId('kitchen-ingredient-name-ar-input').props.value).toBe(
+                    'كزبرة',
+                );
+            },
+            { timeout: 5_000 },
+        );
 
         await typeName('Chickpeas');
-        await leaveName();
-        await waitFor(() => {
-            expect(screen.getByTestId('kitchen-ingredient-name-ar-input').props.value).toBe('حمص');
-        });
+        await waitFor(
+            () => {
+                expect(screen.getByTestId('kitchen-ingredient-name-ar-input').props.value).toBe(
+                    'حمص',
+                );
+            },
+            { timeout: 5_000 },
+        );
         expect(screen.getByTestId('kitchen-ingredient-subcategory-trigger')).toHaveTextContent(
             /Grains/,
         );
@@ -3589,13 +3693,15 @@ describe('the ingredient assistant', () => {
             fireEvent.changeText(screen.getByTestId('kitchen-ingredient-name-ar-input'), 'حمّص');
         });
         await typeName('Cilantro');
-        await leaveName();
         // The answer has landed when the still-AI-owned category pair follows it (no leaf).
-        await waitFor(() => {
-            expect(
-                screen.getByTestId('kitchen-ingredient-subcategory-trigger'),
-            ).not.toHaveTextContent(/Grains/);
-        });
+        await waitFor(
+            () => {
+                expect(
+                    screen.getByTestId('kitchen-ingredient-subcategory-trigger'),
+                ).not.toHaveTextContent(/Grains/);
+            },
+            { timeout: 5_000 },
+        );
         expect(screen.getByTestId('kitchen-ingredient-name-ar-input').props.value).toBe('حمّص');
     });
 
@@ -3603,9 +3709,9 @@ describe('the ingredient assistant', () => {
         await openForm(async () => suggestion({ unit: 'l', gramsPerUnit: 915 }));
 
         await typeName('Olive oil');
-        await leaveName();
 
-        await untilVisible('kitchen-ingredient-assist-unit');
+        await untilVisible('kitchen-ingredient-unit-ai');
+        expect(screen.getByTestId('kitchen-ingredient-purchase-unit-ai')).toBeTruthy();
         expect(screen.getByTestId('kitchen-ingredient-purchase-unit-trigger')).toHaveTextContent(
             /Litres/,
         );
@@ -3613,17 +3719,7 @@ describe('the ingredient assistant', () => {
         expect(screen.getByTestId('kitchen-ingredient-grams-per-unit-input').props.value).toBe(
             '915',
         );
-        expect(screen.getByTestId('kitchen-ingredient-assist-grams')).toBeTruthy();
         expect(screen.queryByTestId('kitchen-ingredient-items-per-unit')).toBeNull();
-
-        // Corrected by the cook, the estimate is theirs and loses its AI marker.
-        await act(async () => {
-            fireEvent.changeText(
-                screen.getByTestId('kitchen-ingredient-grams-per-unit-input'),
-                '920',
-            );
-        });
-        expect(screen.queryByTestId('kitchen-ingredient-assist-grams')).toBeNull();
     });
 
     it('copies the purchase unit into the stock unit, which stays editable', async () => {
@@ -3652,163 +3748,250 @@ describe('the ingredient assistant', () => {
         expect(screen.queryByTestId('kitchen-ingredient-items-per-unit')).toBeNull();
 
         // Still the cook's to change on its own.
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('kitchen-ingredient-unit-trigger'));
-        });
-        await untilVisible('kitchen-ingredient-unit-option-l');
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('kitchen-ingredient-unit-option-l'));
-        });
+        await chooseStockUnit('l');
         expect(screen.getByTestId('kitchen-ingredient-unit-trigger')).toHaveTextContent(/Litres/);
         expect(screen.getByTestId('kitchen-ingredient-purchase-unit-trigger')).toHaveTextContent(
             /Kilograms/,
         );
     });
 
-    it('preselects the Open Food Facts product it judged to be this ingredient, unconfirmed', async () => {
+    it('asks for an allergen answer when every product it found lists nothing', async () => {
         await openForm(async () =>
             suggestion({
                 allergens: {
-                    candidates: [ALLERGEN_CANDIDATE],
+                    candidates: [LISTS_NOTHING],
                     notices: [],
-                    pick: 0,
-                    codes: [{ allergenCode: AllergenCode.unsafe('milk'), containment: 'contains' }],
-                    reason: 'Butter is made from milk.',
+                    pick: null,
+                    codes: null,
+                    reason: null,
                 },
             }),
         );
 
-        await typeName('Butter');
-        await leaveName();
+        await typeName('Rice');
+        await untilAnswered();
 
-        await untilVisible('allergen-reference-ai-pick');
-        expect(screen.getByTestId('allergen-reference-confirm-control')).not.toBeChecked();
-        // A chosen product is the answer; the AI's own read stands aside.
-        expect(screen.queryByTestId('kitchen-ingredient-ai-allergens')).toBeNull();
+        expect(screen.getByTestId('kitchen-ingredient-assist-chip-allergens')).toBeTruthy();
+        expect(screen.getByTestId('allergen-answer-none-listed')).toBeTruthy();
+        expect(screen.queryByTestId('allergen-answer-product')).toBeNull();
     });
 
-    it("writes the allergens the AI indicated, once confirmed, as the kitchen's own", async () => {
+    it('creates with the matches it applied, sent as confirmed', async () => {
         const created = ingredient(9, {
-            name: { en: 'Burghul', ar: 'برغل' },
+            name: { en: 'Butter', ar: 'زبدة' },
             reference: null,
             meta: meta({ status: 'draft', lockVersion: 3 }),
         });
-        const { repositories } = await renderStubScreen(<IngredientEditScreen ingredient="new" />, {
-            session: kitchenManagerSession(),
-            repositories: {
-                kitchenAdmin: {
-                    ...editorReads(() => []),
-                    assistIngredient: async () =>
-                        suggestion({
-                            allergens: {
-                                candidates: [],
-                                notices: ['open_food_facts.throttled'],
-                                pick: null,
-                                codes: [
-                                    {
-                                        allergenCode: AllergenCode.unsafe('gluten'),
-                                        containment: 'contains',
-                                    },
-                                ],
-                                reason: 'Bulgur is cracked wheat.',
-                            },
-                            unavailable: ['allergens'],
-                        }),
-                    createIngredient: async () => created,
-                    searchNutritionReferences: async () => [USDA_CANDIDATE],
-                    setIngredientAllergens: async () => created,
-                },
-            },
-        });
-        await untilVisible('kitchen-ingredient-name-en-input');
+        const { repositories } = await openForm(
+            async () =>
+                suggestion({
+                    nameAr: 'زبدة',
+                    unit: 'kg',
+                    allergens: {
+                        candidates: [ALLERGEN_CANDIDATE],
+                        notices: [],
+                        pick: 0,
+                        codes: null,
+                        reason: null,
+                    },
+                }),
+            { createIngredient: async () => created },
+        );
 
-        await typeName('Burghul');
-        await leaveName();
-        await untilVisible('kitchen-ingredient-ai-allergens');
-        expect(screen.getByTestId('kitchen-ingredient-no-allergens')).toBeTruthy();
-
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('kitchen-ingredient-ai-allergens-confirm-control'));
-        });
-        // Confirmed allergens and "none" are two answers; only one is offered at a time.
-        expect(screen.queryByTestId('kitchen-ingredient-no-allergens')).toBeNull();
-
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('nutrition-reference-confirm-control'));
-        });
+        await typeName('Butter');
+        await untilAnswered();
         await act(async () => {
             fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
         });
 
         await waitFor(() => {
-            expect(repositories.kitchenAdmin.setIngredientAllergens).toHaveBeenCalledWith(
-                created.id,
-                {
-                    lockVersion: 3,
-                    mappings: [
-                        {
-                            allergenCode: AllergenCode.unsafe('gluten'),
-                            containment: 'contains',
-                            marketScope: [],
-                            verification: 'operator_confirmed',
-                            sourceNote: expect.stringMatching(/AI/),
-                        },
-                    ],
-                },
+            expect(repositories.kitchenAdmin.createIngredient).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    allergenReference: { candidate: ALLERGEN_CANDIDATE, confirmed: true },
+                    nutritionReference: {
+                        ref: 'usda:12345',
+                        sourceHash: 'a'.repeat(64),
+                        confirmed: true,
+                    },
+                }),
             );
         });
     });
 
-    it('says when the AI found no allergens, and ticks nothing for the cook', async () => {
-        await openForm(async () =>
-            suggestion({
-                allergens: { candidates: [], notices: [], pick: null, codes: [], reason: null },
+    it('runs both searches by itself when the assistant is not answering', async () => {
+        const { repositories } = await openForm(AI_DOWN, {
+            searchAllergenReferences: async () => ({
+                candidates: [ALLERGEN_CANDIDATE],
+                notices: [],
             }),
-        );
+        });
 
-        await typeName('Rice');
-        await leaveName();
+        await typeName('Butter');
+        await untilVisible('kitchen-ingredient-assist-retry');
 
-        await untilVisible('kitchen-ingredient-ai-allergens-none');
-        expect(screen.getByTestId('kitchen-ingredient-no-allergens-control')).not.toBeChecked();
+        await untilVisible('nutrition-reference-select-usda:12345');
+        await untilVisible('allergen-reference-select-off:3017620422003');
+        expect(repositories.kitchenAdmin.searchNutritionReferences).toHaveBeenCalledWith('Butter');
+        expect(repositories.kitchenAdmin.searchAllergenReferences).toHaveBeenCalledWith({
+            query: 'Butter',
+        });
+        // With no assistant to judge them, nothing is applied: the reader picks.
+        expect(screen.queryByTestId('nutrition-reference-match')).toBeNull();
+        expect(screen.queryByTestId('allergen-answer-product')).toBeNull();
     });
 
-    it('lists exact and possible duplicates, and says which parts were unavailable', async () => {
+    it('blocks a name already in the kitchen, and opens the one there', async () => {
         const existing = ingredient(4, { name: { en: 'Burghul', ar: 'برغل' } });
-        const similar = ingredient(5, { name: { en: 'Bulgur wheat', ar: '' } });
-        await openForm(async () =>
-            suggestion({
-                existingMatches: [
-                    { id: existing.id, name: existing.name, isPlatform: true, reason: null },
-                ],
-                possibleDuplicates: [
-                    {
-                        id: similar.id,
-                        name: similar.name,
-                        isPlatform: false,
-                        reason: 'Same grain.',
-                    },
-                ],
-                nutrition: null,
-                unavailable: ['nutrition'],
-            }),
+        const { repositories } = await openForm(
+            async () =>
+                suggestion({
+                    existingMatches: [
+                        { id: existing.id, name: existing.name, isPlatform: false, reason: null },
+                    ],
+                }),
+            { getIngredient: async () => existing },
         );
 
         await typeName('Burghul');
-        await leaveName();
-
-        await untilVisible('kitchen-ingredient-assist-existing');
-        expect(screen.getByTestId('kitchen-ingredient-assist-nutrition-unavailable')).toBeTruthy();
-        expect(screen.getByText(/Same grain\./)).toBeTruthy();
+        await untilVisible('kitchen-ingredient-assist-open');
+        expect(screen.getAllByText(/is already in your ingredients/).length).toBeGreaterThan(0);
 
         await act(async () => {
-            fireEvent.press(
-                screen.getByTestId(`kitchen-ingredient-assist-open-${String(similar.id)}`),
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
+        });
+        await untilVisible('kitchen-ingredient-tray-blocked');
+        expect(repositories.kitchenAdmin.createIngredient).not.toHaveBeenCalled();
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-tray-blocked-not-now'));
+        });
+
+        // The typed name is unsaved work: leaving for the other record asks first.
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-assist-open'));
+        });
+        await untilVisible('kitchen-ingredient-editor-screen-unsaved-dialog');
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-unsaved-discard'));
+        });
+        await waitFor(() => {
+            expect(routerMock.__push).toHaveBeenCalledWith(
+                `/kitchen/ingredients/${String(existing.id)}`,
             );
         });
-        expect(routerMock.__push).toHaveBeenCalledWith(
-            `/kitchen/ingredients/${String(similar.id)}`,
+    });
+
+    it('says a shared-library name in its own words', async () => {
+        const existing = platformIngredient(4, { name: { en: 'Sumac', ar: 'سماق' } });
+        await openForm(
+            async () =>
+                suggestion({
+                    existingMatches: [
+                        { id: existing.id, name: existing.name, isPlatform: true, reason: null },
+                    ],
+                }),
+            { getIngredient: async () => existing },
         );
+
+        await typeName('Sumac');
+        await untilVisible('kitchen-ingredient-assist-open');
+        expect(screen.getByTestId('kitchen-ingredient-assist')).toHaveTextContent(
+            /already in the shared library/,
+        );
+    });
+
+    it('asks for the stock unit and an allergen answer before the first save', async () => {
+        const { repositories } = await openForm(AI_DOWN);
+
+        await typeName('Toasted burghul');
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-category-trigger'));
+        });
+        await untilVisible('kitchen-ingredient-category-option-store-cupboard');
+        await act(async () => {
+            fireEvent.press(
+                screen.getByTestId('kitchen-ingredient-category-option-store-cupboard'),
+            );
+        });
+        await selectUsdaReference();
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
+        });
+        await untilVisible('kitchen-ingredient-tray-blocked');
+        expect(repositories.kitchenAdmin.createIngredient).not.toHaveBeenCalled();
+        // Each gap says so beside its own field.
+        expect(screen.getAllByText(/Choose the unit you count stock in\./).length).toBeGreaterThan(
+            0,
+        );
+        expect(screen.getByTestId('allergen-answer-error')).toBeTruthy();
+    });
+
+    it('keeps what a create could not finish for the saved page', async () => {
+        const created = ingredient(9, {
+            name: { en: 'Toasted burghul', ar: '' },
+            reference: null,
+            meta: meta({ status: 'draft', lockVersion: 3 }),
+        });
+        await openForm(AI_DOWN, {
+            createIngredient: async () => created,
+            setIngredientAllergens: async () => {
+                throw new Error('Refused.');
+            },
+        });
+
+        await typeName('Toasted burghul');
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-category-trigger'));
+        });
+        await untilVisible('kitchen-ingredient-category-option-store-cupboard');
+        await act(async () => {
+            fireEvent.press(
+                screen.getByTestId('kitchen-ingredient-category-option-store-cupboard'),
+            );
+        });
+        await chooseStockUnit('kg');
+        await selectUsdaReference();
+        await answerNoAllergens();
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
+        });
+
+        await waitFor(() => {
+            expect(routerMock.__replace).toHaveBeenCalledWith(
+                `/kitchen/ingredients/${String(created.id)}`,
+            );
+        });
+        expect(halfSavedNotes.read(String(created.id))).toEqual(
+            expect.objectContaining({ allergens: true, barcodes: false, photo: false }),
+        );
+        halfSavedNotes.clear(String(created.id));
+    });
+});
+
+describe('a create that half worked', () => {
+    it('says on the saved page what was not saved, as a strip', async () => {
+        const record = ingredient(44, { name: { en: 'Sumac', ar: 'سماق' } });
+        halfSavedNotes.write(String(record.id), {
+            name: 'Sumac',
+            parts: ['barcode 5449000000996'],
+            photo: false,
+            allergens: false,
+            barcodes: true,
+        });
+
+        await renderStubScreen(<IngredientEditScreen ingredient={String(record.id)} />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                kitchenAdmin: { ...editorReads(() => [record]), getIngredient: async () => record },
+            },
+        });
+
+        await untilVisible('kitchen-ingredient-half-saved');
+        expect(screen.getByTestId('kitchen-ingredient-half-saved')).toHaveTextContent(
+            /barcode 5449000000996/,
+        );
+        // Read once: the note is gone from the store.
+        expect(halfSavedNotes.read(String(record.id))).toBeNull();
     });
 });
 
@@ -4045,7 +4228,7 @@ describe("the ingredient's diets", () => {
         expect('dietClassifications' in request).toBe(false);
     });
 
-    it('ticks what the assistant answers for a saved ingredient, marked as AI until changed', async () => {
+    it('ticks what the assistant answers for a saved ingredient, with no AI mark', async () => {
         const stored = ingredient(3);
         const { repositories } = await openSaved(stored, {
             assistIngredientDiets: async () => ['vegetarian', 'keto'],
@@ -4054,17 +4237,14 @@ describe("the ingredient's diets", () => {
         await act(async () => {
             fireEvent.press(screen.getByTestId('kitchen-ingredient-diets-ask'));
         });
-        await untilVisible('kitchen-ingredient-diets-ai');
+        await waitFor(() => {
+            expect(checked('keto')).toBe(true);
+        });
 
         expect(repositories.kitchenAdmin.assistIngredientDiets).toHaveBeenCalledWith(stored.id);
         expect(checked('vegetarian')).toBe(true);
-        expect(checked('keto')).toBe(true);
         expect(checked('vegan')).toBe(false);
-
-        // The cook's own change takes the AI mark off.
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('kitchen-ingredient-diet-keto-control'));
-        });
+        // Diets carry no AI mark (New ingredient boards, 2026-12-06).
         expect(screen.queryByTestId('kitchen-ingredient-diets-ai')).toBeNull();
     });
 });

@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11010 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11131 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -5127,6 +5127,127 @@ export interface NamespaceKeys {
     | 'nav.groups.workspace'
     | 'nav.overview'
     | 'nav.railTitle'
+    | 'newIngredient.ai.chipAllergens'
+    | 'newIngredient.ai.chipAllergensAnswer'
+    | 'newIngredient.ai.chipArabic'
+    | 'newIngredient.ai.chipCategory'
+    | 'newIngredient.ai.chipNutrition'
+    | 'newIngredient.ai.chipSearchingProducts'
+    | 'newIngredient.ai.chipSearchingUsda'
+    | 'newIngredient.ai.chipUnits'
+    | 'newIngredient.ai.doneAllergens'
+    | 'newIngredient.ai.doneBoth'
+    | 'newIngredient.ai.doneFields'
+    | 'newIngredient.ai.doneNutrition'
+    | 'newIngredient.ai.downDetail'
+    | 'newIngredient.ai.downTitle'
+    | 'newIngredient.ai.existsDetail'
+    | 'newIngredient.ai.existsField'
+    | 'newIngredient.ai.existsTitle'
+    | 'newIngredient.ai.fill'
+    | 'newIngredient.ai.fromName'
+    | 'newIngredient.ai.fromNameAllergens'
+    | 'newIngredient.ai.idleEmpty'
+    | 'newIngredient.ai.idleTitle'
+    | 'newIngredient.ai.idleTyped'
+    | 'newIngredient.ai.libraryDetail'
+    | 'newIngredient.ai.libraryTitle'
+    | 'newIngredient.ai.open'
+    | 'newIngredient.ai.openLibrary'
+    | 'newIngredient.ai.rerun'
+    | 'newIngredient.ai.retry'
+    | 'newIngredient.ai.stop'
+    | 'newIngredient.ai.unknownDetail'
+    | 'newIngredient.ai.unknownTitle'
+    | 'newIngredient.ai.working'
+    | 'newIngredient.ai.workingDetail'
+    | 'newIngredient.allergens.answerNeeded'
+    | 'newIngredient.allergens.byHand'
+    | 'newIngredient.allergens.changedByYou'
+    | 'newIngredient.allergens.contains'
+    | 'newIngredient.allergens.containsCount'
+    | 'newIngredient.allergens.down'
+    | 'newIngredient.allergens.editByHand'
+    | 'newIngredient.allergens.fillByHand'
+    | 'newIngredient.allergens.found'
+    | 'newIngredient.allergens.fromOff'
+    | 'newIngredient.allergens.handEmpty'
+    | 'newIngredient.allergens.inUse'
+    | 'newIngredient.allergens.listsNone'
+    | 'newIngredient.allergens.matchedFromName'
+    | 'newIngredient.allergens.mayContain'
+    | 'newIngredient.allergens.mayContainCount'
+    | 'newIngredient.allergens.noAllergens'
+    | 'newIngredient.allergens.noAllergensByHand'
+    | 'newIngredient.allergens.noneListedBox'
+    | 'newIngredient.allergens.notAnswered'
+    | 'newIngredient.allergens.notAnsweredYet'
+    | 'newIngredient.allergens.notListed'
+    | 'newIngredient.allergens.nothingFound'
+    | 'newIngredient.allergens.offThenHand'
+    | 'newIngredient.allergens.pickProduct'
+    | 'newIngredient.allergens.pickedByYou'
+    | 'newIngredient.allergens.productDetail'
+    | 'newIngredient.allergens.productDetailNoBrand'
+    | 'newIngredient.allergens.query'
+    | 'newIngredient.allergens.queryPlaceholder'
+    | 'newIngredient.allergens.readToday'
+    | 'newIngredient.allergens.required'
+    | 'newIngredient.allergens.rowDetail'
+    | 'newIngredient.allergens.rowDetailNoBrand'
+    | 'newIngredient.allergens.save'
+    | 'newIngredient.allergens.searchInstead'
+    | 'newIngredient.allergens.searching'
+    | 'newIngredient.allergens.seeProducts'
+    | 'newIngredient.allergens.useProduct'
+    | 'newIngredient.allergens.viewSource'
+    | 'newIngredient.barcodes.kitchenLabel'
+    | 'newIngredient.barcodes.madeOnSave'
+    | 'newIngredient.barcodes.madeOnSaveNote'
+    | 'newIngredient.barcodes.oneScan'
+    | 'newIngredient.barcodes.oneStockUnit'
+    | 'newIngredient.barcodes.scaleLabel'
+    | 'newIngredient.barcodes.supplierPack'
+    | 'newIngredient.barcodes.typedTwice'
+    | 'newIngredient.barcodes.usedElsewhere'
+    | 'newIngredient.barcodes.valid'
+    | 'newIngredient.barcodes.wrongDigit'
+    | 'newIngredient.barcodes.wrongLength'
+    | 'newIngredient.messages.category'
+    | 'newIngredient.messages.choosePhoto'
+    | 'newIngredient.messages.halfSaved'
+    | 'newIngredient.messages.name'
+    | 'newIngredient.messages.openAllergens'
+    | 'newIngredient.messages.openBarcodes'
+    | 'newIngredient.messages.partAllergens'
+    | 'newIngredient.messages.partBarcode'
+    | 'newIngredient.messages.partKitchenBarcode'
+    | 'newIngredient.messages.partPhoto'
+    | 'newIngredient.messages.partPhotoPlain'
+    | 'newIngredient.messages.savedWithBarcodes'
+    | 'newIngredient.messages.stockUnit'
+    | 'newIngredient.messages.trayAllergens'
+    | 'newIngredient.messages.trayCategory'
+    | 'newIngredient.messages.trayDuplicate'
+    | 'newIngredient.messages.trayName'
+    | 'newIngredient.messages.trayNutrition'
+    | 'newIngredient.messages.trayStockUnit'
+    | 'newIngredient.nutrition.down'
+    | 'newIngredient.nutrition.fromUsda'
+    | 'newIngredient.nutrition.hideMatches'
+    | 'newIngredient.nutrition.inUse'
+    | 'newIngredient.nutrition.matchDetail'
+    | 'newIngredient.nutrition.matchedFromName'
+    | 'newIngredient.nutrition.noFigures'
+    | 'newIngredient.nutrition.noMatch'
+    | 'newIngredient.nutrition.none'
+    | 'newIngredient.nutrition.otherMatches'
+    | 'newIngredient.nutrition.pickedByYou'
+    | 'newIngredient.nutrition.query'
+    | 'newIngredient.nutrition.queryPlaceholder'
+    | 'newIngredient.nutrition.required'
+    | 'newIngredient.nutrition.rowDetail'
+    | 'newIngredient.nutrition.useThis'
     | 'nutritionFacts.derivedBadge'
     | 'nutritionFacts.estimateLabel'
     | 'nutritionFacts.estimatedBadge'
@@ -16155,6 +16276,127 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:nav.groups.workspace',
   'kitchen:nav.overview',
   'kitchen:nav.railTitle',
+  'kitchen:newIngredient.ai.chipAllergens',
+  'kitchen:newIngredient.ai.chipAllergensAnswer',
+  'kitchen:newIngredient.ai.chipArabic',
+  'kitchen:newIngredient.ai.chipCategory',
+  'kitchen:newIngredient.ai.chipNutrition',
+  'kitchen:newIngredient.ai.chipSearchingProducts',
+  'kitchen:newIngredient.ai.chipSearchingUsda',
+  'kitchen:newIngredient.ai.chipUnits',
+  'kitchen:newIngredient.ai.doneAllergens',
+  'kitchen:newIngredient.ai.doneBoth',
+  'kitchen:newIngredient.ai.doneFields',
+  'kitchen:newIngredient.ai.doneNutrition',
+  'kitchen:newIngredient.ai.downDetail',
+  'kitchen:newIngredient.ai.downTitle',
+  'kitchen:newIngredient.ai.existsDetail',
+  'kitchen:newIngredient.ai.existsField',
+  'kitchen:newIngredient.ai.existsTitle',
+  'kitchen:newIngredient.ai.fill',
+  'kitchen:newIngredient.ai.fromName',
+  'kitchen:newIngredient.ai.fromNameAllergens',
+  'kitchen:newIngredient.ai.idleEmpty',
+  'kitchen:newIngredient.ai.idleTitle',
+  'kitchen:newIngredient.ai.idleTyped',
+  'kitchen:newIngredient.ai.libraryDetail',
+  'kitchen:newIngredient.ai.libraryTitle',
+  'kitchen:newIngredient.ai.open',
+  'kitchen:newIngredient.ai.openLibrary',
+  'kitchen:newIngredient.ai.rerun',
+  'kitchen:newIngredient.ai.retry',
+  'kitchen:newIngredient.ai.stop',
+  'kitchen:newIngredient.ai.unknownDetail',
+  'kitchen:newIngredient.ai.unknownTitle',
+  'kitchen:newIngredient.ai.working',
+  'kitchen:newIngredient.ai.workingDetail',
+  'kitchen:newIngredient.allergens.answerNeeded',
+  'kitchen:newIngredient.allergens.byHand',
+  'kitchen:newIngredient.allergens.changedByYou',
+  'kitchen:newIngredient.allergens.contains',
+  'kitchen:newIngredient.allergens.containsCount',
+  'kitchen:newIngredient.allergens.down',
+  'kitchen:newIngredient.allergens.editByHand',
+  'kitchen:newIngredient.allergens.fillByHand',
+  'kitchen:newIngredient.allergens.found',
+  'kitchen:newIngredient.allergens.fromOff',
+  'kitchen:newIngredient.allergens.handEmpty',
+  'kitchen:newIngredient.allergens.inUse',
+  'kitchen:newIngredient.allergens.listsNone',
+  'kitchen:newIngredient.allergens.matchedFromName',
+  'kitchen:newIngredient.allergens.mayContain',
+  'kitchen:newIngredient.allergens.mayContainCount',
+  'kitchen:newIngredient.allergens.noAllergens',
+  'kitchen:newIngredient.allergens.noAllergensByHand',
+  'kitchen:newIngredient.allergens.noneListedBox',
+  'kitchen:newIngredient.allergens.notAnswered',
+  'kitchen:newIngredient.allergens.notAnsweredYet',
+  'kitchen:newIngredient.allergens.notListed',
+  'kitchen:newIngredient.allergens.nothingFound',
+  'kitchen:newIngredient.allergens.offThenHand',
+  'kitchen:newIngredient.allergens.pickProduct',
+  'kitchen:newIngredient.allergens.pickedByYou',
+  'kitchen:newIngredient.allergens.productDetail',
+  'kitchen:newIngredient.allergens.productDetailNoBrand',
+  'kitchen:newIngredient.allergens.query',
+  'kitchen:newIngredient.allergens.queryPlaceholder',
+  'kitchen:newIngredient.allergens.readToday',
+  'kitchen:newIngredient.allergens.required',
+  'kitchen:newIngredient.allergens.rowDetail',
+  'kitchen:newIngredient.allergens.rowDetailNoBrand',
+  'kitchen:newIngredient.allergens.save',
+  'kitchen:newIngredient.allergens.searchInstead',
+  'kitchen:newIngredient.allergens.searching',
+  'kitchen:newIngredient.allergens.seeProducts',
+  'kitchen:newIngredient.allergens.useProduct',
+  'kitchen:newIngredient.allergens.viewSource',
+  'kitchen:newIngredient.barcodes.kitchenLabel',
+  'kitchen:newIngredient.barcodes.madeOnSave',
+  'kitchen:newIngredient.barcodes.madeOnSaveNote',
+  'kitchen:newIngredient.barcodes.oneScan',
+  'kitchen:newIngredient.barcodes.oneStockUnit',
+  'kitchen:newIngredient.barcodes.scaleLabel',
+  'kitchen:newIngredient.barcodes.supplierPack',
+  'kitchen:newIngredient.barcodes.typedTwice',
+  'kitchen:newIngredient.barcodes.usedElsewhere',
+  'kitchen:newIngredient.barcodes.valid',
+  'kitchen:newIngredient.barcodes.wrongDigit',
+  'kitchen:newIngredient.barcodes.wrongLength',
+  'kitchen:newIngredient.messages.category',
+  'kitchen:newIngredient.messages.choosePhoto',
+  'kitchen:newIngredient.messages.halfSaved',
+  'kitchen:newIngredient.messages.name',
+  'kitchen:newIngredient.messages.openAllergens',
+  'kitchen:newIngredient.messages.openBarcodes',
+  'kitchen:newIngredient.messages.partAllergens',
+  'kitchen:newIngredient.messages.partBarcode',
+  'kitchen:newIngredient.messages.partKitchenBarcode',
+  'kitchen:newIngredient.messages.partPhoto',
+  'kitchen:newIngredient.messages.partPhotoPlain',
+  'kitchen:newIngredient.messages.savedWithBarcodes',
+  'kitchen:newIngredient.messages.stockUnit',
+  'kitchen:newIngredient.messages.trayAllergens',
+  'kitchen:newIngredient.messages.trayCategory',
+  'kitchen:newIngredient.messages.trayDuplicate',
+  'kitchen:newIngredient.messages.trayName',
+  'kitchen:newIngredient.messages.trayNutrition',
+  'kitchen:newIngredient.messages.trayStockUnit',
+  'kitchen:newIngredient.nutrition.down',
+  'kitchen:newIngredient.nutrition.fromUsda',
+  'kitchen:newIngredient.nutrition.hideMatches',
+  'kitchen:newIngredient.nutrition.inUse',
+  'kitchen:newIngredient.nutrition.matchDetail',
+  'kitchen:newIngredient.nutrition.matchedFromName',
+  'kitchen:newIngredient.nutrition.noFigures',
+  'kitchen:newIngredient.nutrition.noMatch',
+  'kitchen:newIngredient.nutrition.none',
+  'kitchen:newIngredient.nutrition.otherMatches',
+  'kitchen:newIngredient.nutrition.pickedByYou',
+  'kitchen:newIngredient.nutrition.query',
+  'kitchen:newIngredient.nutrition.queryPlaceholder',
+  'kitchen:newIngredient.nutrition.required',
+  'kitchen:newIngredient.nutrition.rowDetail',
+  'kitchen:newIngredient.nutrition.useThis',
   'kitchen:nutritionFacts.derivedBadge',
   'kitchen:nutritionFacts.estimateLabel',
   'kitchen:nutritionFacts.estimatedBadge',

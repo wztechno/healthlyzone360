@@ -93,7 +93,7 @@ describe('the ingredient barcodes section', () => {
             expect(screen.getByTestId('kitchen-ingredient-barcode-barcode-1')).toBeTruthy();
         });
         expect(screen.getByText(/4006381333931/)).toBeTruthy();
-        expect(screen.getByText('Supplier')).toBeTruthy();
+        expect(screen.getByText('Supplier pack')).toBeTruthy();
         expect(screen.getByText(/One scan = 5/)).toBeTruthy();
         expect(screen.getByTestId('kitchen-ingredient-barcode-generate')).toBeTruthy();
     });
@@ -120,11 +120,11 @@ describe('the ingredient barcodes section', () => {
         await waitFor(() => {
             expect(screen.getByTestId('kitchen-ingredient-barcode-barcode-1-print')).toBeTruthy();
         });
-        expect(screen.getByText('Kitchen')).toBeTruthy();
+        expect(screen.getByText('Kitchen label')).toBeTruthy();
         expect(screen.queryByTestId('kitchen-ingredient-barcode-generate')).toBeNull();
     });
 
-    it('links a typed code on Enter, and words a refusal by its reason', async () => {
+    it('catches a wrong digit while typing, links a good code on Enter, and words a refusal', async () => {
         const sent: AddIngredientBarcodeRequest[] = [];
         await renderStubScreen(
             <IngredientBarcodesSection ingredientId={FLOUR} defaultUnit="kg" canManage />,
@@ -145,21 +145,35 @@ describe('the ingredient barcodes section', () => {
         await waitFor(() => {
             expect(screen.getByTestId('kitchen-ingredient-barcodes-empty')).toBeTruthy();
         });
-        await act(async () => {
-            fireEvent.changeText(
-                screen.getByTestId('kitchen-ingredient-barcode-code-input'),
-                '4006381333932',
-            );
-        });
-        await act(async () => {
-            fireEvent(screen.getByTestId('kitchen-ingredient-barcode-code-input'), 'submitEditing');
-        });
+        const typeCode = async (code: string) => {
+            await act(async () => {
+                fireEvent.changeText(
+                    screen.getByTestId('kitchen-ingredient-barcode-code-input'),
+                    code,
+                );
+            });
+            await act(async () => {
+                fireEvent(
+                    screen.getByTestId('kitchen-ingredient-barcode-code-input'),
+                    'submitEditing',
+                );
+            });
+        };
 
+        // A wrong check digit is said while typing, and never sent.
+        await typeCode('4006381333932');
+        expect(screen.getByTestId('kitchen-ingredient-barcode-check')).toHaveTextContent(
+            /One digit is wrong in 4006381333932/,
+        );
+        expect(sent).toEqual([]);
+
+        // A good code goes on Enter; a refusal is worded by its reason.
+        await typeCode('4006381333931');
         await waitFor(() => {
             expect(screen.getByTestId('kitchen-ingredient-barcode-error')).toBeTruthy();
         });
         expect(sent).toEqual([
-            expect.objectContaining({ origin: 'supplier', code: '4006381333932', symbology: null }),
+            expect.objectContaining({ origin: 'supplier', code: '4006381333931', symbology: null }),
         ]);
         expect(screen.getByText(/One of the digits is wrong/)).toBeTruthy();
     });

@@ -1,160 +1,257 @@
-import type {
-    IngredientAssistReference,
-    IngredientAssistSuggestion,
-} from '@healthy360/api-client/contracts';
-import { Button, Callout, Inline, Stack, Text } from '@healthy360/design-system';
-import { useLocale } from '@healthy360/i18n';
+import { AssistBar, Button, Icon } from '@healthy360/design-system';
+import type { AssistBarChip } from '@healthy360/design-system';
 import { useTranslation } from 'react-i18next';
 
-import { displayName } from './format.ts';
+/** Where the assistant stands for the name in the box. */
+export type IngredientAssistState =
+    | { readonly kind: 'idle' }
+    | { readonly kind: 'working' }
+    | {
+          readonly kind: 'done';
+          /** Which of the three it wrote and still holds. */
+          readonly filled: {
+              readonly arabic: boolean;
+              readonly category: boolean;
+              readonly units: boolean;
+          };
+          readonly nutrition: boolean;
+          /** `answer` — products were found but the reader must answer. */
+          readonly allergens: 'found' | 'answer' | 'none';
+      }
+    | { readonly kind: 'unknown' }
+    | { readonly kind: 'down' }
+    | {
+          readonly kind: 'exists';
+          readonly reference: string;
+          readonly library: boolean;
+          readonly onOpen: () => void;
+      };
+
+export type IngredientAssistJump = 'arabic' | 'category' | 'units' | 'nutrition' | 'allergens';
 
 /**
- * What the ingredient assistant found for the typed name, under the identity fields.
- *
- * Machine origin is said in words on every part ("AI assistant", "filled by AI"), not carried by
- * colour: the design's violet is a hero band with one call to action, and this is a desk panel
- * with several. Exact matches lead because they are certain and need no AI; possible duplicates
- * follow with the model's reason. Neither blocks Save — a kitchen may want two rows on purpose.
+ * The new-ingredient form's AI bar, under the name fields (New ingredient boards, 2026-12-06): what
+ * the assistant is doing or did for the English name, the button that starts it, and a chip that
+ * jumps to each place it filled. Drawn by the design system's `AssistBar`.
  */
 export function IngredientAssistPanel({
-    result,
-    pending,
-    arabicFromAi,
-    unitFromAi = null,
-    gramsFromAi = null,
-    categorySuggestion,
-    onOpen,
-    onRerun,
+    name,
+    state,
+    onFill,
+    onStop,
+    onJump,
 }: {
-    readonly result: IngredientAssistSuggestion | undefined;
-    readonly pending: boolean;
-    /** The Arabic field still holds exactly what the assistant wrote into it. */
-    readonly arabicFromAi: boolean;
-    /** The unit the assistant set (its label), while purchase and stock still hold it. */
-    readonly unitFromAi?: string | null;
-    /** The mass of one litre or piece the assistant estimated, while the field still holds it. */
-    readonly gramsFromAi?: { readonly grams: string; readonly unit: string } | null;
-    /** A category pair the form could not apply because the cook had already chosen one. */
-    readonly categorySuggestion: { readonly label: string; readonly onApply: () => void } | null;
-    readonly onOpen: (id: IngredientAssistReference['id']) => void;
-    readonly onRerun: () => void;
+    readonly name: string;
+    readonly state: IngredientAssistState;
+    readonly onFill: () => void;
+    readonly onStop: () => void;
+    readonly onJump: (target: IngredientAssistJump) => void;
 }) {
     const { t } = useTranslation();
-    const { locale } = useLocale();
+    const trimmed = name.trim();
+    const typed = trimmed.length >= 2;
 
-    if (result === undefined && !pending) return null;
-
-    const row = (entry: IngredientAssistReference, kind: 'existing' | 'possible') => (
-        <Inline key={entry.id} space="xs" align="center" wrap>
-            <Text variant="body">
-                {kind === 'existing'
-                    ? t('kitchen:assist.existingMatch', {
-                          name: displayName(entry.name, locale).value,
-                      })
-                    : t('kitchen:assist.possibleDuplicate', {
-                          name: displayName(entry.name, locale).value,
-                      })}
-            </Text>
-            {entry.reason === null ? null : (
-                <Text variant="caption" tone="secondary">
-                    {entry.reason}
-                </Text>
-            )}
-            <Button
-                testID={`kitchen-ingredient-assist-open-${entry.id}`}
-                size="sm"
-                variant="ghost"
-                label={t('kitchen:assist.open')}
-                onPress={() => onOpen(entry.id)}
-            />
-        </Inline>
+    const fillButton = (label: string, testID: string, variant: 'assist' | 'quiet') => (
+        <Button
+            testID={testID}
+            variant={variant}
+            size="sm"
+            iconStart={<Icon name={variant === 'assist' ? 'sparkle' : 'refresh'} size="sm" />}
+            label={label}
+            disabled={!typed}
+            onPress={onFill}
+        />
     );
 
-    return (
-        <Stack space="sm" testID="kitchen-ingredient-assist">
-            {result === undefined || result.existingMatches.length === 0 ? null : (
-                <Callout
-                    testID="kitchen-ingredient-assist-existing"
+    switch (state.kind) {
+        case 'idle':
+            return (
+                <AssistBar
+                    testID="kitchen-ingredient-assist"
+                    tone={typed ? 'info' : 'neutral'}
+                    title={t('kitchen:newIngredient.ai.idleTitle')}
+                    detail={t(
+                        typed
+                            ? 'kitchen:newIngredient.ai.idleTyped'
+                            : 'kitchen:newIngredient.ai.idleEmpty',
+                    )}
+                    actions={fillButton(
+                        t('kitchen:newIngredient.ai.fill'),
+                        'kitchen-ingredient-assist-fill',
+                        'assist',
+                    )}
+                />
+            );
+        case 'working':
+            return (
+                <AssistBar
+                    testID="kitchen-ingredient-assist"
+                    title={t('kitchen:newIngredient.ai.working', { name: trimmed })}
+                    detail={t('kitchen:newIngredient.ai.workingDetail')}
+                    working
+                    actions={
+                        <Button
+                            testID="kitchen-ingredient-assist-stop"
+                            variant="quiet"
+                            size="sm"
+                            label={t('kitchen:newIngredient.ai.stop')}
+                            onPress={onStop}
+                        />
+                    }
+                    chips={[
+                        {
+                            key: 'arabic',
+                            label: t('kitchen:newIngredient.ai.chipArabic'),
+                            state: 'pending',
+                        },
+                        {
+                            key: 'category',
+                            label: t('kitchen:newIngredient.ai.chipCategory'),
+                            state: 'pending',
+                        },
+                        {
+                            key: 'units',
+                            label: t('kitchen:newIngredient.ai.chipUnits'),
+                            state: 'pending',
+                        },
+                        {
+                            key: 'nutrition',
+                            label: t('kitchen:newIngredient.ai.chipSearchingUsda'),
+                            state: 'pending',
+                        },
+                        {
+                            key: 'allergens',
+                            label: t('kitchen:newIngredient.ai.chipSearchingProducts'),
+                            state: 'pending',
+                        },
+                    ]}
+                />
+            );
+        case 'unknown':
+        case 'down':
+            return (
+                <AssistBar
+                    testID="kitchen-ingredient-assist"
                     tone="warning"
-                    title={t('kitchen:assist.existingTitle')}
-                >
-                    <Stack space="xs">
-                        {result.existingMatches.map((entry) => row(entry, 'existing'))}
-                    </Stack>
-                </Callout>
-            )}
-
-            <Callout
-                testID="kitchen-ingredient-assist-ai"
-                tone="info"
-                icon="sparkle"
-                role="status"
-                title={t('kitchen:assist.title')}
-                actions={
-                    <Button
-                        testID="kitchen-ingredient-assist-rerun"
-                        size="sm"
-                        variant="ghost"
-                        label={t('kitchen:assist.rerun')}
-                        loading={pending}
-                        disabled={pending}
-                        onPress={onRerun}
-                    />
-                }
-            >
-                <Stack space="xs">
-                    {pending ? (
-                        <Text variant="caption" tone="secondary">
-                            {t('kitchen:assist.checking')}
-                        </Text>
-                    ) : null}
-                    {result?.unavailable.includes('assistant') ? (
-                        <Text testID="kitchen-ingredient-assist-unavailable" variant="caption">
-                            {t('kitchen:assist.assistantUnavailable')}
-                        </Text>
-                    ) : null}
-                    {result?.unavailable.includes('nutrition') ? (
-                        <Text
-                            testID="kitchen-ingredient-assist-nutrition-unavailable"
-                            variant="caption"
-                        >
-                            {t('kitchen:assist.nutritionUnavailable')}
-                        </Text>
-                    ) : null}
-                    {arabicFromAi ? (
-                        <Text testID="kitchen-ingredient-assist-arabic" variant="caption">
-                            {t('kitchen:assist.arabicFilled')}
-                        </Text>
-                    ) : null}
-                    {unitFromAi === null ? null : (
-                        <Text testID="kitchen-ingredient-assist-unit" variant="caption">
-                            {t('kitchen:assist.unitFilled', { unit: unitFromAi })}
-                        </Text>
+                    title={
+                        state.kind === 'down'
+                            ? t('kitchen:newIngredient.ai.downTitle')
+                            : t('kitchen:newIngredient.ai.unknownTitle', { name: trimmed })
+                    }
+                    detail={t(
+                        state.kind === 'down'
+                            ? 'kitchen:newIngredient.ai.downDetail'
+                            : 'kitchen:newIngredient.ai.unknownDetail',
                     )}
-                    {gramsFromAi === null ? null : (
-                        <Text testID="kitchen-ingredient-assist-grams" variant="caption">
-                            {t('kitchen:assist.gramsFilled', gramsFromAi)}
-                        </Text>
+                    actions={fillButton(
+                        t('kitchen:newIngredient.ai.retry'),
+                        'kitchen-ingredient-assist-retry',
+                        'quiet',
                     )}
-                    {categorySuggestion === null ? null : (
-                        <Inline space="xs" align="center" wrap>
-                            <Text variant="caption">
-                                {t('kitchen:assist.categorySuggested', {
-                                    category: categorySuggestion.label,
-                                })}
-                            </Text>
-                            <Button
-                                testID="kitchen-ingredient-assist-apply-category"
-                                size="sm"
-                                variant="ghost"
-                                label={t('kitchen:assist.apply')}
-                                onPress={categorySuggestion.onApply}
-                            />
-                        </Inline>
+                />
+            );
+        case 'exists':
+            return (
+                <AssistBar
+                    testID="kitchen-ingredient-assist"
+                    tone="danger"
+                    title={
+                        state.library
+                            ? t('kitchen:newIngredient.ai.libraryTitle', { name: trimmed })
+                            : t('kitchen:newIngredient.ai.existsTitle', {
+                                  name: trimmed,
+                                  reference: state.reference,
+                              })
+                    }
+                    detail={t(
+                        state.library
+                            ? 'kitchen:newIngredient.ai.libraryDetail'
+                            : 'kitchen:newIngredient.ai.existsDetail',
                     )}
-                    {result?.possibleDuplicates.map((entry) => row(entry, 'possible'))}
-                </Stack>
-            </Callout>
-        </Stack>
-    );
+                    actions={
+                        <Button
+                            testID="kitchen-ingredient-assist-open"
+                            variant="secondary"
+                            size="sm"
+                            label={
+                                state.library
+                                    ? t('kitchen:newIngredient.ai.openLibrary')
+                                    : t('kitchen:newIngredient.ai.open', {
+                                          reference: state.reference,
+                                      })
+                            }
+                            onPress={state.onOpen}
+                        />
+                    }
+                />
+            );
+        case 'done': {
+            const count = [state.filled.arabic, state.filled.category, state.filled.units].filter(
+                Boolean,
+            ).length;
+            const found = state.allergens === 'found';
+            const title = state.nutrition
+                ? found
+                    ? 'kitchen:newIngredient.ai.doneBoth'
+                    : 'kitchen:newIngredient.ai.doneNutrition'
+                : found
+                  ? 'kitchen:newIngredient.ai.doneAllergens'
+                  : 'kitchen:newIngredient.ai.doneFields';
+            const chip = (
+                key: IngredientAssistJump,
+                label: string,
+                chipState: AssistBarChip['state'] = 'done',
+            ): AssistBarChip => ({
+                key,
+                label,
+                state: chipState,
+                onPress: () => {
+                    onJump(key);
+                },
+            });
+            const chips: AssistBarChip[] = [
+                ...(state.filled.arabic
+                    ? [chip('arabic', t('kitchen:newIngredient.ai.chipArabic'))]
+                    : []),
+                ...(state.filled.category
+                    ? [chip('category', t('kitchen:newIngredient.ai.chipCategory'))]
+                    : []),
+                ...(state.filled.units
+                    ? [chip('units', t('kitchen:newIngredient.ai.chipUnits'))]
+                    : []),
+                ...(state.nutrition
+                    ? [chip('nutrition', t('kitchen:newIngredient.ai.chipNutrition'))]
+                    : []),
+                ...(found
+                    ? [chip('allergens', t('kitchen:newIngredient.ai.chipAllergens'))]
+                    : state.allergens === 'answer'
+                      ? [
+                            chip(
+                                'allergens',
+                                t('kitchen:newIngredient.ai.chipAllergensAnswer'),
+                                'attention',
+                            ),
+                        ]
+                      : []),
+            ];
+            return (
+                <AssistBar
+                    testID="kitchen-ingredient-assist"
+                    title={t(title, { count })}
+                    detail={t(
+                        state.allergens === 'answer'
+                            ? 'kitchen:newIngredient.ai.fromNameAllergens'
+                            : 'kitchen:newIngredient.ai.fromName',
+                        { name: trimmed },
+                    )}
+                    actions={fillButton(
+                        t('kitchen:newIngredient.ai.rerun'),
+                        'kitchen-ingredient-assist-rerun',
+                        'quiet',
+                    )}
+                    chips={chips}
+                />
+            );
+        }
+    }
 }

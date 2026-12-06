@@ -792,6 +792,38 @@ export function useAddIngredientBarcodeMutation(
     });
 }
 
+/**
+ * The codes a new ingredient's form collected, written once the ingredient exists. One write each,
+ * in order, and a refused code does not stop the next: the answer is the failures, empty when all
+ * were taken.
+ */
+export function useAddIngredientBarcodesMutation(): UseMutationResult<
+    readonly unknown[],
+    unknown,
+    {
+        readonly ingredientId: IngredientId;
+        readonly requests: readonly AddIngredientBarcodeRequest[];
+    }
+> {
+    const repositories = useRepositories();
+    const onWritten = useBarcodeWriteEffects();
+
+    return useMutation({
+        mutationFn: async ({ ingredientId, requests }) => {
+            const failures: unknown[] = [];
+            for (const request of requests) {
+                try {
+                    await repositories.kitchenOps.addIngredientBarcode(ingredientId, request);
+                } catch (error) {
+                    failures.push(error);
+                }
+            }
+            return failures;
+        },
+        onSuccess: (_failures, { ingredientId }) => onWritten(ingredientId),
+    });
+}
+
 export function useRemoveIngredientBarcodeMutation(
     ingredientId: IngredientId,
 ): UseMutationResult<void, unknown, string> {
