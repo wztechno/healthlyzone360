@@ -291,6 +291,22 @@ export type { ChipProps, ChipTone, FilterChipProps } from './content/chip.tsx';
 export { TAG_TONES, Tag, TagRow } from './content/tag.tsx';
 export type { TagProps, TagRowItem, TagRowProps, TagTone } from './content/tag.tsx';
 export { CALLOUT_ROLES, CALLOUT_TONES, Callout } from './content/callout.tsx';
+export { ASSIST_BAR_TONES, AssistBar } from './content/assist-bar.tsx';
+export type { AssistBarChip, AssistBarProps, AssistBarTone } from './content/assist-bar.tsx';
+export { MatchCard } from './content/match-card.tsx';
+export type { MatchCardProps } from './content/match-card.tsx';
+export { ResultRow } from './content/result-row.tsx';
+export type { ResultRowProps } from './content/result-row.tsx';
+export { BarcodeGlyph, barcodeBars } from './content/barcode-glyph.tsx';
+export type { BarcodeGlyphProps } from './content/barcode-glyph.tsx';
+export { ProductCard } from './content/product-card.tsx';
+export type {
+    ProductCardGroup,
+    ProductCardGroupTone,
+    ProductCardProps,
+} from './content/product-card.tsx';
+export { BarcodeCard } from './content/barcode-card.tsx';
+export type { BarcodeCardProps } from './content/barcode-card.tsx';
 export type { CalloutProps, CalloutRole, CalloutTone } from './content/callout.tsx';
 export { Accordion } from './content/accordion.tsx';
 export type { AccordionItem, AccordionProps } from './content/accordion.tsx';
@@ -535,6 +551,7 @@ export { InfoTip } from './overlays/info-tip.tsx';
 export { BilingualField } from './forms/bilingual-field.tsx';
 export type { BilingualDirection, BilingualFieldProps } from './forms/bilingual-field.tsx';
 export { UnsavedMark } from './status/unsaved-mark.tsx';
+export { AiMark } from './status/ai-mark.tsx';
 export { InlineChecksButton } from './forms/checks-button.tsx';
 export { FailureToast } from './overlays/failure-toast.tsx';
 export { ConflictDialog, LeaveDialog } from './overlays/guard-dialogs.tsx';

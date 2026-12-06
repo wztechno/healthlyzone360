@@ -149,6 +149,10 @@
         "count": "{{done}}/{{total}} checks",
         "nextFix": "Next fix →"
     },
+    "aiMark": {
+        "label": "AI",
+        "hint": "Filled by AI"
+    },
     "unsavedMark": {
         "label": "Unsaved changes"
     },

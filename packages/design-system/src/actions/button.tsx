@@ -113,6 +113,7 @@ const SWEEP_TINT: Readonly<Record<ButtonVariant, string>> = {
     dangerOutline: 'bg-danger opacity-20',
     inverse: 'bg-surface-raised opacity-40',
     inverseOutline: 'bg-surface-raised opacity-20',
+    assist: 'bg-tint-blue-fill opacity-20',
 };
 
 /**
@@ -124,7 +125,12 @@ function deskContainerSize(variant: ButtonVariant, size: ButtonSize): string {
     if (size === 'lg') return 'h-11 shrink-0 px-5 rounded-full';
     if (variant === 'quiet' || variant === 'ghost') return 'h-control-sm px-2 rounded';
     if (variant === 'next') return 'h-8 px-3 rounded-full';
-    if (variant === 'secondary' || variant === 'dangerOutline' || variant === 'inverseOutline') {
+    if (
+        variant === 'secondary' ||
+        variant === 'dangerOutline' ||
+        variant === 'inverseOutline' ||
+        variant === 'assist'
+    ) {
         return 'h-desk-toolbar px-3 rounded-full';
     }
     return 'h-desk-toolbar px-4 rounded-full';

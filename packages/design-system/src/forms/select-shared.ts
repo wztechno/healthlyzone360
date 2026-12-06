@@ -77,6 +77,8 @@ export interface SelectProps<T extends string = string> extends GridSpanProps {
     readonly onChange: (value: T) => void;
     readonly placeholder?: string | undefined;
     readonly hint?: string | undefined;
+    /** A small mark on the label's line — see `FormField`'s `labelAside`. Field trigger only. */
+    readonly labelAside?: ReactNode;
     readonly error?: string | undefined;
     /** A non-blocking caution under the field — see `FormField`. */
     readonly warning?: string | undefined;

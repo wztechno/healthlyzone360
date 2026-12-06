@@ -89,6 +89,7 @@ export function Select<T extends string = string>({
     onChange,
     placeholder,
     hint,
+    labelAside,
     error,
     warning,
     required = false,
@@ -536,6 +537,7 @@ export function Select<T extends string = string>({
             label={label}
             labelHidden={labelHidden}
             {...(hint === undefined ? {} : { hint })}
+            labelAside={labelAside}
             {...(error === undefined ? {} : { error })}
             {...(warning === undefined ? {} : { warning })}
             required={required}

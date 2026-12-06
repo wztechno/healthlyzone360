@@ -10,6 +10,7 @@ import { useDensity } from '../hooks/use-density.tsx';
 import type { FieldControlProps } from './form-field.tsx';
 import type { GridSpanProps } from '../primitives/grid-shared.ts';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextInput, View } from 'react-native';
 
@@ -61,6 +62,7 @@ interface HalfProps {
     readonly multiline?: boolean | undefined;
     readonly labelHidden?: boolean | undefined;
     readonly onBlur?: (() => void) | undefined;
+    readonly labelAside?: ReactNode;
 }
 
 function BilingualHalf({
@@ -77,6 +79,7 @@ function BilingualHalf({
     multiline = false,
     labelHidden = false,
     onBlur,
+    labelAside,
 }: HalfProps) {
     const [focused, setFocused] = useState(false);
     /*
@@ -97,6 +100,7 @@ function BilingualHalf({
             label={label}
             labelHidden={labelHidden}
             {...(hint === undefined ? {} : { hint })}
+            labelAside={labelAside}
             required={required}
             disabled={disabled}
             {...(error === undefined ? {} : { error })}
@@ -212,6 +216,8 @@ export interface BilingualFieldProps extends GridSpanProps {
     readonly placeholder?: { readonly en?: string; readonly ar?: string } | undefined;
     /** Called when the English half loses focus — the ingredient form's assistant runs from it. */
     readonly onEnglishBlur?: (() => void) | undefined;
+    /** A mark beside the Arabic label — `AiMark` while the box holds the assistant's translation. */
+    readonly arabicAside?: ReactNode;
     readonly testID: string;
 }
 
@@ -229,6 +235,7 @@ export function BilingualField({
     labelHidden = false,
     placeholder,
     onEnglishBlur,
+    arabicAside,
     testID,
 }: BilingualFieldProps) {
     const { t } = useTranslation();
@@ -278,6 +285,7 @@ export function BilingualField({
                             onChange({ ...value, ar: next });
                         }}
                         direction="rtl"
+                        labelAside={arabicAside}
                         {...hintFor('ar')}
                         required={requiredArabic}
                         multiline={multiline}
@@ -327,6 +335,7 @@ export function BilingualField({
                             onChange({ ...value, ar: next });
                         }}
                         direction="rtl"
+                        labelAside={arabicAside}
                         {...hintFor('ar')}
                         required={requiredArabic}
                         multiline={multiline}
@@ -364,6 +373,7 @@ export function BilingualField({
                     onChange({ ...value, ar: next });
                 }}
                 direction="rtl"
+                labelAside={arabicAside}
                 {...hintFor('ar')}
                 required={requiredArabic}
                 multiline={multiline}

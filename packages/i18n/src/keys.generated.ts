@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11008 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11010 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -2951,6 +2951,8 @@ export interface NamespaceKeys {
     | 'unsaved.keepEditing'
     | 'unsaved.title';
   readonly "designSystem":
+    | 'aiMark.hint'
+    | 'aiMark.label'
     | 'bilingual.arabicLabel'
     | 'bilingual.arabicShort'
     | 'bilingual.copyFromEnglish'
@@ -13981,6 +13983,8 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'common:unsaved.discard',
   'common:unsaved.keepEditing',
   'common:unsaved.title',
+  'designSystem:aiMark.hint',
+  'designSystem:aiMark.label',
   'designSystem:bilingual.arabicLabel',
   'designSystem:bilingual.arabicShort',
   'designSystem:bilingual.copyFromEnglish',
