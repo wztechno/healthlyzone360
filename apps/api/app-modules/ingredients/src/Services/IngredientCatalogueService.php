@@ -24,6 +24,7 @@ use Healthy360\Support\Api\Exceptions\StaleLockVersion;
 use Healthy360\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Every write to the ingredient catalogue goes through here.
@@ -126,6 +127,8 @@ final readonly class IngredientCatalogueService
         return DB::transaction(function () use ($facts, $attributes, $allergenReference, $pending, $organisationId): Ingredient {
             if ($pending) {
                 $this->assertNoExistingMatch($attributes['name_en'], $organisationId);
+            } elseif (! in_array($attributes['ingredient_category_id'] ?? null, $this->packaging->categoryIds(), true)) {
+                $this->assertNameIsFree($attributes['name_en'], $organisationId);
             }
             $ingredient = $this->create($facts + $attributes);
             if ($allergenReference !== null) {
@@ -155,6 +158,14 @@ final readonly class IngredientCatalogueService
             $this->assertWritable($ingredient);
             $this->assertNutritionNotDerived($ingredient, $attributes);
             $this->assertReferenceGate($attributes, $ingredient, resolved: true);
+            // A rename onto a name the kitchen already sees is refused; an unchanged name is not rechecked.
+            if (
+                is_string($attributes['name_en'] ?? null)
+                && IngredientAlias::normalise($attributes['name_en']) !== IngredientAlias::normalise((string) $ingredient->name_en)
+                && ! in_array($ingredient->ingredient_category_id, $this->packaging->categoryIds(), true)
+            ) {
+                $this->assertNameIsFree($attributes['name_en'], (string) ($ingredient->organisation_id ?? 'platform'), $ingredient);
+            }
 
             return $this->update($ingredient, $attributes, $expectedLockVersion);
         });
@@ -219,6 +230,29 @@ final readonly class IngredientCatalogueService
             throw new ApiException(ErrorCode::ResourceConflict, 'An ingredient with this name already exists.', [
                 'existing_matches' => $existing->map(fn (Ingredient $row): array => $this->assistant->reference($row))->values()->all(),
             ]);
+        }
+    }
+
+    /**
+     * Two food ingredients never share a name. A name the kitchen already sees — its own row or a
+     * shared-library row it has not copied, by English name, Arabic name or alias — is refused on
+     * the name field, on create and on rename. Serialised per name, like the quick add's check.
+     *
+     * @throws ValidationException
+     */
+    private function assertNameIsFree(string $nameEn, string $scope, ?Ingredient $except = null): void
+    {
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['ingredient-quick-add:'.$scope.':'.IngredientAlias::normalise($nameEn)]);
+        $existing = $this->assistant->existingMatches($nameEn)
+            ->reject(fn (Ingredient $row): bool => $except !== null && $row->is($except))
+            ->first();
+
+        if ($existing instanceof Ingredient) {
+            throw ValidationException::withMessages(['name_en' => [
+                $existing->organisation_id === null
+                    ? 'This name is already in the shared library. Open it and use it in your kitchen.'
+                    : 'An ingredient with this name already exists. Open it, or change the name.',
+            ]]);
         }
     }
 

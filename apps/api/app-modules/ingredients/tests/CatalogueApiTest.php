@@ -196,7 +196,7 @@ it('numbers new packaging in the PKG- series and new food in the ING- series', f
 
     $preview = $next('ING-');
     expect($preview)->toMatch('/^ING-\d{3,}$/');
-    $this->postJson('/api/v1/catalogue/ingredients', NutritionReferenceFixture::foodPayload(['name_en' => 'Sumac', 'default_unit_id' => gramsId()]), $headers)
+    $this->postJson('/api/v1/catalogue/ingredients', NutritionReferenceFixture::foodPayload(['name_en' => 'House sumac', 'default_unit_id' => gramsId()]), $headers)
         ->assertCreated()->assertJsonPath('data.ingredient.source_ref', $preview);
 });
 
@@ -280,6 +280,35 @@ it('stores packaging pack price, waste and capacity on create and edit', functio
         $this->patchJson($url, $invalid, $headers + ['If-Match' => '"1"'])
             ->assertStatus(422)->assertJsonPath('error.code', 'validation.failed');
     }
+});
+
+it('refuses a second food ingredient with a name the kitchen already sees, on create and on rename', function (): void {
+    $this->actingAs($this->a->user);
+    $headers = catalogueHeaders($this->a);
+    $own = Ingredient::factory()->create(['organisation_id' => $this->a->organisation->getKey(), 'default_unit_id' => gramsId(), 'name_en' => 'Twice sumac']);
+    Ingredient::factory()->platform()->create(['name_en' => 'Twice library thyme']);
+    $other = Ingredient::factory()->create(['organisation_id' => $this->a->organisation->getKey(), 'default_unit_id' => gramsId(), 'name_en' => 'Twice mahlab']);
+    $packagingId = IngredientCategory::withoutTenancy()->where('code', 'packaging-disposables')->sole()->getKey();
+
+    // Its own row and a shared-library row both count, whatever the letter case.
+    foreach (['twice SUMAC', 'Twice library thyme'] as $name) {
+        $this->postJson('/api/v1/catalogue/ingredients', NutritionReferenceFixture::foodPayload(['name_en' => $name, 'default_unit_id' => gramsId()]), $headers)
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 'validation.failed')
+            ->assertJsonStructure(['error' => ['details' => ['fields' => ['name_en']]]]);
+    }
+    expect(Ingredient::withoutTenancy()->where('organisation_id', $this->a->organisation->getKey())->where('name_en', 'ilike', 'twice%')->count())->toBe(2);
+
+    // Packaging is not food: a box may share a food's name.
+    $this->postJson('/api/v1/catalogue/ingredients', ['name_en' => 'Twice sumac', 'default_unit_id' => gramsId(), 'ingredient_category_id' => $packagingId], $headers)
+        ->assertCreated();
+
+    // A rename onto a taken name is refused; saving a row under its own name is not.
+    $url = '/api/v1/catalogue/ingredients/'.$other->getKey();
+    $this->patchJson($url, ['name_en' => 'Twice Sumac'], $headers + ['If-Match' => '"0"'])
+        ->assertStatus(422)->assertJsonStructure(['error' => ['details' => ['fields' => ['name_en']]]]);
+    $this->patchJson('/api/v1/catalogue/ingredients/'.$own->getKey(), ['name_en' => 'Twice sumac', 'name_ar' => 'سماق'], $headers + ['If-Match' => '"0"'])
+        ->assertOk();
 });
 
 it('lets an edit leave the Arabic name blank, as create does', function (): void {
@@ -1115,7 +1144,7 @@ it('accepts a sub-category that belongs to the category, and refuses one that do
     $headers = catalogueHeaders($this->a);
 
     $this->postJson('/api/v1/catalogue/ingredients', NutritionReferenceFixture::foodPayload([
-        'name_en' => 'Sumac',
+        'name_en' => 'House sumac',
         'default_unit_id' => gramsId(),
         'ingredient_category_id' => $herbs->getKey(),
         'ingredient_subcategory_id' => $spice->getKey(),
@@ -1195,7 +1224,7 @@ it('round-trips the mass of one unit on create', function (): void {
     $this->actingAs($this->a->user);
 
     $response = $this->postJson('/api/v1/catalogue/ingredients', NutritionReferenceFixture::foodPayload([
-        'name_en' => 'Soya Sauce',
+        'name_en' => 'House soya sauce',
         'default_unit_id' => litresId(),
         'grams_per_unit' => 1080,
     ]), catalogueHeaders($this->a))
@@ -1365,7 +1394,7 @@ it('accepts the seven canonical amounts and reads them back', function (): void 
     $this->actingAs($this->a->user);
 
     $this->postJson('/api/v1/catalogue/ingredients', NutritionReferenceFixture::foodPayload([
-        'name_en' => 'Sumac',
+        'name_en' => 'House sumac',
         'default_unit_id' => gramsId(),
     ]), catalogueHeaders($this->a))
         ->assertCreated()
