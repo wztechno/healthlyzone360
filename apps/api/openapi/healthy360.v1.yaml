@@ -43109,6 +43109,7 @@ components:
         - delivery_closed_unmoved
         - batch_stuck
         - customer_cancelled
+        - stock_low
 
     StaffNotification:
       type: object

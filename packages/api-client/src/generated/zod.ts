@@ -6592,7 +6592,8 @@ export const zStaffNotificationType = z.enum([
     'delivery_moved_closed',
     'delivery_closed_unmoved',
     'batch_stuck',
-    'customer_cancelled'
+    'customer_cancelled',
+    'stock_low'
 ]);
 
 export const zStaffNotification = z.object({

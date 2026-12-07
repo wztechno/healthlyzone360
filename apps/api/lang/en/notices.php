@@ -185,5 +185,9 @@ return [
             'heading' => 'Use by date coming up: :number',
             'line' => 'Check the shelf. Use it first, or record it as waste once the date passes.',
         ],
+        'stock_low' => [
+            'heading' => 'Running low: :number',
+            'line' => 'It has reached its low-stock limit. Order more, or record a count if the shelf holds more.',
+        ],
     ],
 ];

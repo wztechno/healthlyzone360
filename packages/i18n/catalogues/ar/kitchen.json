@@ -6300,7 +6300,8 @@
             "delivery_moved_closed": "نُقل الطلب {{number}} من يوم إغلاق",
             "delivery_closed_unmoved": "توصيل في {{number}} يقع في يوم إغلاق",
             "batch_stuck": "الدفعة {{number}} في الإنتاج منذ يومين",
-            "customer_cancelled": "ألغى العميل الطلب {{number}}"
+            "customer_cancelled": "ألغى العميل الطلب {{number}}",
+            "stock_low": "المخزون ينخفض: {{number}}"
         }
     },
     "dishOptions": {
