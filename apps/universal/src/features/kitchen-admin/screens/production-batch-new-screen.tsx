@@ -874,6 +874,9 @@ function ProductionBatchNew() {
                                         value={plannedFor}
                                         today={todayIso()}
                                         min={todayIso()}
+                                        // The field ends the row: a month opened from its
+                                        // start would run off the page.
+                                        align="end"
                                         {...server.flag('planned_for')}
                                         onChange={(next) => {
                                             setPlannedFor(next);
