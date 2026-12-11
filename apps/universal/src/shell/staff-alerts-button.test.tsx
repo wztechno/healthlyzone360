@@ -107,6 +107,16 @@ describe('the alerts bell', () => {
         expect(await screen.findByTestId('staff-alerts-count')).toHaveTextContent('2');
     });
 
+    it('leaves out an alert type this build does not know', async () => {
+        await renderBell(
+            list(alert('1'), alert('2', { type: 'not_built_yet' as StaffAlert['type'] })),
+        );
+        expect(await screen.findByTestId('staff-alerts-count')).toHaveTextContent('1');
+
+        fireEvent.press(screen.getByTestId('staff-alerts-button'));
+        expect(await screen.findAllByTestId('staff-alerts-panel-row')).toHaveLength(1);
+    });
+
     it('shows no count when nothing is unread', async () => {
         await renderBell(list());
         expect(await screen.findByTestId('staff-alerts-button')).toBeTruthy();

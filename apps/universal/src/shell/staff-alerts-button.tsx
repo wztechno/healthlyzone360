@@ -4,7 +4,7 @@ import type { IconName } from '@healthy360/design-system';
 import { useFormatter } from '@healthy360/i18n';
 import { usePathname, useRouter } from 'expo-router';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, Text as RNText, ScrollView, View } from 'react-native';
 
@@ -80,6 +80,14 @@ const ROW_TONES: Readonly<Record<StaffAlertType, AlertTone>> = {
     batch_stuck: 'warning',
     customer_cancelled: 'info',
 };
+
+/**
+ * The alerts this build can draw. The server may send a type added after this build was made; a
+ * row with no tone or wording has nothing to show, so it is left out of the list and the count.
+ */
+export function knownAlerts(alerts: readonly StaffAlert[]): readonly StaffAlert[] {
+    return alerts.filter((alert) => alert.type in ROW_TONES);
+}
 
 const TONE_ROW: Readonly<Record<AlertTone, string>> = {
     danger: 'border-danger-border bg-danger-subtle',
@@ -263,7 +271,8 @@ function AlertsBell() {
     const alerts = useStaffAlertsQuery();
     const markRead = useMarkStaffAlertReadMutation();
     const markAllRead = useMarkAllStaffAlertsReadMutation();
-    useAnnounceFreshAlerts(alerts.data?.alerts);
+    const rows = useMemo(() => knownAlerts(alerts.data?.alerts ?? []), [alerts.data]);
+    useAnnounceFreshAlerts(alerts.data === undefined ? undefined : rows);
 
     // Open on the page it was opened on, as `KeptWorkButton` is.
     const [openOn, setOpenOn] = useState<string | null>(null);
@@ -292,8 +301,10 @@ function AlertsBell() {
         };
     }, [open]);
 
-    const rows = alerts.data?.alerts ?? [];
-    const unreadCount = alerts.data?.unreadCount ?? 0;
+    const unknownUnread = (alerts.data?.alerts ?? []).filter(
+        (alert) => alert.readAt === null && !(alert.type in ROW_TONES),
+    ).length;
+    const unreadCount = Math.max(0, (alerts.data?.unreadCount ?? 0) - unknownUnread);
     const label = t('kitchen:alerts.buttonLabel', { n: unreadCount });
     const lit = unreadCount > 0 || open;
     const today = localDay(new Date());
