@@ -6842,6 +6842,20 @@ export const zOrderDeskRequirementsEnvelope = z.object({
     }))
 });
 
+export const zProductionRequirementsEnvelope = z.object({
+    data: z.object({
+        requirements: z.array(zOrderDeskRequirementRow),
+        not_computable: zOrderDeskNotComputable
+    }),
+    meta: zMeta.and(z.object({
+        from: z.iso.date(),
+        to: z.iso.date(),
+        branch_id: zUuid,
+        max_window_days: z.int(),
+        batch_count: z.int()
+    }))
+});
+
 export const zStockSufficiencyShortfall = z.object({
     stock_item_id: zUuid,
     code: z.string(),
@@ -15751,6 +15765,22 @@ export const zShowProductionTechnicalSheetPath = z.object({
  * The batch's sheet.
  */
 export const zShowProductionTechnicalSheetResponse = zProductionTechnicalSheetEnvelope;
+
+export const zGetProductionRequirementsHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+export const zGetProductionRequirementsQuery = z.object({
+    from: z.iso.date(),
+    to: z.iso.date(),
+    branch_id: zUuid
+});
+
+/**
+ * What the window's planned batches need against the branch's shelves.
+ */
+export const zGetProductionRequirementsResponse = zProductionRequirementsEnvelope;
 
 export const zConfirmProductionOrderHeaders = z.object({
     'If-Match': z.string(),

@@ -10724,6 +10724,26 @@ export type OrderDeskRequirementsEnvelope = {
     };
 };
 
+export type ProductionRequirementsEnvelope = {
+    data: {
+        /**
+         * One row per shelf the window's batches need anything of, ordered by stock-item code.
+         */
+        requirements: Array<OrderDeskRequirementRow>;
+        not_computable: OrderDeskNotComputable;
+    };
+    meta: Meta & {
+        from: string;
+        to: string;
+        branch_id: Uuid;
+        max_window_days: number;
+        /**
+         * How many batches the rows were added up from.
+         */
+        batch_count: number;
+    };
+};
+
 export type StockSufficiencyShortfall = {
     stock_item_id: Uuid;
     code: string;
@@ -34248,6 +34268,74 @@ export type ShowProductionTechnicalSheetResponses = {
 };
 
 export type ShowProductionTechnicalSheetResponse = ShowProductionTechnicalSheetResponses[keyof ShowProductionTechnicalSheetResponses];
+
+export type GetProductionRequirementsData = {
+    body?: never;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * First day of the window, inclusive.
+         */
+        from: string;
+        /**
+         * Last day of the window, inclusive. Not before `from`, and at most thirty-one days.
+         */
+        to: string;
+        /**
+         * The branch whose batches and shelves are read.
+         */
+        branch_id: Uuid;
+    };
+    url: '/catalogue/production/requirements';
+};
+
+export type GetProductionRequirementsErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type GetProductionRequirementsError = GetProductionRequirementsErrors[keyof GetProductionRequirementsErrors];
+
+export type GetProductionRequirementsResponses = {
+    /**
+     * What the window's planned batches need against the branch's shelves.
+     */
+    200: ProductionRequirementsEnvelope;
+};
+
+export type GetProductionRequirementsResponse = GetProductionRequirementsResponses[keyof GetProductionRequirementsResponses];
 
 export type ConfirmProductionOrderData = {
     body?: never;
