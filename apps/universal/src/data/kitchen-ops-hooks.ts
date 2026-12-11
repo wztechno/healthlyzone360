@@ -21,6 +21,8 @@ import type {
     DuplicateStockGroup,
     CreateProductionOrderRequest,
     CreateProductionOrdersRequest,
+    OrderDeskRequirementsFilters,
+    ProductionRequirements,
     CreatePurchaseOrdersRequest,
     CreateQualityCheckRequest,
     CreateSupplierRequest,
@@ -1433,6 +1435,28 @@ export function useProductionOrdersQuery(
         queryFn: () => {
             if (repositories === null) throw new Error('Repositories are not ready.');
             return repositories.kitchenOps.listProductionOrders(filters);
+        },
+    });
+}
+
+/**
+ * What the batches planned for a window need, beside one branch's shelves.
+ *
+ * `filters` is `null` until there is a branch and a window to ask about, as on the order-desk list.
+ */
+export function useProductionRequirementsQuery(
+    filters: OrderDeskRequirementsFilters | null,
+    enabled = true,
+): UseQueryResult<ProductionRequirements> {
+    const { repositories } = useRepositoryContext();
+
+    return useQuery({
+        queryKey: queryKeys.kitchenOps.productionRequirements(filters ?? {}),
+        enabled: enabled && filters !== null && repositories !== null,
+        queryFn: () => {
+            if (repositories === null) throw new Error('Repositories are not ready.');
+            if (filters === null) throw new Error('There is no branch to plan for.');
+            return repositories.kitchenOps.listProductionRequirements(filters);
         },
     });
 }

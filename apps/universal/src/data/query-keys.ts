@@ -560,6 +560,9 @@ export const queryKeys = {
             ['kitchenOps', 'production-orders', filter] as const,
         productionOrder: (productionOrderId: string) =>
             ['kitchenOps', 'production-order', productionOrderId] as const,
+        /** What a window's planned batches need. Under `kitchenOps`, so any batch write refreshes it. */
+        productionRequirements: (filter: object = {}) =>
+            ['kitchenOps', 'production-requirements', filter] as const,
         productionOrderPlan: (productionOrderId: string) =>
             ['kitchenOps', 'production-order-plan', productionOrderId] as const,
         productionTechnicalSheet: (productionOrderId: string) =>

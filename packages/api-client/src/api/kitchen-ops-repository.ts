@@ -36,6 +36,7 @@ import type {
     ConsumptionExceptionReasonCode,
     CreateProductionOrderRequest,
     CreateProductionOrdersRequest,
+    ProductionRequirements,
     CreatePurchaseOrdersRequest,
     CreateQualityCheckRequest,
     CompleteReceiptPricesRequest,
@@ -177,7 +178,14 @@ import type {
     Payable as WirePayable,
     PayablesEnvelope,
 } from '../generated/types.ts';
+import type { OrderDeskRequirementsFilters } from '../contracts/order-desk.ts';
+import type { ProductionRequirementsEnvelope } from '../generated/types.ts';
 import { generateRequestId } from './config.ts';
+import {
+    mapOrderDeskNotComputable,
+    mapOrderDeskRequirement,
+    mapOrderDeskRequirementsMeta,
+} from './order-desk-mappers.ts';
 import type { Transport } from './transport.ts';
 
 /**
@@ -2520,6 +2528,31 @@ export function createApiKitchenOpsRepository(transport: Transport): KitchenOpsR
                 },
             });
             return mapProductionOrderDetail(envelope.data);
+        },
+
+        async listProductionRequirements(
+            filters: OrderDeskRequirementsFilters,
+        ): Promise<ProductionRequirements> {
+            const query = new URLSearchParams({
+                from: filters.from,
+                to: filters.to,
+                branch_id: String(filters.branchId),
+            });
+
+            const envelope = await transport.requestEnvelope<
+                ProductionRequirementsEnvelope['data']
+            >({
+                method: 'GET',
+                path: `/catalogue/production/requirements?${query.toString()}`,
+            });
+            const meta = envelope.meta as ProductionRequirementsEnvelope['meta'];
+
+            return {
+                requirements: envelope.data.requirements.map(mapOrderDeskRequirement),
+                notComputable: mapOrderDeskNotComputable(envelope.data.not_computable),
+                meta: mapOrderDeskRequirementsMeta(meta),
+                batchCount: meta.batch_count,
+            };
         },
 
         async createProductionOrders(

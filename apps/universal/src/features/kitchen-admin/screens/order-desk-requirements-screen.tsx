@@ -15,6 +15,7 @@ import {
     PeriodScope,
     Select,
     TableSkeleton,
+    Tabs,
     Text,
     useColumnControls,
 } from '@healthy360/design-system';
@@ -32,6 +33,7 @@ import { View } from 'react-native';
 
 import { Gate, useCan } from '../../../access/gate.tsx';
 import { toFailure } from '../../../data/hooks.ts';
+import { useProductionRequirementsQuery } from '../../../data/kitchen-ops-hooks.ts';
 import { useOrderDeskRequirementsQuery } from '../../../data/order-desk-hooks.ts';
 import { withQuery, withReturnTo } from '../../../navigation/return-to.ts';
 import { useAccessState } from '../../../session/session-provider.tsx';
@@ -39,6 +41,7 @@ import { addDays, todayIso } from '../../commerce/dates.ts';
 import {
     INVENTORY_ORDER_SUPPLIES_PERMISSION,
     INVENTORY_VIEW_PERMISSION,
+    PRODUCTION_VIEW_PERMISSION,
 } from '../entity-registry.ts';
 import { unitCodeLabel } from '../format.ts';
 import { pathnameOf } from '../../../navigation/return-to.ts';
@@ -113,6 +116,11 @@ import { shortDay } from '../orders/order-columns.tsx';
  */
 
 type ShowFilter = 'all' | 'short' | 'covered';
+
+/** Whose needs the list adds up: customers' orders, or the batches planned for the window. */
+type NeedsSource = 'orders' | 'batches';
+
+const REQUIREMENTS_PATH = '/kitchen/order-desk/requirements';
 const ALL_UNITS = '\u0000all';
 
 /** What a shelf with no resolved unit renders as — the workspace's one character for an unknown. */
@@ -142,6 +150,7 @@ function OrderDeskRequirements() {
     const access = useAccessState();
     const router = useRouter();
     const canOrder = useCan(INVENTORY_ORDER_SUPPLIES_PERMISSION);
+    const canSeeBatches = useCan(PRODUCTION_VIEW_PERMISSION);
 
     const branchId = access.branch?.id ?? null;
     const today = todayIso();
@@ -151,7 +160,23 @@ function OrderDeskRequirements() {
 
     // `?from=&to=` opens on a span another page asked about — the Orders calendar's "Open
     // requirements" for one day.
-    const asked = useLocalSearchParams<{ from?: string; to?: string; returnTo?: string }>();
+    const asked = useLocalSearchParams<{
+        from?: string;
+        to?: string;
+        tab?: string;
+        returnTo?: string;
+    }>();
+    const [picked, setSource] = useState<NeedsSource>(() =>
+        asked.tab === 'batches' ? 'batches' : 'orders',
+    );
+    const source: NeedsSource = canSeeBatches ? picked : 'orders';
+    /** This page as it stands, for a detour to come back to. */
+    const hereHref = () =>
+        withQuery(REQUIREMENTS_PATH, {
+            from,
+            to,
+            ...(source === 'batches' ? { tab: 'batches' } : {}),
+        });
     // Opened from the Orders calendar's "Open requirements": one press back to that day.
     const back = useReturnTo(asked.returnTo, ORDERS_HREF);
     // The top bar's trail is the way back where it is drawn — one control per screen.
@@ -207,7 +232,10 @@ function OrderDeskRequirements() {
         return { from, to, branchId };
     }, [branchId, from, to]);
 
-    const requirements = useOrderDeskRequirementsQuery(filters);
+    // One table, two questions. Only the tab on screen is asked.
+    const orderNeeds = useOrderDeskRequirementsQuery(filters, source === 'orders');
+    const batchNeeds = useProductionRequirementsQuery(filters, source === 'batches');
+    const requirements = source === 'orders' ? orderNeeds : batchNeeds;
 
     const notComputable = requirements.data?.notComputable ?? null;
 
@@ -230,7 +258,7 @@ function OrderDeskRequirements() {
                         .map((row) => `${row.stockItemId}:${row.suggestedBuy}`)
                         .join(','),
                 }),
-                back.carry(withQuery('/kitchen/order-desk/requirements', { from, to })),
+                back.carry(hereHref()),
             ) as never,
         );
     };
@@ -401,7 +429,7 @@ function OrderDeskRequirements() {
     const toolbarFiltered = show !== 'all' || unit !== ALL_UNITS || needle !== '' || windowMoved;
     /** View and Edit for the ingredient behind a row, coming back here. */
     const rowActions = (row: OrderDeskRequirement): readonly MenuItem[] => {
-        const here = back.carry(withQuery('/kitchen/order-desk/requirements', { from, to }));
+        const here = back.carry(hereHref());
         return [
             {
                 key: 'view',
@@ -464,6 +492,29 @@ function OrderDeskRequirements() {
                     />
                 </View>
             )}
+            {canSeeBatches ? (
+                <View className="z-20 flex-row flex-wrap items-center justify-center gap-3">
+                    <Tabs<NeedsSource>
+                        variant="strip"
+                        testID="kitchen-order-desk-requirements-tabs"
+                        label={t('kitchen:ops.requirements.tabsLabel')}
+                        value={source}
+                        onChange={setSource}
+                        items={[
+                            {
+                                value: 'orders',
+                                label: t('kitchen:ops.requirements.tabOrders'),
+                                testID: 'kitchen-order-desk-requirements-tab-orders',
+                            },
+                            {
+                                value: 'batches',
+                                label: t('kitchen:ops.requirements.tabBatches'),
+                                testID: 'kitchen-order-desk-requirements-tab-batches',
+                            },
+                        ]}
+                    />
+                </View>
+            ) : null}
             {/*
              * The Lens bar: the window's figures over the window that produces them, as on every
              * list page. While the window is in flight each figure holds a placeholder — a zero
@@ -694,8 +745,16 @@ function OrderDeskRequirements() {
                                         testID="kitchen-order-desk-requirements-empty"
                                         shape="table"
                                         icon="clipboardCheck"
-                                        title={t('kitchen:ops.requirements.noRowsTitle')}
-                                        body={t('kitchen:ops.requirements.noRowsBody')}
+                                        title={t(
+                                            source === 'batches'
+                                                ? 'kitchen:ops.requirements.noBatchRowsTitle'
+                                                : 'kitchen:ops.requirements.noRowsTitle',
+                                        )}
+                                        body={t(
+                                            source === 'batches'
+                                                ? 'kitchen:ops.requirements.noBatchRowsBody'
+                                                : 'kitchen:ops.requirements.noRowsBody',
+                                        )}
                                     />
                                 }
                             />

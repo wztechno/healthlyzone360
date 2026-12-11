@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11024 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11029 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -6495,6 +6495,8 @@ export interface NamespaceKeys {
     | 'ops.requirements.metrics.ingredients'
     | 'ops.requirements.metrics.notComputable'
     | 'ops.requirements.metrics.short'
+    | 'ops.requirements.noBatchRowsBody'
+    | 'ops.requirements.noBatchRowsTitle'
     | 'ops.requirements.noRowsBody'
     | 'ops.requirements.noRowsTitle'
     | 'ops.requirements.notComputableBody'
@@ -6520,6 +6522,9 @@ export interface NamespaceKeys {
     | 'ops.requirements.summaryIngredients'
     | 'ops.requirements.summaryReadOnly'
     | 'ops.requirements.summaryShort'
+    | 'ops.requirements.tabBatches'
+    | 'ops.requirements.tabOrders'
+    | 'ops.requirements.tabsLabel'
     | 'ops.requirements.title'
     | 'ops.requirements.unitAll'
     | 'ops.requirements.viewIngredient'
@@ -17537,6 +17542,8 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.requirements.metrics.ingredients',
   'kitchen:ops.requirements.metrics.notComputable',
   'kitchen:ops.requirements.metrics.short',
+  'kitchen:ops.requirements.noBatchRowsBody',
+  'kitchen:ops.requirements.noBatchRowsTitle',
   'kitchen:ops.requirements.noRowsBody',
   'kitchen:ops.requirements.noRowsTitle',
   'kitchen:ops.requirements.notComputableBody',
@@ -17562,6 +17569,9 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.requirements.summaryIngredients',
   'kitchen:ops.requirements.summaryReadOnly',
   'kitchen:ops.requirements.summaryShort',
+  'kitchen:ops.requirements.tabBatches',
+  'kitchen:ops.requirements.tabOrders',
+  'kitchen:ops.requirements.tabsLabel',
   'kitchen:ops.requirements.title',
   'kitchen:ops.requirements.unitAll',
   'kitchen:ops.requirements.viewIngredient',

@@ -24,6 +24,7 @@ import type {
 import type { LocalisedText, RecipeSellerKind } from './kitchen-admin.ts';
 import type { CookingTemperature } from './temperature-logs.ts';
 import type { CursorPage, CursorPageRequest, OffsetPageRequest } from './pagination.ts';
+import type { OrderDeskRequirements, OrderDeskRequirementsFilters } from './order-desk.ts';
 
 /**
  * The kitchen ops contract (O1–O4): inventory, receipts-only procurement, production and quality
@@ -2326,6 +2327,15 @@ export interface CreateProductionOrdersItem {
  * rows, because a day plan is for one kitchen on one day. A refused row comes back as a field error
  * keyed `items.N.…`, and nothing is created.
  */
+/**
+ * The Requirements page's Batches tab: the order-desk buy list's shape, added up from planned
+ * batches instead of customers' orders.
+ */
+export interface ProductionRequirements extends OrderDeskRequirements {
+    /** How many batches the rows were added up from. */
+    readonly batchCount: number;
+}
+
 export interface CreateProductionOrdersRequest {
     readonly branchId: BranchId;
     readonly plannedFor?: string | null | undefined;
@@ -2749,6 +2759,14 @@ export interface KitchenOpsRepository {
     createProductionOrders(
         request: CreateProductionOrdersRequest,
     ): Promise<readonly ProductionOrder[]>;
+
+    /**
+     * What the draft and confirmed batches planned for a window need, beside one branch's shelves.
+     * A batch with no planned day is in no window. Needs `production.view_organisation`.
+     */
+    listProductionRequirements(
+        filters: OrderDeskRequirementsFilters,
+    ): Promise<ProductionRequirements>;
 
     /**
      * Commit to the batch: freeze the plan, claim the stock, snapshot the estimate. Refuses a shelf

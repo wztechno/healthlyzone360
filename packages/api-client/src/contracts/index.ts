@@ -503,6 +503,7 @@ export type {
     CreateProductionOrderRequest,
     CreateProductionOrdersItem,
     CreateProductionOrdersRequest,
+    ProductionRequirements,
     CreatePurchaseOrderInput,
     CreatePurchaseOrdersRequest,
     CreateQualityCheckRequest,
