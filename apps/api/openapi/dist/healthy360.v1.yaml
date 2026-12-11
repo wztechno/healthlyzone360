@@ -14012,6 +14012,54 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /catalogue/production/orders/bulk:
+    post:
+      operationId: createProductionOrders
+      tags:
+        - Kitchen inventory & production
+      summary: Open a day's draft batches
+      description: |
+        Opens one `draft` batch per row, **all of them or none**. Drafts claim
+        nothing; each is confirmed on its own afterwards.
+
+        A refused row — a recipe version this organisation cannot see, or one
+        that states no output or several — is a `422` keyed
+        `items.N.recipe_version_id`, and no batch is created.
+
+        `Idempotency-Key` is optional and honoured: a replayed request answers
+        with the first response and opens nothing new.
+
+        Requires `production.manage_organisation`.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - $ref: '#/components/parameters/XClientRequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductionOrdersRequest'
+      responses:
+        '201':
+          description: The draft batches, in request order.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductionOrdersCreatedEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '409':
+          $ref: '#/components/responses/ResourceConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /catalogue/production/orders/{productionOrder}:
     get:
       operationId: showProductionOrder
@@ -43853,6 +43901,7 @@ components:
         - batch_factor
         - planned_yield
         - planned_yield_unit_id
+        - planned_for
         - produced_quantity
         - rejected_quantity
         - usable_yield_quantity
@@ -43951,6 +44000,12 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
+        planned_for:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: The day the batch is meant to be made. An intention — it reserves nothing, and `production_date` is still the day it was made. Null when no day was planned.
         produced_quantity:
           type:
             - string
@@ -44625,6 +44680,86 @@ components:
           type:
             - string
             - 'null'
+        planned_for:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: The day the batch is meant to be made, `YYYY-MM-DD`. Optional; a day long past is refused.
+    CreateProductionOrdersRequest:
+      type: object
+      description: |
+        A day's draft batches in one call. **All of them or none**: one refused
+        row creates nothing, and its `422` is keyed `items.N.field` so the surface
+        can say which row.
+
+        Every row is a draft, so nothing is reserved. `branch_id` and
+        `planned_for` sit beside the rows: a day plan is for one kitchen on one
+        day.
+      required:
+        - branch_id
+        - items
+      additionalProperties: false
+      properties:
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        planned_for:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: The day every batch in the plan is meant to be made, `YYYY-MM-DD`.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required:
+              - recipe_version_id
+            additionalProperties: false
+            properties:
+              recipe_version_id:
+                $ref: '#/components/schemas/Uuid'
+              planned_yield:
+                type:
+                  - number
+                  - 'null'
+                description: How much to make, in the output's own unit. Send this or `batch_factor`.
+              batch_factor:
+                type:
+                  - number
+                  - 'null'
+                description: How many times over the recipe is made.
+              notes:
+                type:
+                  - string
+                  - 'null'
+    ProductionOrdersCreatedEnvelope:
+      type: object
+      required:
+        - data
+        - meta
+      additionalProperties: false
+      properties:
+        data:
+          type: object
+          required:
+            - production_orders
+          additionalProperties: false
+          properties:
+            production_orders:
+              type: array
+              description: The drafts, in the order the rows were sent.
+              items:
+                $ref: '#/components/schemas/ProductionOrder'
+        meta:
+          allOf:
+            - $ref: '#/components/schemas/Meta'
+            - type: object
+              properties:
+                count:
+                  type: integer
     CompleteProductionOrderRequest:
       type: object
       description: |

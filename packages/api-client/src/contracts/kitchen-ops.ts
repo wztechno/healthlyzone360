@@ -2054,6 +2054,11 @@ export interface ProductionOrder {
     readonly batchFactor: string | null;
     readonly plannedYield: string | null;
     readonly plannedYieldUnitId: string | null;
+    /**
+     * `YYYY-MM-DD`, the day the batch is meant to be made. An intention: it reserves nothing, and
+     * {@link productionDate} is still the day it was made. Null when no day was planned.
+     */
+    readonly plannedFor: string | null;
     /** What came out, **including** anything later rejected. Null before settlement — not zero. */
     readonly producedQuantity: string | null;
     readonly rejectedQuantity: string | null;
@@ -2304,6 +2309,27 @@ export interface CreateProductionOrderRequest {
     readonly plannedYield?: number | null | undefined;
     readonly batchFactor?: number | null | undefined;
     readonly notes?: string | null | undefined;
+    /** `YYYY-MM-DD`, the day the batch is meant to be made. */
+    readonly plannedFor?: string | null | undefined;
+}
+
+/** One row of {@link CreateProductionOrdersRequest}: a recipe version and how much of it. */
+export interface CreateProductionOrdersItem {
+    readonly recipeVersionId: RecipeVersionId;
+    readonly plannedYield?: number | null | undefined;
+    readonly batchFactor?: number | null | undefined;
+    readonly notes?: string | null | undefined;
+}
+
+/**
+ * A day's draft batches in one call — **all of them or none**. One branch and one day beside the
+ * rows, because a day plan is for one kitchen on one day. A refused row comes back as a field error
+ * keyed `items.N.…`, and nothing is created.
+ */
+export interface CreateProductionOrdersRequest {
+    readonly branchId: BranchId;
+    readonly plannedFor?: string | null | undefined;
+    readonly items: readonly CreateProductionOrdersItem[];
 }
 
 /**
@@ -2715,6 +2741,14 @@ export interface KitchenOpsRepository {
 
     /** Open a draft batch. A draft claims nothing. Needs `production.manage_organisation`. */
     createProductionOrder(request: CreateProductionOrderRequest): Promise<ProductionOrderDetail>;
+
+    /**
+     * Open a day's draft batches, all or none, in request order. Drafts claim nothing. Needs
+     * `production.manage_organisation`.
+     */
+    createProductionOrders(
+        request: CreateProductionOrdersRequest,
+    ): Promise<readonly ProductionOrder[]>;
 
     /**
      * Commit to the batch: freeze the plan, claim the stock, snapshot the estimate. Refuses a shelf

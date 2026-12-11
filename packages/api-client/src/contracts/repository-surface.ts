@@ -316,6 +316,7 @@ export const REPOSITORY_SURFACE = {
         'countUnresolvedConsumptionExceptions',
         'countConsumptionExceptions',
         'createProductionOrder',
+        'createProductionOrders',
         'createPurchaseOrders',
         'createQualityCheck',
         'getTemperatureLog',

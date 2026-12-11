@@ -20,6 +20,7 @@ import type {
     KitchenSetup,
     DuplicateStockGroup,
     CreateProductionOrderRequest,
+    CreateProductionOrdersRequest,
     CreatePurchaseOrdersRequest,
     CreateQualityCheckRequest,
     CreateSupplierRequest,
@@ -1530,6 +1531,22 @@ export function useCreateProductionOrderMutation(): UseMutationResult<
     return useMutation({
         mutationFn: (request: CreateProductionOrderRequest) =>
             repositories.kitchenOps.createProductionOrder(request),
+        onSuccess: onWritten,
+    });
+}
+
+/** A day's draft batches in one call, all or none. Drafts claim nothing. */
+export function useCreateProductionOrdersMutation(): UseMutationResult<
+    readonly ProductionOrder[],
+    unknown,
+    CreateProductionOrdersRequest
+> {
+    const repositories = useRepositories();
+    const onWritten = useKitchenOpsWriteEffects();
+
+    return useMutation({
+        mutationFn: (request: CreateProductionOrdersRequest) =>
+            repositories.kitchenOps.createProductionOrders(request),
         onSuccess: onWritten,
     });
 }

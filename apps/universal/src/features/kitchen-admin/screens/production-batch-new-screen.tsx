@@ -4,6 +4,7 @@ import {
     Callout,
     Card,
     Cascade,
+    DatePicker,
     EmptyState,
     FigureChips,
     FilterChip,
@@ -45,6 +46,7 @@ import {
 import { useCreateProductionOrderMutation } from '../../../data/kitchen-ops-hooks.ts';
 import { useAccessState } from '../../../session/session-provider.tsx';
 import { PRODUCTION_MANAGE_PERMISSION, RECIPE_VIEW_PERMISSION } from '../entity-registry.ts';
+import { todayIso } from '../../commerce/dates.ts';
 import { scaleLine } from '../batch-scaling.ts';
 import { focusField } from '../field-focus.ts';
 import { displayName, statusKey, statusTone, unitShortKey } from '../format.ts';
@@ -198,6 +200,8 @@ function ProductionBatchNew() {
     const [noteOpen, setNoteOpen] = useState(false);
     const [amount, setAmount] = useState(handedYield ?? handedRuns ?? '');
     const [notes, setNotes] = useState('');
+    // The day it is meant to be made. Optional: a batch opened for now needs none.
+    const [plannedFor, setPlannedFor] = useState<string | null>(null);
     const [submitted, setSubmitted] = useState(false);
     // Whether the form still holds what the planner handed over — said in the note until changed.
     const [fromPlanner, setFromPlanner] = useState(
@@ -278,6 +282,10 @@ function ProductionBatchNew() {
         notes: {
             label: t('kitchen:ops.production.notesLabel'),
             fieldId: 'kitchen-production-batch-new-notes',
+        },
+        planned_for: {
+            label: t('kitchen:ops.production.plannedForLabel'),
+            fieldId: 'kitchen-production-batch-new-planned-for',
         },
     };
     const server = serverFieldErrors(failure, createTargets);
@@ -437,6 +445,7 @@ function ProductionBatchNew() {
                     ? { plannedYield: parsedAmount }
                     : { batchFactor: parsedAmount }),
                 ...(notes.trim() === '' ? {} : { notes: notes.trim() }),
+                ...(plannedFor === null ? {} : { plannedFor }),
             },
             {
                 onSuccess: (detail) => {
@@ -854,6 +863,27 @@ function ProductionBatchNew() {
                                             ))}
                                         </View>
                                     ) : null}
+                                </View>
+
+                                {/* When: optional, and it reserves nothing — only a day on the list. */}
+                                <View className="z-auto w-[200px]">
+                                    <DatePicker
+                                        testID="kitchen-production-batch-new-planned-for"
+                                        id="kitchen-production-batch-new-planned-for"
+                                        label={t('kitchen:ops.production.plannedForLabel')}
+                                        value={plannedFor}
+                                        today={todayIso()}
+                                        min={todayIso()}
+                                        {...server.flag('planned_for')}
+                                        onChange={(next) => {
+                                            setPlannedFor(next);
+                                            edited();
+                                        }}
+                                        onClear={() => {
+                                            setPlannedFor(null);
+                                            edited();
+                                        }}
+                                    />
                                 </View>
                             </View>
 

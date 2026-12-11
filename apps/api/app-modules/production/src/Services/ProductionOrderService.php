@@ -157,6 +157,7 @@ final readonly class ProductionOrderService
      *
      * @param  string|null  $plannedYield  how much to make, in the output's own unit
      * @param  string|null  $batchFactor  how many times over the recipe is made
+     * @param  string|null  $plannedFor  the day it is meant to be made, `YYYY-MM-DD`; an intention, and it reserves nothing
      *
      * @throws ProductionPlanRefused when the version states no output, states several, or its output quantity is unusable
      */
@@ -168,6 +169,7 @@ final readonly class ProductionOrderService
         ?string $batchFactor = null,
         ?string $actorId = null,
         ?string $notes = null,
+        ?string $plannedFor = null,
     ): ProductionOrder {
         $output = $this->soleOutputOf($version);
         $outputQuantity = $this->numeric((string) $output->output_quantity);
@@ -201,6 +203,8 @@ final readonly class ProductionOrderService
         $order->planned_yield = $yield;
         $order->planned_yield_unit_id = (string) $output->unit_id;
         $order->batch_factor = $factor;
+        // Parsed without a zone, so the stored day is the day that was asked for.
+        $order->planned_for = $plannedFor === null ? null : CarbonImmutable::parse($plannedFor)->startOfDay();
         $order->created_by = $actorId;
         $order->notes = $notes;
         $order->save();

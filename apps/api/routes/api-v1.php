@@ -338,6 +338,7 @@ use Healthy360\Procurement\Http\Controllers\SupplyNeedsCountController;
 use Healthy360\Procurement\Http\Controllers\UnpricedReceiptIndexController;
 use Healthy360\Procurement\Http\Controllers\WeeklyPriceIndexController;
 use Healthy360\Procurement\Http\Controllers\WeeklyPricePublicationIndexController;
+use Healthy360\Production\Http\Controllers\ProductionOrderBulkStoreController;
 use Healthy360\Production\Http\Controllers\ProductionOrderIndexController;
 use Healthy360\Production\Http\Controllers\ProductionOrderPlanController;
 use Healthy360\Production\Http\Controllers\ProductionOrderShowController;
@@ -1930,6 +1931,12 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
 
             Route::middleware('permission:production.manage_organisation')->group(function (): void {
                 Route::post('/production/orders', ProductionOrderStoreController::class)->name('catalogue.production.orders.store');
+
+                // A day's drafts in one call, all or none. `idempotency` because a
+                // double-pressed button must not open the day twice.
+                Route::post('/production/orders/bulk', ProductionOrderBulkStoreController::class)
+                    ->middleware('idempotency')
+                    ->name('catalogue.production.orders.bulk-store');
 
                 Route::post('/production/orders/{productionOrder}/confirm', [ProductionOrderTransitionController::class, 'confirm'])
                     ->middleware(['precondition', 'idempotency'])

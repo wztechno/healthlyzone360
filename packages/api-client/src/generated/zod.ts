@@ -5648,6 +5648,7 @@ export const zProductionOrder = z.object({
     batch_factor: z.string().nullable(),
     planned_yield: z.string().nullable(),
     planned_yield_unit_id: zUuid.nullable(),
+    planned_for: z.iso.date().nullable(),
     produced_quantity: z.string().nullable(),
     rejected_quantity: z.string().nullable(),
     usable_yield_quantity: z.string().nullable(),
@@ -5903,7 +5904,38 @@ export const zCreateProductionOrderRequest = z.object({
     recipe_version_id: zUuid,
     planned_yield: z.number().nullish(),
     batch_factor: z.number().nullish(),
-    notes: z.string().nullish()
+    notes: z.string().nullish(),
+    planned_for: z.iso.date().nullish()
+});
+
+/**
+ * A day's draft batches in one call. **All of them or none**: one refused
+ * row creates nothing, and its `422` is keyed `items.N.field` so the surface
+ * can say which row.
+ *
+ * Every row is a draft, so nothing is reserved. `branch_id` and
+ * `planned_for` sit beside the rows: a day plan is for one kitchen on one
+ * day.
+ *
+ */
+export const zCreateProductionOrdersRequest = z.object({
+    branch_id: zUuid,
+    planned_for: z.iso.date().nullish(),
+    items: z.array(z.object({
+        recipe_version_id: zUuid,
+        planned_yield: z.number().nullish(),
+        batch_factor: z.number().nullish(),
+        notes: z.string().nullish()
+    })).min(1).max(20)
+});
+
+export const zProductionOrdersCreatedEnvelope = z.object({
+    data: z.object({
+        production_orders: z.array(zProductionOrder)
+    }),
+    meta: zMeta.and(z.object({
+        count: z.int().optional()
+    }))
 });
 
 /**
@@ -15664,6 +15696,19 @@ export const zCreateProductionOrderHeaders = z.object({
  * The draft batch.
  */
 export const zCreateProductionOrderResponse = zProductionOrderEnvelope;
+
+export const zCreateProductionOrdersBody = zCreateProductionOrdersRequest;
+
+export const zCreateProductionOrdersHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'X-Client-Request-Id': z.string().max(128).optional(),
+    'Idempotency-Key': z.string().max(255).optional()
+});
+
+/**
+ * The draft batches, in request order.
+ */
+export const zCreateProductionOrdersResponse = zProductionOrdersCreatedEnvelope;
 
 export const zShowProductionOrderHeaders = z.object({
     'X-Organisation-Id': zUuid,

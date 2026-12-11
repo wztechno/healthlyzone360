@@ -11,6 +11,7 @@ import type {
 } from '@healthy360/api-client/contracts';
 import { IngredientId, KitchenId, RecipeId } from '@healthy360/domain-types';
 import type { RecipeVersionId } from '@healthy360/domain-types';
+import { ApiError, validationFailure } from '@healthy360/api-client';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
@@ -27,8 +28,10 @@ import {
     displayQuantity,
     scaleLine,
     scalePackaging,
+    sumDayPlan,
     withWaste,
 } from './batch-scaling.ts';
+import { todayIso } from '../commerce/dates.ts';
 import { RECIPE_VIEW_PERMISSION } from './entity-registry.ts';
 import { BatchPlannerScreen } from './screens/batch-planner-screen.tsx';
 
@@ -57,12 +60,20 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
  */
 
 const mockPush = jest.fn();
+const mockReplace = jest.fn();
+/** What the page was opened with; a day-plan test sets it before rendering. */
+let mockParams: Record<string, string> = {};
 
 jest.mock('expo-router', () => ({
     __esModule: true,
-    useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn() }),
+    useRouter: () => ({
+        push: mockPush,
+        replace: mockReplace,
+        back: jest.fn(),
+        setParams: jest.fn(),
+    }),
     usePathname: () => '/kitchen/batch',
-    useLocalSearchParams: () => ({}),
+    useLocalSearchParams: () => mockParams,
     Redirect: () => null,
     Link: ({ children }: { children: ReactNode }) => children,
 }));
@@ -123,6 +134,106 @@ describe('batch scaling', () => {
         // Counts and empty lines have nothing smaller to be read in.
         expect(displayQuantity(0.5, 'piece')).toEqual({ quantity: 0.5, unit: 'piece' });
         expect(displayQuantity(0, 'kg')).toEqual({ quantity: 0, unit: 'kg' });
+    });
+});
+
+describe('a day plan, added up', () => {
+    const flour = IngredientId.unsafe('01935f6d-0000-7000-8000-0000000a00f1');
+    const box = IngredientId.unsafe('01935f6d-0000-7000-8000-0000000a00f2');
+    const line = (ingredientId: IngredientId, quantity: number, unit: RecipeLine['unit']) =>
+        ({ ingredientId, quantity, unit }) as RecipeLine;
+    const pack = (ingredientId: IngredientId, quantity: number) =>
+        ({ ingredientId, quantity, unit: 'piece' }) as RecipePackagingLine;
+
+    it('sums the same ingredient across recipes and keeps what each one asked for', () => {
+        const totals = sumDayPlan([
+            {
+                key: 'a',
+                version: {
+                    lines: [line(flour, 2, 'kg')],
+                    packaging: [],
+                    wastePercent: 0,
+                    packagingWastePercent: 0,
+                },
+                factor: 2,
+            },
+            {
+                key: 'b',
+                version: {
+                    lines: [line(flour, 1, 'kg')],
+                    packaging: [],
+                    wastePercent: 10,
+                    packagingWastePercent: 0,
+                },
+                factor: 3,
+            },
+        ]);
+
+        expect(totals).toHaveLength(1);
+        // 2 × 2, and 1 × 3 with b's own 10 % waste — each recipe at its own rate.
+        expect(totals[0]?.total).toBeCloseTo(7.3, 10);
+        expect(totals[0]?.uses.map((use) => use.key)).toEqual(['a', 'b']);
+        expect(totals[0]?.uses[1]?.quantity).toBeCloseTo(3.3, 10);
+    });
+
+    it('never adds two units together, and skips a row with no target', () => {
+        const totals = sumDayPlan([
+            {
+                key: 'a',
+                version: {
+                    lines: [line(flour, 2, 'kg'), line(flour, 500, 'g')],
+                    packaging: [],
+                    wastePercent: 0,
+                    packagingWastePercent: 0,
+                },
+                factor: 1,
+            },
+            {
+                key: 'b',
+                version: {
+                    lines: [line(flour, 9, 'kg')],
+                    packaging: [],
+                    wastePercent: 0,
+                    packagingWastePercent: 0,
+                },
+                factor: null,
+            },
+        ]);
+
+        expect(totals.map((row) => [row.unit, row.total])).toEqual([
+            ['kg', 2],
+            ['g', 500],
+        ]);
+    });
+
+    it('rounds packaging up per recipe before adding, and lists the most shared first', () => {
+        const totals = sumDayPlan([
+            {
+                key: 'a',
+                version: {
+                    lines: [line(flour, 1, 'kg')],
+                    packaging: [pack(box, 1)],
+                    wastePercent: 0,
+                    packagingWastePercent: 0,
+                },
+                factor: 1.5,
+            },
+            {
+                key: 'b',
+                version: {
+                    lines: [],
+                    packaging: [pack(box, 1)],
+                    wastePercent: 0,
+                    packagingWastePercent: 0,
+                },
+                factor: 1.5,
+            },
+        ]);
+
+        // Two boxes each — 1.5 is not a box — so four, not three. Shared by both, so it leads.
+        expect(totals[0]?.ingredientId).toBe(box);
+        expect(totals[0]?.total).toBe(4);
+        expect(totals[1]?.ingredientId).toBe(flour);
     });
 });
 
@@ -665,5 +776,145 @@ describe('the batch planner', () => {
         // The gate refuses before anything is asked — a page of em dashes where the names go would
         // be the alternative, and `catalogue.view_organisation` is exactly the code that prevents it.
         expect(harness.repositories.kitchenAdmin.getIngredient).not.toHaveBeenCalled();
+    });
+});
+
+/* ------------------------------------------------------------------------------------------------
+ * The day plan
+ * ---------------------------------------------------------------------------------------------- */
+
+describe('the day plan', () => {
+    /** A recipe a batch can be made of: published, and it says what it makes. */
+    const makeable = () =>
+        recipe({
+            currentVersion: version({
+                outputs: [
+                    {
+                        ingredientId: BURGHUL_ID,
+                        ingredientName: { en: 'Tabbouleh base', ar: '' },
+                        quantity: 4,
+                        unit: 'kg',
+                        isPrimary: true,
+                    },
+                ],
+            }),
+        });
+
+    function dayRepositories(createProductionOrders: jest.Mock = jest.fn(async () => [])) {
+        const repositories = batchRepositories(makeable());
+        return {
+            ...repositories,
+            kitchenOps: { ...repositories.kitchenOps, createProductionOrders },
+        };
+    }
+
+    beforeEach(() => {
+        mockReplace.mockClear();
+    });
+
+    afterEach(() => {
+        mockParams = {};
+    });
+
+    it('opens empty from the switch, with nothing to start', async () => {
+        await renderStubScreen(<BatchPlannerScreen />, {
+            session: kitchenManagerSession(),
+            repositories: dayRepositories(),
+        });
+
+        await untilVisible('kitchen-batch-mode-switch-day');
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-batch-mode-switch-day'));
+        });
+
+        await untilVisible('kitchen-batch-day-empty');
+        expect(screen.queryByTestId('kitchen-batch-plan')).toBeNull();
+        expect(screen.getByTestId('kitchen-batch-day-start')).toBeDisabled();
+    });
+
+    it('adds up what the plan takes and starts a draft per row for the chosen day', async () => {
+        mockParams = { mode: 'day', rows: `${String(RECIPE_ID)}:yield:10` };
+        const createProductionOrders = jest.fn(async () => [{}, {}]);
+        const harness = await renderStubScreen(<BatchPlannerScreen />, {
+            session: kitchenManagerSession(),
+            repositories: dayRepositories(createProductionOrders),
+        });
+
+        await untilVisible('kitchen-batch-day-totals');
+
+        // The single planner's own figures: ×2.5, so three batches, 0.515 kg with waste, 8 trays.
+        expect(
+            screen.getByTestId(`kitchen-batch-day-row-${String(RECIPE_ID)}-batches`),
+        ).toHaveTextContent('3');
+        expect(
+            screen.getByTestId(`kitchen-batch-day-total-${String(BURGHUL_ID)}-kg-total`),
+        ).toHaveTextContent('0.515');
+        expect(
+            screen.getByTestId(`kitchen-batch-day-total-${String(TRAY_ID)}-piece-total`),
+        ).toHaveTextContent('8');
+        await waitFor(() => {
+            expect(
+                screen.getByTestId(`kitchen-batch-day-total-${String(BURGHUL_ID)}-kg-uses`),
+            ).toHaveTextContent(/Tabbouleh base 0.515/);
+        });
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-batch-day-start'));
+        });
+
+        await waitFor(() => {
+            expect(harness.repositories.kitchenOps.createProductionOrders).toHaveBeenCalledWith({
+                branchId: TEST_BRANCH_ID,
+                plannedFor: todayIso(),
+                // The exact factor the sheet was scaled by, not the three whole batches.
+                items: [{ recipeVersionId: VERSION_ID, batchFactor: 2.5 }],
+            });
+        });
+        await waitFor(() => {
+            expect(mockReplace).toHaveBeenCalledWith('/kitchen/production-desk');
+        });
+    });
+
+    it('asks for a target before it starts anything', async () => {
+        mockParams = { mode: 'day', rows: `${String(RECIPE_ID)}:yield:` };
+        const harness = await renderStubScreen(<BatchPlannerScreen />, {
+            session: kitchenManagerSession(),
+            repositories: dayRepositories(),
+        });
+
+        await untilVisible(`kitchen-batch-day-row-${String(RECIPE_ID)}-name`);
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-batch-day-start'));
+        });
+
+        await untilVisible(`kitchen-batch-day-row-${String(RECIPE_ID)}-error`);
+        expect(harness.repositories.kitchenOps.createProductionOrders).not.toHaveBeenCalled();
+    });
+
+    it('puts what the server refused on the row it refused', async () => {
+        mockParams = { mode: 'day', rows: `${String(RECIPE_ID)}:yield:10` };
+        const createProductionOrders = jest.fn(async () => {
+            throw new ApiError(
+                validationFailure({
+                    'items.0.recipe_version_id': ['This recipe version does not exist.'],
+                }),
+            );
+        });
+        await renderStubScreen(<BatchPlannerScreen />, {
+            session: kitchenManagerSession(),
+            repositories: dayRepositories(createProductionOrders),
+        });
+
+        await untilVisible('kitchen-batch-day-totals');
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-batch-day-start'));
+        });
+
+        await waitFor(() => {
+            expect(
+                screen.getByTestId(`kitchen-batch-day-row-${String(RECIPE_ID)}-error`),
+            ).toHaveTextContent('This recipe version does not exist.');
+        });
+        expect(mockReplace).not.toHaveBeenCalled();
     });
 });

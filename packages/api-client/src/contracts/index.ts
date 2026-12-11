@@ -501,6 +501,8 @@ export type {
     KitchenSetupStep,
     ConsumptionExceptionReasonCode,
     CreateProductionOrderRequest,
+    CreateProductionOrdersItem,
+    CreateProductionOrdersRequest,
     CreatePurchaseOrderInput,
     CreatePurchaseOrdersRequest,
     CreateQualityCheckRequest,

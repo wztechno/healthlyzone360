@@ -35,6 +35,7 @@ import type {
     ConsumptionExceptionRetry,
     ConsumptionExceptionReasonCode,
     CreateProductionOrderRequest,
+    CreateProductionOrdersRequest,
     CreatePurchaseOrdersRequest,
     CreateQualityCheckRequest,
     CompleteReceiptPricesRequest,
@@ -176,6 +177,7 @@ import type {
     Payable as WirePayable,
     PayablesEnvelope,
 } from '../generated/types.ts';
+import { generateRequestId } from './config.ts';
 import type { Transport } from './transport.ts';
 
 /**
@@ -1030,6 +1032,7 @@ function mapProductionOrder(wire: WireProductionOrder): ProductionOrder {
         batchFactor: wire.batch_factor,
         plannedYield: wire.planned_yield,
         plannedYieldUnitId: wire.planned_yield_unit_id,
+        plannedFor: wire.planned_for,
         producedQuantity: wire.produced_quantity,
         rejectedQuantity: wire.rejected_quantity,
         usableYieldQuantity: wire.usable_yield_quantity,
@@ -2513,9 +2516,35 @@ export function createApiKitchenOpsRepository(transport: Transport): KitchenOpsR
                         : { planned_yield: request.plannedYield }),
                     ...(request.batchFactor == null ? {} : { batch_factor: request.batchFactor }),
                     ...(request.notes == null ? {} : { notes: request.notes }),
+                    ...(request.plannedFor == null ? {} : { planned_for: request.plannedFor }),
                 },
             });
             return mapProductionOrderDetail(envelope.data);
+        },
+
+        async createProductionOrders(
+            request: CreateProductionOrdersRequest,
+        ): Promise<readonly ProductionOrder[]> {
+            const envelope = await transport.requestEnvelope<{
+                readonly production_orders: readonly WireProductionOrder[];
+            }>({
+                method: 'POST',
+                path: '/catalogue/production/orders/bulk',
+                // A fresh key per press: a request the network delivers twice opens the day once.
+                headers: { 'Idempotency-Key': generateRequestId() },
+                body: {
+                    branch_id: String(request.branchId),
+                    ...(request.plannedFor == null ? {} : { planned_for: request.plannedFor }),
+                    items: request.items.map((item) => ({
+                        recipe_version_id: String(item.recipeVersionId),
+                        ...(item.plannedYield == null ? {} : { planned_yield: item.plannedYield }),
+                        ...(item.batchFactor == null ? {} : { batch_factor: item.batchFactor }),
+                        ...(item.notes == null ? {} : { notes: item.notes }),
+                    })),
+                },
+            });
+            // In request order: the caller's rows and the answer line up one for one.
+            return envelope.data.production_orders.map(mapProductionOrder);
         },
 
         async confirmProductionOrder(productionOrderId: ProductionOrderId, lockVersion: number) {

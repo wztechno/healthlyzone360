@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 10998 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11024 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -5203,6 +5203,31 @@ export interface NamespaceKeys {
     | 'ops.batch.columnUnit'
     | 'ops.batch.consumeBody'
     | 'ops.batch.consumeHeading'
+    | 'ops.batch.day.addRecipe'
+    | 'ops.batch.day.columnPlanBy'
+    | 'ops.batch.day.columnTotal'
+    | 'ops.batch.day.columnUsedBy'
+    | 'ops.batch.day.createdToast'
+    | 'ops.batch.day.dateLabel'
+    | 'ops.batch.day.emptyTitle'
+    | 'ops.batch.day.itemCount'
+    | 'ops.batch.day.modeDay'
+    | 'ops.batch.day.modeLabel'
+    | 'ops.batch.day.modeOne'
+    | 'ops.batch.day.planByFor'
+    | 'ops.batch.day.planFor'
+    | 'ops.batch.day.printAll'
+    | 'ops.batch.day.recipesHeading'
+    | 'ops.batch.day.remove'
+    | 'ops.batch.day.rowUnpublished'
+    | 'ops.batch.day.start'
+    | 'ops.batch.day.startNone'
+    | 'ops.batch.day.targetFor'
+    | 'ops.batch.day.today'
+    | 'ops.batch.day.usedBy'
+    | 'ops.batch.day.viewLabel'
+    | 'ops.batch.day.viewPer'
+    | 'ops.batch.day.viewSum'
     | 'ops.batch.factBaseYield'
     | 'ops.batch.factBatches'
     | 'ops.batch.factBatchesNeeded'
@@ -6076,6 +6101,7 @@ export interface NamespaceKeys {
     | 'ops.production.planReserved'
     | 'ops.production.planShort'
     | 'ops.production.plannedCaption'
+    | 'ops.production.plannedForLabel'
     | 'ops.production.plannedLabel'
     | 'ops.production.plannedYieldLabel'
     | 'ops.production.previewDraftOnTop'
@@ -16219,6 +16245,31 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.batch.columnUnit',
   'kitchen:ops.batch.consumeBody',
   'kitchen:ops.batch.consumeHeading',
+  'kitchen:ops.batch.day.addRecipe',
+  'kitchen:ops.batch.day.columnPlanBy',
+  'kitchen:ops.batch.day.columnTotal',
+  'kitchen:ops.batch.day.columnUsedBy',
+  'kitchen:ops.batch.day.createdToast',
+  'kitchen:ops.batch.day.dateLabel',
+  'kitchen:ops.batch.day.emptyTitle',
+  'kitchen:ops.batch.day.itemCount',
+  'kitchen:ops.batch.day.modeDay',
+  'kitchen:ops.batch.day.modeLabel',
+  'kitchen:ops.batch.day.modeOne',
+  'kitchen:ops.batch.day.planByFor',
+  'kitchen:ops.batch.day.planFor',
+  'kitchen:ops.batch.day.printAll',
+  'kitchen:ops.batch.day.recipesHeading',
+  'kitchen:ops.batch.day.remove',
+  'kitchen:ops.batch.day.rowUnpublished',
+  'kitchen:ops.batch.day.start',
+  'kitchen:ops.batch.day.startNone',
+  'kitchen:ops.batch.day.targetFor',
+  'kitchen:ops.batch.day.today',
+  'kitchen:ops.batch.day.usedBy',
+  'kitchen:ops.batch.day.viewLabel',
+  'kitchen:ops.batch.day.viewPer',
+  'kitchen:ops.batch.day.viewSum',
   'kitchen:ops.batch.factBaseYield',
   'kitchen:ops.batch.factBatches',
   'kitchen:ops.batch.factBatchesNeeded',
@@ -17092,6 +17143,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.production.planReserved',
   'kitchen:ops.production.planShort',
   'kitchen:ops.production.plannedCaption',
+  'kitchen:ops.production.plannedForLabel',
   'kitchen:ops.production.plannedLabel',
   'kitchen:ops.production.plannedYieldLabel',
   'kitchen:ops.production.previewDraftOnTop',
