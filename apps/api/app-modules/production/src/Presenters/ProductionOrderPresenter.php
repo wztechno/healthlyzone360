@@ -87,6 +87,8 @@ final class ProductionOrderPresenter
             'batch_factor' => $order->batch_factor === null ? null : (string) $order->batch_factor,
             'planned_yield' => $order->planned_yield === null ? null : (string) $order->planned_yield,
             'planned_yield_unit_id' => $order->planned_yield_unit_id,
+            // The day it is meant to be made. `production_date` is the day it was.
+            'planned_for' => $order->planned_for?->toDateString(),
             'produced_quantity' => $order->produced_quantity === null ? null : (string) $order->produced_quantity,
             'rejected_quantity' => $order->rejected_quantity === null ? null : (string) $order->rejected_quantity,
             'usable_yield_quantity' => $order->usableYieldQuantity(),

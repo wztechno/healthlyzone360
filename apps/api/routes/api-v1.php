@@ -338,11 +338,13 @@ use Healthy360\Procurement\Http\Controllers\SupplyNeedsCountController;
 use Healthy360\Procurement\Http\Controllers\UnpricedReceiptIndexController;
 use Healthy360\Procurement\Http\Controllers\WeeklyPriceIndexController;
 use Healthy360\Procurement\Http\Controllers\WeeklyPricePublicationIndexController;
+use Healthy360\Production\Http\Controllers\ProductionOrderBulkStoreController;
 use Healthy360\Production\Http\Controllers\ProductionOrderIndexController;
 use Healthy360\Production\Http\Controllers\ProductionOrderPlanController;
 use Healthy360\Production\Http\Controllers\ProductionOrderShowController;
 use Healthy360\Production\Http\Controllers\ProductionOrderStoreController;
 use Healthy360\Production\Http\Controllers\ProductionOrderTransitionController;
+use Healthy360\Production\Http\Controllers\ProductionRequirementsController;
 use Healthy360\Production\Http\Controllers\ProductionTechnicalSheetController;
 use Healthy360\Production\Http\Controllers\ProductionValuationQueueController;
 use Healthy360\QualityControl\Http\Controllers\QualityCheckHoldController;
@@ -1926,10 +1928,17 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
                 Route::get('/production/orders/{productionOrder}', ProductionOrderShowController::class)->name('catalogue.production.orders.show');
                 Route::get('/production/orders/{productionOrder}/plan', ProductionOrderPlanController::class)->name('catalogue.production.orders.plan');
                 Route::get('/production/orders/{productionOrder}/technical-sheet', ProductionTechnicalSheetController::class)->name('catalogue.production.orders.technical-sheet');
+                Route::get('/production/requirements', ProductionRequirementsController::class)->name('catalogue.production.requirements');
             });
 
             Route::middleware('permission:production.manage_organisation')->group(function (): void {
                 Route::post('/production/orders', ProductionOrderStoreController::class)->name('catalogue.production.orders.store');
+
+                // A day's drafts in one call, all or none. `idempotency` because a
+                // double-pressed button must not open the day twice.
+                Route::post('/production/orders/bulk', ProductionOrderBulkStoreController::class)
+                    ->middleware('idempotency')
+                    ->name('catalogue.production.orders.bulk-store');
 
                 Route::post('/production/orders/{productionOrder}/confirm', [ProductionOrderTransitionController::class, 'confirm'])
                     ->middleware(['precondition', 'idempotency'])

@@ -840,6 +840,36 @@ export function useRecipeQuery(recipeId: RecipeId | null): UseQueryResult<Recipe
 }
 
 /**
+ * Several recipes by id, as one record keyed by id — a day plan's rows. The same cache entries
+ * {@link useRecipeQuery} reads, so a recipe already open is not fetched again. A recipe still being
+ * read, or one that failed, is simply absent.
+ */
+export function useRecipesByIds(
+    recipeIds: readonly RecipeId[],
+): Readonly<Record<string, RecipeAdmin>> {
+    const { repositories } = useRepositoryContext();
+
+    return useQueries({
+        queries: recipeIds.map((recipeId) => ({
+            queryKey: queryKeys.kitchenAdmin.recipe(recipeId),
+            enabled: repositories !== null,
+            queryFn: () => {
+                if (repositories === null) throw new Error('Repositories are not ready.');
+                return repositories.kitchenAdmin.getRecipe(recipeId);
+            },
+        })),
+        // A plain record, for the reason `useIngredientsByIds` gives.
+        combine: (results): Readonly<Record<string, RecipeAdmin>> => {
+            const byId: Record<string, RecipeAdmin> = {};
+            for (const result of results) {
+                if (result.data !== undefined) byId[String(result.data.id)] = result.data;
+            }
+            return byId;
+        },
+    });
+}
+
+/**
  * CONFIDENTIAL — the costed technical sheet of the version on screen.
  *
  * `null` data is a state, not an error: it is what the repository returns for

@@ -20,6 +20,9 @@ import type {
     KitchenSetup,
     DuplicateStockGroup,
     CreateProductionOrderRequest,
+    CreateProductionOrdersRequest,
+    OrderDeskRequirementsFilters,
+    ProductionRequirements,
     CreatePurchaseOrdersRequest,
     CreateQualityCheckRequest,
     CreateSupplierRequest,
@@ -1437,6 +1440,28 @@ export function useProductionOrdersQuery(
 }
 
 /**
+ * What the batches planned for a window need, beside one branch's shelves.
+ *
+ * `filters` is `null` until there is a branch and a window to ask about, as on the order-desk list.
+ */
+export function useProductionRequirementsQuery(
+    filters: OrderDeskRequirementsFilters | null,
+    enabled = true,
+): UseQueryResult<ProductionRequirements> {
+    const { repositories } = useRepositoryContext();
+
+    return useQuery({
+        queryKey: queryKeys.kitchenOps.productionRequirements(filters ?? {}),
+        enabled: enabled && filters !== null && repositories !== null,
+        queryFn: () => {
+            if (repositories === null) throw new Error('Repositories are not ready.');
+            if (filters === null) throw new Error('There is no branch to plan for.');
+            return repositories.kitchenOps.listProductionRequirements(filters);
+        },
+    });
+}
+
+/**
  * Resolve a scanned or typed code — a GS1 string, a lot, a `PB-` reference — to its batch.
  *
  * A mutation rather than a query: Enter is an event and the answer is a navigation, not a screen's
@@ -1530,6 +1555,22 @@ export function useCreateProductionOrderMutation(): UseMutationResult<
     return useMutation({
         mutationFn: (request: CreateProductionOrderRequest) =>
             repositories.kitchenOps.createProductionOrder(request),
+        onSuccess: onWritten,
+    });
+}
+
+/** A day's draft batches in one call, all or none. Drafts claim nothing. */
+export function useCreateProductionOrdersMutation(): UseMutationResult<
+    readonly ProductionOrder[],
+    unknown,
+    CreateProductionOrdersRequest
+> {
+    const repositories = useRepositories();
+    const onWritten = useKitchenOpsWriteEffects();
+
+    return useMutation({
+        mutationFn: (request: CreateProductionOrdersRequest) =>
+            repositories.kitchenOps.createProductionOrders(request),
         onSuccess: onWritten,
     });
 }

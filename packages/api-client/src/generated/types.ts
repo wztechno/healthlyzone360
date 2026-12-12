@@ -8521,6 +8521,10 @@ export type ProductionOrder = {
     planned_yield: string | null;
     planned_yield_unit_id: Uuid | null;
     /**
+     * The day the batch is meant to be made. An intention — it reserves nothing, and `production_date` is still the day it was made. Null when no day was planned.
+     */
+    planned_for: string | null;
+    /**
      * What came out, **including** anything later rejected. Null until the batch is settled, which is not the same as zero.
      */
     produced_quantity: string | null;
@@ -8912,6 +8916,52 @@ export type CreateProductionOrderRequest = {
      */
     batch_factor?: number | null;
     notes?: string | null;
+    /**
+     * The day the batch is meant to be made, `YYYY-MM-DD`. Optional; a day long past is refused.
+     */
+    planned_for?: string | null;
+};
+
+/**
+ * A day's draft batches in one call. **All of them or none**: one refused
+ * row creates nothing, and its `422` is keyed `items.N.field` so the surface
+ * can say which row.
+ *
+ * Every row is a draft, so nothing is reserved. `branch_id` and
+ * `planned_for` sit beside the rows: a day plan is for one kitchen on one
+ * day.
+ *
+ */
+export type CreateProductionOrdersRequest = {
+    branch_id: Uuid;
+    /**
+     * The day every batch in the plan is meant to be made, `YYYY-MM-DD`.
+     */
+    planned_for?: string | null;
+    items: Array<{
+        recipe_version_id: Uuid;
+        /**
+         * How much to make, in the output's own unit. Send this or `batch_factor`.
+         */
+        planned_yield?: number | null;
+        /**
+         * How many times over the recipe is made.
+         */
+        batch_factor?: number | null;
+        notes?: string | null;
+    }>;
+};
+
+export type ProductionOrdersCreatedEnvelope = {
+    data: {
+        /**
+         * The drafts, in the order the rows were sent.
+         */
+        production_orders: Array<ProductionOrder>;
+    };
+    meta: Meta & {
+        count?: number;
+    };
 };
 
 /**
@@ -10671,6 +10721,26 @@ export type OrderDeskRequirementsEnvelope = {
          *
          */
         max_window_days: number;
+    };
+};
+
+export type ProductionRequirementsEnvelope = {
+    data: {
+        /**
+         * One row per shelf the window's batches need anything of, ordered by stock-item code.
+         */
+        requirements: Array<OrderDeskRequirementRow>;
+        not_computable: OrderDeskNotComputable;
+    };
+    meta: Meta & {
+        from: string;
+        to: string;
+        branch_id: Uuid;
+        max_window_days: number;
+        /**
+         * How many batches the rows were added up from.
+         */
+        batch_count: number;
     };
 };
 
@@ -33939,6 +34009,82 @@ export type CreateProductionOrderResponses = {
 
 export type CreateProductionOrderResponse = CreateProductionOrderResponses[keyof CreateProductionOrderResponses];
 
+export type CreateProductionOrdersData = {
+    body: CreateProductionOrdersRequest;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+        /**
+         * A client-chosen key that makes this command safe to retry (§4.14). The
+         * same key with the same request body replays the original envelope,
+         * status included, and carries `Idempotency-Replayed: true`. The same key
+         * with a *different* body is **409** `request.idempotency_key_reused` —
+         * the caller has reused a key that already means something else.
+         *
+         * Keys are scoped per endpoint and per caller and are honoured for
+         * twenty-four hours. The client attaches one deliberately; it is never
+         * inferred server-side.
+         *
+         */
+        'Idempotency-Key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/catalogue/production/orders/bulk';
+};
+
+export type CreateProductionOrdersErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The change conflicts with the current state. On a lock-versioned
+     * write this is a lost race, and `details.current_lock_version` is the
+     * value to reload against, so a client can offer "reload" or "keep
+     * mine" without a second round trip.
+     *
+     */
+    409: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type CreateProductionOrdersError = CreateProductionOrdersErrors[keyof CreateProductionOrdersErrors];
+
+export type CreateProductionOrdersResponses = {
+    /**
+     * The draft batches, in request order.
+     */
+    201: ProductionOrdersCreatedEnvelope;
+};
+
+export type CreateProductionOrdersResponse = CreateProductionOrdersResponses[keyof CreateProductionOrdersResponses];
+
 export type ShowProductionOrderData = {
     body?: never;
     headers: {
@@ -34122,6 +34268,74 @@ export type ShowProductionTechnicalSheetResponses = {
 };
 
 export type ShowProductionTechnicalSheetResponse = ShowProductionTechnicalSheetResponses[keyof ShowProductionTechnicalSheetResponses];
+
+export type GetProductionRequirementsData = {
+    body?: never;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * First day of the window, inclusive.
+         */
+        from: string;
+        /**
+         * Last day of the window, inclusive. Not before `from`, and at most thirty-one days.
+         */
+        to: string;
+        /**
+         * The branch whose batches and shelves are read.
+         */
+        branch_id: Uuid;
+    };
+    url: '/catalogue/production/requirements';
+};
+
+export type GetProductionRequirementsErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type GetProductionRequirementsError = GetProductionRequirementsErrors[keyof GetProductionRequirementsErrors];
+
+export type GetProductionRequirementsResponses = {
+    /**
+     * What the window's planned batches need against the branch's shelves.
+     */
+    200: ProductionRequirementsEnvelope;
+};
+
+export type GetProductionRequirementsResponse = GetProductionRequirementsResponses[keyof GetProductionRequirementsResponses];
 
 export type ConfirmProductionOrderData = {
     body?: never;

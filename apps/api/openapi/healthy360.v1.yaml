@@ -13610,6 +13610,54 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /catalogue/production/orders/bulk:
+    post:
+      operationId: createProductionOrders
+      tags: [Kitchen inventory & production]
+      summary: Open a day's draft batches
+      description: |
+        Opens one `draft` batch per row, **all of them or none**. Drafts claim
+        nothing; each is confirmed on its own afterwards.
+
+        A refused row — a recipe version this organisation cannot see, or one
+        that states no output or several — is a `422` keyed
+        `items.N.recipe_version_id`, and no batch is created.
+
+        `Idempotency-Key` is optional and honoured: a replayed request answers
+        with the first response and opens nothing new.
+
+        Requires `production.manage_organisation`.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - $ref: '#/components/parameters/XClientRequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductionOrdersRequest'
+      responses:
+        '201':
+          description: The draft batches, in request order.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductionOrdersCreatedEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '409':
+          $ref: '#/components/responses/ResourceConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /catalogue/production/orders/{productionOrder}:
     get:
       operationId: showProductionOrder
@@ -13751,6 +13799,70 @@ paths:
           $ref: '#/components/responses/ContextOrPermissionDenied'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /catalogue/production/requirements:
+    get:
+      operationId: getProductionRequirements
+      tags: [Kitchen inventory & production]
+      summary: What one branch needs to make the batches planned for a window
+      description: |
+        The Requirements page's Batches tab: every ingredient and packaging item
+        the planned batches in a window need, beside what the branch holds.
+
+        A batch counts when it is at this branch, is `draft` or `confirmed`, and
+        its `planned_for` falls in the window. A batch with no planned day is in
+        no window. A confirmed batch is not measured against its own claim:
+        `reserved` is what everything else has claimed.
+
+        The rows have the order-desk list's shape
+        (`getOrderDeskRequirements`) so one table draws both. The two lists are
+        never added together: a batch often makes the food an order then sells.
+
+        The window is capped at thirty-one days counted inclusively.
+
+        Requires `production.view_organisation`. There is no money in the
+        response.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - name: from
+          in: query
+          required: true
+          description: First day of the window, inclusive.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: Last day of the window, inclusive. Not before `from`, and at most thirty-one days.
+          schema:
+            type: string
+            format: date
+        - name: branch_id
+          in: query
+          required: true
+          description: The branch whose batches and shelves are read.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - $ref: '#/components/parameters/XClientRequestId'
+      responses:
+        '200':
+          description: What the window's planned batches need against the branch's shelves.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductionRequirementsEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -40628,7 +40740,7 @@ components:
         [id, reference, lot_number, barcode, branch_id, branch_name, recipe_version_id,
          production_item_ingredient_id, production_item_name_en, production_item_name_ar,
          planned_yield_unit_code, status,
-         batch_factor, planned_yield, planned_yield_unit_id, produced_quantity, rejected_quantity,
+         batch_factor, planned_yield, planned_yield_unit_id, planned_for, produced_quantity, rejected_quantity,
          usable_yield_quantity, yield_variance_quantity, production_date, batch_reference,
          storage_location, expiry_date, recipe_shelf_life_days, is_expired, confirmed_at,
          started_at, completed_at, cancelled_at, abandoned_at, abandon_reason, lock_version, notes]
@@ -40694,6 +40806,10 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
+        planned_for:
+          type: [string, 'null']
+          format: date
+          description: The day the batch is meant to be made. An intention — it reserves nothing, and `production_date` is still the day it was made. Null when no day was planned.
         produced_quantity:
           type: [string, 'null']
           description: What came out, **including** anything later rejected. Null until the batch is settled, which is not the same as zero.
@@ -41211,6 +41327,72 @@ components:
           description: How many times over the recipe is made.
         notes:
           type: [string, 'null']
+        planned_for:
+          type: [string, 'null']
+          format: date
+          description: The day the batch is meant to be made, `YYYY-MM-DD`. Optional; a day long past is refused.
+
+    CreateProductionOrdersRequest:
+      type: object
+      description: |
+        A day's draft batches in one call. **All of them or none**: one refused
+        row creates nothing, and its `422` is keyed `items.N.field` so the surface
+        can say which row.
+
+        Every row is a draft, so nothing is reserved. `branch_id` and
+        `planned_for` sit beside the rows: a day plan is for one kitchen on one
+        day.
+      required: [branch_id, items]
+      additionalProperties: false
+      properties:
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        planned_for:
+          type: [string, 'null']
+          format: date
+          description: The day every batch in the plan is meant to be made, `YYYY-MM-DD`.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required: [recipe_version_id]
+            additionalProperties: false
+            properties:
+              recipe_version_id:
+                $ref: '#/components/schemas/Uuid'
+              planned_yield:
+                type: [number, 'null']
+                description: How much to make, in the output's own unit. Send this or `batch_factor`.
+              batch_factor:
+                type: [number, 'null']
+                description: How many times over the recipe is made.
+              notes:
+                type: [string, 'null']
+
+    ProductionOrdersCreatedEnvelope:
+      type: object
+      required: [data, meta]
+      additionalProperties: false
+      properties:
+        data:
+          type: object
+          required: [production_orders]
+          additionalProperties: false
+          properties:
+            production_orders:
+              type: array
+              description: The drafts, in the order the rows were sent.
+              items:
+                $ref: '#/components/schemas/ProductionOrder'
+        meta:
+          allOf:
+            - $ref: '#/components/schemas/Meta'
+            - type: object
+              properties:
+                count:
+                  type: integer
 
     CompleteProductionOrderRequest:
       type: object
@@ -43668,6 +43850,41 @@ components:
                     The longest window this operation will answer, counted
                     inclusively. Echoed so a client can bound its own date picker
                     instead of discovering the limit as a 422.
+
+    ProductionRequirementsEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [requirements, not_computable]
+          properties:
+            requirements:
+              type: array
+              description: One row per shelf the window's batches need anything of, ordered by stock-item code.
+              items:
+                $ref: '#/components/schemas/OrderDeskRequirementRow'
+            not_computable:
+              $ref: '#/components/schemas/OrderDeskNotComputable'
+        meta:
+          allOf:
+            - $ref: '#/components/schemas/Meta'
+            - type: object
+              required: [from, to, branch_id, max_window_days, batch_count]
+              properties:
+                from:
+                  type: string
+                  format: date
+                to:
+                  type: string
+                  format: date
+                branch_id:
+                  $ref: '#/components/schemas/Uuid'
+                max_window_days:
+                  type: integer
+                batch_count:
+                  type: integer
+                  description: How many batches the rows were added up from.
 
     StockSufficiencyShortfall:
       type: object

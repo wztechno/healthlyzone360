@@ -49,6 +49,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property numeric-string|null $planned_yield how much it is meant to make, in planned_yield_unit_id
  * @property string|null $planned_yield_unit_id
  * @property numeric-string|null $batch_factor how many times over the recipe is made
+ * @property CarbonImmutable|null $planned_for the day it is meant to be made; an intention, never the production date
  * @property numeric-string|null $produced_quantity what came out, including anything later rejected
  * @property numeric-string|null $rejected_quantity produced and then discarded
  * @property CarbonImmutable|null $production_date branch-local business date
@@ -103,6 +104,7 @@ class ProductionOrder extends BaseModel implements OrganisationScoped
             'batch_factor' => 'decimal:6',
             'produced_quantity' => 'decimal:4',
             'rejected_quantity' => 'decimal:4',
+            'planned_for' => 'immutable_date',
             'production_date' => 'immutable_date',
             'expiry_date' => 'immutable_date',
             'estimated_cost_amount' => 'decimal:6',
