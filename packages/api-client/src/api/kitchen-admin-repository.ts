@@ -474,6 +474,10 @@ function ingredientListSearch(
         search.set('allergen', serverAllergen);
     }
 
+    if (filter?.diet !== undefined) {
+        search.set('diet', filter.diet);
+    }
+
     /*
      * The order, for every page rather than the one in hand.
      *

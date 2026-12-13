@@ -1293,6 +1293,8 @@ function RecipeEditor({
 
     // Derived rather than read off the record, so the Technical sheet tab answers from the draft.
     const allergenSources = rollup.data?.allergenSources ?? [];
+    const recipeDiets = rollup.data?.dietClassifications ?? [];
+    const ingredientsWithoutDiets = rollup.data?.ingredientsWithoutDiets ?? [];
     const rollupWarnings = rollup.data?.warnings ?? [];
 
     /**
@@ -3922,6 +3924,69 @@ function RecipeEditor({
                                 </FormSection>
 
                                 {/*
+                                 * The diets every ingredient shares, from the same roll-up as the allergens:
+                                 * one ingredient that does not fit a diet takes it off the recipe, and one
+                                 * nobody has assessed withholds them all and is counted.
+                                 */}
+                                <FormSection
+                                    variant="panel"
+                                    testID="kitchen-recipe-sheet-diets"
+                                    title={t('kitchen:recipes.sheetDiets')}
+                                    description={t('kitchen:recipes.sheetDietsHint')}
+                                    aside={
+                                        <Badge
+                                            variant="label"
+                                            tone="info"
+                                            label={t('kitchen:recipes.sheetDietsFromIngredients')}
+                                        />
+                                    }
+                                >
+                                    {ingredientsWithoutDiets.length > 0 ? (
+                                        <Badge
+                                            testID="kitchen-recipe-sheet-diets-missing"
+                                            tone="warning"
+                                            label={t('kitchen:recipes.sheetDietsMissing', {
+                                                count: ingredientsWithoutDiets.length,
+                                                names: ingredientsWithoutDiets
+                                                    .map((id) => {
+                                                        const found = ingredients.find(
+                                                            (entry) => entry.id === id,
+                                                        );
+                                                        return found === undefined
+                                                            ? null
+                                                            : displayName(found.name, locale).value;
+                                                    })
+                                                    .filter((name): name is string => name !== null)
+                                                    .join(', '),
+                                            })}
+                                        />
+                                    ) : recipeDiets.length === 0 ? (
+                                        <Text
+                                            testID="kitchen-recipe-sheet-diets-none"
+                                            variant="mono"
+                                            tone="secondary"
+                                        >
+                                            {t('kitchen:list.noValue')}
+                                        </Text>
+                                    ) : (
+                                        <Inline
+                                            space="xs"
+                                            wrap
+                                            testID="kitchen-recipe-sheet-diet-chips"
+                                        >
+                                            {recipeDiets.map((diet) => (
+                                                <Badge
+                                                    key={diet}
+                                                    testID={`kitchen-recipe-sheet-diet-${diet}`}
+                                                    tone="info"
+                                                    label={t(dietClassificationKey(diet))}
+                                                />
+                                            ))}
+                                        </Inline>
+                                    )}
+                                </FormSection>
+
+                                {/*
                                  * The print view is the one thing here that genuinely needs a saved record: a
                                  * technical sheet is a snapshot of a version, with its number on it, and there
                                  * is no version to snapshot until the recipe exists.
@@ -3945,6 +4010,7 @@ function RecipeEditor({
                                             recipe={data}
                                             version={data.currentVersion}
                                             sheet={technicalSheet.data}
+                                            diets={recipeDiets}
                                             isLoading={technicalSheet.isPending}
                                         />
                                     )}

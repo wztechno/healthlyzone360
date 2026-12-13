@@ -202,6 +202,7 @@ export const REPOSITORY_SURFACE = {
         'markAllergensAssessed',
         'searchNutritionReferences',
         'assistIngredient',
+        'assistIngredientDiets',
         'confirmIngredientAllergens',
         'archiveIngredient',
         'archiveProduct',

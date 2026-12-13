@@ -203,3 +203,21 @@ it('refuses a caller who cannot manage the catalogue, and throttles a loop', fun
     }
     assist($this->a)->assertStatus(429);
 });
+
+it('returns the diets the assistant picked, off-list and contradicted ones dropped', function (): void {
+    IngredientAssistant::fake([assistAnswer([
+        'diets' => ['vegetarian', 'pescatarian', 'dairy_free', 'mediterranean', 'made_up'],
+        'diets_reason' => 'Butter is dairy.',
+    ])])->preventStrayPrompts();
+
+    // `dairy_free` cannot stand beside the model's own "contains milk".
+    assist($this->a, 'Butter')->assertOk()
+        ->assertJsonPath('data.diets', ['vegetarian', 'pescatarian'])
+        ->assertJsonPath('data.diets_reason', 'Butter is dairy.');
+});
+
+it('answers null diets when the assistant is down', function (): void {
+    IngredientAssistant::fake(fn () => throw new RuntimeException('provider down'));
+
+    assist($this->a)->assertOk()->assertJsonPath('data.diets', null);
+});

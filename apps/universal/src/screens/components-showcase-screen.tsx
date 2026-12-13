@@ -1,5 +1,8 @@
 import {
+    AiMark,
+    AssistBar,
     Badge,
+    BarcodeCard,
     BilingualField,
     Button,
     Callout,
@@ -19,8 +22,11 @@ import {
     Inline,
     LeaveDialog,
     LensBar,
+    MatchCard,
     PageHeader,
     PeriodScope,
+    ProductCard,
+    ResultRow,
     QuantityInput,
     RecordFigures,
     RecordPopupWindow,
@@ -351,6 +357,27 @@ function ButtonsSection() {
                         variant="ghost"
                         size="sm"
                         icon={<Icon name="more" size="sm" />}
+                    />
+                </Row>
+            </Sample>
+
+            <Sample
+                title="The assistant's own call"
+                note="assist · Ask AI, Fill with AI · the AI blue"
+            >
+                <Row>
+                    <Button
+                        label="Ask AI"
+                        variant="assist"
+                        size="sm"
+                        iconStart={<Icon name="sparkle" size="sm" />}
+                    />
+                    <Button
+                        label="Ask AI"
+                        variant="assist"
+                        size="sm"
+                        disabled
+                        iconStart={<Icon name="sparkle" size="sm" />}
                     />
                 </Row>
             </Sample>
@@ -1412,6 +1439,229 @@ function FormBitsSection() {
     );
 }
 
+function AssistSection() {
+    const [arabic, setArabic] = useState({ en: 'Chicken breast', ar: 'صدر دجاج' });
+    return (
+        <Stack space="lg" testID="components-showcase-assist">
+            <Stack space="xs">
+                <Text variant="section">AI assistant and search results</Text>
+                <Text variant="caption" tone="secondary">
+                    what the assistant did, and what a search applied
+                </Text>
+            </Stack>
+
+            <Sample
+                title="AI assistant bar"
+                note="AssistBar · under the field it reads · chips jump to what it filled; amber is the part left to answer"
+            >
+                <Stack space="sm" className="w-full">
+                    <AssistBar
+                        testID="components-showcase-assist-idle"
+                        title="AI assistant"
+                        detail="Starts by itself 1 second after you stop typing."
+                        actions={
+                            <Button
+                                variant="assist"
+                                size="sm"
+                                iconStart={<Icon name="sparkle" size="sm" />}
+                                label="Fill with AI"
+                            />
+                        }
+                    />
+                    <AssistBar
+                        title="Working from “Chicken breast”…"
+                        detail="You can keep typing in other fields."
+                        working
+                        actions={<Button variant="quiet" size="sm" label="Stop" />}
+                        chips={[
+                            { key: 'ar', label: 'Arabic name', state: 'done' },
+                            { key: 'usda', label: 'Searching USDA…', state: 'pending' },
+                        ]}
+                    />
+                    <AssistBar
+                        title="AI filled 3 fields and found the nutrition figures."
+                        detail="From “Chicken breast”. Allergens need your answer."
+                        actions={<Button variant="quiet" size="sm" label="Run again" />}
+                        chips={[
+                            { key: 'ar', label: 'Arabic name', state: 'done', onPress: () => {} },
+                            {
+                                key: 'n',
+                                label: 'Nutrition · USDA',
+                                state: 'done',
+                                onPress: () => {},
+                            },
+                            {
+                                key: 'a',
+                                label: 'Allergens: your answer',
+                                state: 'attention',
+                                onPress: () => {},
+                            },
+                        ]}
+                    />
+                    <AssistBar
+                        tone="warning"
+                        title="AI is not answering right now."
+                        detail="Fill the fields yourself. The two searches below still run, and you pick the match."
+                        actions={<Button variant="quiet" size="sm" label="Try again" />}
+                    />
+                    <AssistBar
+                        tone="danger"
+                        title="“Chicken breast” is already in your ingredients (ING-042)."
+                        detail="Two ingredients cannot have the same name. Open it, or change the name."
+                        actions={<Button variant="secondary" size="sm" label="Open ING-042" />}
+                    />
+                </Stack>
+            </Sample>
+
+            <Sample
+                title="AI mark"
+                note="AiMark · on a field the assistant filled; it goes when the field is edited"
+            >
+                <BilingualField
+                    testID="components-showcase-ai-mark"
+                    layout="row"
+                    fieldLabel="Item"
+                    value={arabic}
+                    onChange={setArabic}
+                    arabicAside={<AiMark />}
+                />
+            </Sample>
+
+            <Sample
+                title="Match card"
+                note="MatchCard · a USDA food the search applied · no AI mark, it says USDA"
+            >
+                <View className="w-full">
+                    <MatchCard
+                        testID="components-showcase-match"
+                        title="Chicken, broilers or fryers, breast, skinless, boneless, meat only, raw"
+                        detail="USDA 171077 · Foundation · 120 kcal per 100 g · matched from the name"
+                        action={
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                iconStart={<Icon name="searchLens" size="sm" />}
+                                label="Change"
+                            />
+                        }
+                    />
+                </View>
+            </Sample>
+
+            <Sample
+                title="Search results"
+                note="ResultRow · one row per match · the name wraps, its source under it, the figure and Use this at the end"
+            >
+                <View
+                    testID="components-showcase-results"
+                    className="w-full overflow-hidden rounded-xl border border-stroke-subtle"
+                >
+                    <ResultRow
+                        title="Chicken, broilers or fryers, breast, skinless, boneless, meat only, raw"
+                        detail="USDA 171077 · Foundation"
+                        metric="120 kcal"
+                        divider
+                        action={<Button variant="secondary" size="sm" label="Use this" />}
+                    />
+                    <ResultRow
+                        title="Milk chocolate chips"
+                        detail="Bakers Own · 7622210991254 · Open Food Facts"
+                        divider
+                        tags={<Tag tone="danger" label="Milk · Contains" />}
+                        action={<Button variant="secondary" size="sm" label="Use this product" />}
+                    />
+                    <ResultRow
+                        title="Louisiana hot sauce"
+                        detail="USDA 1909200 · Branded"
+                        metric="12 kcal"
+                        disabled
+                        tags={<Tag tone="warning" label="Not measured per gram" />}
+                        action={<Button variant="secondary" size="sm" label="Use this" disabled />}
+                    />
+                </View>
+            </Sample>
+
+            <Sample
+                title="Product card"
+                note="ProductCard · a product the search applied, its allergens grouped"
+            >
+                <View className="w-full">
+                    <ProductCard
+                        testID="components-showcase-product"
+                        code="7622210449283"
+                        title="Milk chocolate bar 100 g"
+                        detail="Cacao House · Open Food Facts · read today ·"
+                        action={<Button variant="secondary" size="sm" label="Change" />}
+                        groups={[
+                            {
+                                key: 'contains',
+                                label: 'Contains',
+                                tone: 'danger',
+                                items: ['Milk', 'Soybeans'],
+                            },
+                            {
+                                key: 'may',
+                                label: 'May contain',
+                                tone: 'warning',
+                                items: ['Tree nuts'],
+                            },
+                            {
+                                key: 'not-listed',
+                                label: 'Not listed',
+                                tone: 'neutral',
+                                display: 'text',
+                                items: ['Cereals containing gluten', 'Crustaceans', 'Eggs', 'Fish'],
+                            },
+                        ]}
+                        footnote="Matched from the name"
+                        footerAction={<Button variant="quiet" size="sm" label="Edit by hand" />}
+                    />
+                </View>
+            </Sample>
+
+            <Sample
+                title="Barcode cards"
+                note="BarcodeCard · the code drawn, what it is, what one scan counts"
+            >
+                <Stack space="sm" className="w-full">
+                    <BarcodeCard
+                        testID="components-showcase-barcode"
+                        code="5449000000996"
+                        kind="Supplier pack"
+                        symbology="EAN-13"
+                        scanLabel="One scan ="
+                        scanValue="2 kg"
+                        actions={
+                            <IconButton
+                                variant="ghost"
+                                size="sm"
+                                label="Remove"
+                                icon={<Icon name="close" size="sm" />}
+                            />
+                        }
+                    />
+                    <BarcodeCard
+                        code={null}
+                        placeholder="Made on save"
+                        kind="Kitchen label"
+                        kindTone="kitchen"
+                        note="The number is made when you save"
+                    />
+                    <BarcodeCard
+                        code="0400000000046"
+                        kind="Kitchen label"
+                        kindTone="kitchen"
+                        symbology="EAN-13"
+                        scanLabel="One scan ="
+                        scanValue="1 stock unit"
+                        actions={<Button variant="quiet" size="sm" label="Print label" />}
+                    />
+                </Stack>
+            </Sample>
+        </Stack>
+    );
+}
+
 type Shelf = 'all' | 'published' | 'draft' | 'review';
 
 const SHELF_COUNTS: Readonly<Record<Exclude<Shelf, 'all'>, number>> = {
@@ -1653,6 +1903,7 @@ export function ComponentsShowcaseScreen() {
                     <FeedbackSection />
                     <RecordPopupSection />
                     <FormBitsSection />
+                    <AssistSection />
                 </Stack>
             </View>
         </DensityProvider>

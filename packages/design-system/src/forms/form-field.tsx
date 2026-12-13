@@ -71,6 +71,8 @@ export interface FormFieldProps extends GridSpanProps {
     readonly labelHidden?: boolean | undefined;
     /** Supporting copy shown under the label and referenced by `aria-describedby`. */
     readonly hint?: string | undefined;
+    /** A small mark on the label's line, after the tip — `AiMark` on a field the assistant filled. */
+    readonly labelAside?: ReactNode;
     /**
      * Validation message. Its presence is what marks the control invalid.
      *
@@ -107,6 +109,7 @@ export function FormField({
     label,
     labelHidden = false,
     hint,
+    labelAside,
     error,
     warning,
     required = false,
@@ -188,6 +191,7 @@ export function FormField({
                             {...(testID === undefined ? {} : { testID: `${testID}-info` })}
                         />
                     )}
+                    {labelAside}
                 </View>
             )}
 

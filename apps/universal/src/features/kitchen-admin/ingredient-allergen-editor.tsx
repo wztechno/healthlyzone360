@@ -1,14 +1,11 @@
 import type {
     AllergenClass,
-    AllergenReferenceSelection,
-    AllergenContainment,
     IngredientAdmin,
     IngredientAllergenMapping,
 } from '@healthy360/api-client/contracts';
 import {
     Button,
     Callout,
-    Checkbox,
     FailureToast,
     Inline,
     Stack,
@@ -16,8 +13,7 @@ import {
     TextInputField,
     useToast,
 } from '@healthy360/design-system';
-import { useLocale } from '@healthy360/i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -27,15 +23,42 @@ import {
     useImportIngredientAllergenReference,
     useConfirmIngredientAllergensMutation,
 } from '../../data/kitchen-admin-hooks.ts';
-import { AllergenChoiceRow } from './allergen-choice-row.tsx';
+import type { AllergenAnswer } from './allergen-answer.ts';
+import { answerComplete, answerMappings } from './allergen-answer.ts';
+import { AllergenAnswerPanel } from './allergen-answer-panel.tsx';
 import type { AllergenChoice } from './allergen-choice-row.tsx';
 import { AllergenMappingList } from './allergen-mapping-list.tsx';
-import { AllergenReferencePicker } from './allergen-reference-picker.tsx';
 import { AllergenReferenceSource } from './allergen-reference-source.tsx';
-import { displayName } from './format.ts';
 import { serverFieldErrors } from './server-field-errors.ts';
 
-type Choice = AllergenChoice;
+/** The answer the stored set reads as: the classes by hand, "no allergens", or none yet. */
+function storedAnswer(ingredient: IngredientAdmin): AllergenAnswer | null {
+    if (ingredient.allergens.length > 0) {
+        return {
+            kind: 'hand',
+            none: false,
+            choices: new Map<string, AllergenChoice>(
+                ingredient.allergens.map((m) => [String(m.allergenCode), m.containment]),
+            ),
+            from: null,
+        };
+    }
+    if (ingredient.allergensAssessedClear === true) {
+        return { kind: 'hand', none: true, choices: new Map(), from: null };
+    }
+    return null;
+}
+
+/** One answer's set as a comparable key. */
+function answerKey(answer: AllergenAnswer | null): string {
+    if (answer?.kind === 'product') return `product:${answer.candidate.ref}`;
+    const mappings = answerMappings(answer);
+    if (mappings === null) return answer === null ? 'none-yet' : 'open';
+    return mappings
+        .map((entry) => `${entry.code}:${entry.containment}`)
+        .sort()
+        .join(',');
+}
 
 export interface IngredientAllergenEditorProps {
     readonly ingredient: IngredientAdmin;
@@ -70,19 +93,14 @@ export function IngredientAllergenEditor({
     hideUnassessed = false,
 }: IngredientAllergenEditorProps) {
     const { t } = useTranslation();
-    const { locale } = useLocale();
     const toast = useToast();
     const save = useSetIngredientAllergensMutation();
     const importReference = useImportIngredientAllergenReference();
-    const [selection, setSelection] = useState<AllergenReferenceSelection | undefined>();
     const confirm = useConfirmIngredientAllergensMutation();
     const [evidence, setEvidence] = useState('');
     const [supplierEvidence, setSupplierEvidence] = useState('');
     // The classes the last save sent, in order: `mappings.2.…` in a refusal is the third of these.
     const [sentCodes, setSentCodes] = useState<readonly string[]>([]);
-    // A barcode found the product and it declares nothing: the fourteen boxes fold into one ticked
-    // "no allergens" box, as on the new-ingredient form. Unticking it brings them back.
-    const [nothingDeclared, setNothingDeclared] = useState(false);
     const needsSupplier = ingredient.allergens.some(
         (mapping) =>
             mapping.verification === 'requires_supplier_confirmation' &&
@@ -91,24 +109,10 @@ export function IngredientAllergenEditor({
     );
 
     const stored = new Map(ingredient.allergens.map((m) => [String(m.allergenCode), m]));
-    const [draft, setDraft] = useState<ReadonlyMap<string, Choice>>(
-        () => new Map(ingredient.allergens.map((m) => [String(m.allergenCode), m.containment])),
-    );
-
-    const active = classes.filter((entry) => entry.isActive || draft.has(String(entry.code)));
-    const chosen = [...draft].filter(([, choice]) => choice !== 'none');
-    const dirty =
-        chosen.length !== stored.size ||
-        chosen.some(([code, choice]) => stored.get(code)?.containment !== choice);
+    const initial = useMemo(() => storedAnswer(ingredient), [ingredient]);
+    const [answer, setAnswer] = useState<AllergenAnswer | null>(initial);
+    const dirty = answerKey(answer) !== answerKey(initial);
     const assessed = ingredient.allergens.length > 0 || ingredient.allergensAssessedClear === true;
-    // Allergens found for the kitchen — by the master list or the reference lookup — are the
-    // record; the boxes would only offer to undo it.
-    const fromLookup = ingredient.allergens.some(
-        (mapping) =>
-            mapping.lookupSource != null ||
-            mapping.source === 'master_list' ||
-            mapping.source === 'inferred',
-    );
 
     useEffect(() => {
         onDirtyChange?.(dirty);
@@ -117,15 +121,30 @@ export function IngredientAllergenEditor({
     useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
     const onSave = () => {
+        if (answer?.kind === 'product') {
+            const token = answer.candidate.selection_token;
+            if (token === null || ingredient.allergenReviewToken == null) return;
+            importReference.mutate({
+                ingredientId: ingredient.id,
+                request: {
+                    selectionToken: token,
+                    reviewToken: ingredient.allergenReviewToken,
+                    confirmed: true,
+                },
+            });
+            return;
+        }
+        const answered = answerMappings(answer);
+        if (answered === null) return;
         const mappings: IngredientAllergenMapping[] = [];
-        for (const entry of active) {
+        for (const entry of classes) {
             const code = String(entry.code);
-            const choice = draft.get(code) ?? 'none';
-            if (choice === 'none') continue;
+            const found = answered.find((item) => item.code === code);
+            if (found === undefined) continue;
             const previous = stored.get(code);
             mappings.push({
                 allergenCode: entry.code,
-                containment: choice,
+                containment: found.containment,
                 marketScope: previous?.marketScope ?? [],
                 verification: previous?.verification ?? 'operator_confirmed',
                 sourceNote: previous?.sourceNote ?? null,
@@ -149,23 +168,6 @@ export function IngredientAllergenEditor({
         );
     };
 
-    const namesOf = (containment: AllergenContainment): string =>
-        active
-            .filter((entry) => draft.get(String(entry.code)) === containment)
-            .map((entry) => displayName(entry.name, locale).value)
-            .join(t('kitchen:allergenBoard.summaryJoin'));
-    const containsNames = namesOf('contains');
-    const mayNames = namesOf('may_contain');
-    const summary =
-        [
-            containsNames === ''
-                ? null
-                : t('kitchen:allergenBoard.summaryContains', { names: containsNames }),
-            mayNames === '' ? null : t('kitchen:allergenBoard.mayContain', { allergen: mayNames }),
-        ]
-            .filter((part): part is string => part !== null)
-            .join(t('kitchen:recordView.metaSeparator')) || t('kitchen:allergenBoard.summaryNone');
-
     const failure = toFailure(save.error ?? confirm.error ?? importReference.error);
     // What the server refused, put on the fields it named (BUG-06). No issue banner here, so the
     // callout stays and carries only what no field shows.
@@ -187,69 +189,20 @@ export function IngredientAllergenEditor({
             fieldId: 'allergen-supplier-evidence',
         },
     });
-    const mappingFlag = (code: string): { readonly error?: string } => {
-        const index = sentCodes.indexOf(code);
-        if (index < 0) return {};
-        const at = `mappings.${String(index)}`;
-        const error =
-            server.errorFor(`${at}.containment`) ?? server.errorFor(`${at}.allergen_code`);
-        return error === undefined ? {} : { error };
-    };
+    // A class the server refused, named in the strip under the panel.
+    const refusedClass = sentCodes
+        .map(
+            (_, index) =>
+                server.errorFor(`mappings.${String(index)}.containment`) ??
+                server.errorFor(`mappings.${String(index)}.allergen_code`),
+        )
+        .find((message) => message !== undefined);
 
     return (
         <Stack space="sm" testID="kitchen-ingredient-mapping">
             {ingredient.allergenReviewRequired ? (
                 <Callout tone="warning" title={t('kitchen:nutritionLookup.reviewChanged')} />
             ) : null}
-            {/* Once the set is recorded the lookup has done its job; it comes back only when a
-                changed nutrition reference asks for the allergens to be looked at again. */}
-            {ingredient.nutritionDerivedFromVersionId === null &&
-            (!assessed || ingredient.allergenReviewRequired) ? (
-                <AllergenReferencePicker
-                    name={ingredient.name.en}
-                    classes={classes}
-                    value={selection}
-                    onChange={setSelection}
-                    disabled={
-                        dirty || save.isPending || confirm.isPending || importReference.isPending
-                    }
-                    onNothingDeclared={() => setNothingDeclared(true)}
-                />
-            ) : null}
-            {selection === undefined ? null : (
-                <Button
-                    testID="allergen-reference-import"
-                    label={t('kitchen:allergenLookup.import')}
-                    loading={importReference.isPending}
-                    disabled={
-                        dirty ||
-                        save.isPending ||
-                        confirm.isPending ||
-                        importReference.isPending ||
-                        !selection.confirmed ||
-                        selection.candidate.selection_token === null ||
-                        ingredient.allergenReviewToken == null
-                    }
-                    onPress={() => {
-                        if (
-                            selection.candidate.selection_token === null ||
-                            ingredient.allergenReviewToken == null
-                        )
-                            return;
-                        importReference.mutate(
-                            {
-                                ingredientId: ingredient.id,
-                                request: {
-                                    selectionToken: selection.candidate.selection_token,
-                                    reviewToken: ingredient.allergenReviewToken,
-                                    confirmed: true,
-                                },
-                            },
-                            { onSuccess: () => setSelection(undefined) },
-                        );
-                    }}
-                />
-            )}
             {assessed || hideUnassessed ? null : (
                 <Callout
                     testID="kitchen-ingredient-mapping-unassessed"
@@ -362,49 +315,19 @@ export function IngredientAllergenEditor({
                     }
                 />
             )}
-            {fromLookup ? null : nothingDeclared && chosen.length === 0 ? (
-                <Checkbox
-                    testID="kitchen-ingredient-mapping-none"
-                    label={t('kitchen:allergens.createNone')}
-                    checked
-                    onChange={() => setNothingDeclared(false)}
-                />
-            ) : (
-                <Stack space="xs">
-                    {/* What the rows below add up to, so the set can be read before it is saved. */}
-                    <View className="items-end">
-                        <Text
-                            testID="kitchen-ingredient-mapping-summary"
-                            variant="label"
-                            tone={chosen.length === 0 ? 'secondary' : 'warning'}
-                        >
-                            {summary}
-                        </Text>
-                    </View>
-                    <View
-                        testID="kitchen-ingredient-mapping-grid"
-                        nativeID="kitchen-ingredient-mapping-grid"
-                        className="flex-row flex-wrap gap-x-5 gap-y-1.5"
-                    >
-                        {active.map((entry) => {
-                            const code = String(entry.code);
-                            return (
-                                <AllergenChoiceRow
-                                    key={code}
-                                    testID={`kitchen-ingredient-mapping-${code}`}
-                                    nativeID={`kitchen-ingredient-mapping-${code}`}
-                                    name={displayName(entry.name, locale).value}
-                                    value={draft.get(code) ?? 'none'}
-                                    {...mappingFlag(code)}
-                                    onChange={(choice) => {
-                                        setDraft((current) => new Map(current).set(code, choice));
-                                    }}
-                                />
-                            );
-                        })}
-                    </View>
-                </Stack>
-            )}
+            <AllergenAnswerPanel
+                name={ingredient.name.en}
+                classes={classes}
+                value={answer}
+                onChange={setAnswer}
+                autoSearch={
+                    assessed || ingredient.nutritionDerivedFromVersionId !== null
+                        ? null
+                        : ingredient.name.en
+                }
+                disabled={save.isPending || confirm.isPending || importReference.isPending}
+                {...(refusedClass === undefined ? {} : { error: refusedClass })}
+            />
 
             <FailureToast
                 failure={failure}
@@ -413,28 +336,19 @@ export function IngredientAllergenEditor({
                 body={server.unplaced ?? failure?.message}
             />
 
-            {fromLookup ? null : (
+            {dirty && answerComplete(answer) ? (
                 <Inline justify="end">
                     <Button
                         testID="kitchen-ingredient-mapping-save"
                         variant="primary"
                         size="sm"
-                        loading={save.isPending}
-                        disabled={
-                            save.isPending ||
-                            importReference.isPending ||
-                            confirm.isPending ||
-                            (!dirty && assessed)
-                        }
-                        label={
-                            chosen.length === 0
-                                ? t('kitchen:allergens.confirmNone')
-                                : t('kitchen:allergens.save')
-                        }
+                        loading={save.isPending || importReference.isPending}
+                        disabled={save.isPending || importReference.isPending || confirm.isPending}
+                        label={t('kitchen:newIngredient.allergens.save')}
                         onPress={onSave}
                     />
                 </Inline>
-            )}
+            ) : null}
         </Stack>
     );
 }

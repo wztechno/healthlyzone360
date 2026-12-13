@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Healthy360\AccessControl\Database\Seeders\AccessControlSeeder;
+use Healthy360\Ingredients\Services\IngredientDietService;
 use Healthy360\Organisations\Database\Seeders\OrganisationTypeSeeder;
 use Healthy360\Recipes\Tests\Fixtures\RecipeWorld;
 use Healthy360\ReferenceData\Database\Seeders\ReferenceDataSeeder;
@@ -588,4 +589,57 @@ it('keeps the cost block behind the cost permission', function (): void {
     ], RecipeWorld::headers($viewer))
         ->assertOk()
         ->assertJsonPath('data.computed_cost', null);
+});
+
+/*
+|--------------------------------------------------------------------------
+| The diets
+|--------------------------------------------------------------------------
+|
+| A recipe fits a diet only when every ingredient does; one nobody has assessed
+| withholds them all and is named.
+|
+*/
+
+it('gives a recipe the diets every ingredient shares', function (): void {
+    $diets = app(IngredientDietService::class);
+    $lentils = RecipeWorld::mappedIngredient($this->kitchen->organisation, 'Diet lentils', 'sesame');
+    $oil = RecipeWorld::mappedIngredient($this->kitchen->organisation, 'Diet oil', 'sesame');
+    $diets->replace($lentils, ['vegan', 'vegetarian', 'gluten_free'], IngredientDietService::SOURCE_OPERATOR);
+    $diets->replace($oil, ['vegan', 'vegetarian', 'keto'], IngredientDietService::SOURCE_OPERATOR);
+
+    $preview = fn (array $ingredients) => $this->postJson('/api/v1/catalogue/recipes/roll-up-preview', [
+        'recipe_id' => null,
+        'servings' => 1,
+        'lines' => array_map(fn ($ingredient): array => ['ingredient_id' => $ingredient->getKey(), 'quantity' => '100', 'unit_id' => $this->grams], $ingredients),
+    ], $this->headers)->assertOk();
+
+    $preview([$lentils, $oil])
+        ->assertJsonPath('data.diet_classifications', ['vegetarian', 'vegan'])
+        ->assertJsonPath('data.ingredients_without_diets', []);
+
+    // One ingredient that is not vegan takes vegan off the recipe.
+    $chicken = RecipeWorld::mappedIngredient($this->kitchen->organisation, 'Diet chicken', 'sesame');
+    $diets->replace($chicken, ['keto'], IngredientDietService::SOURCE_OPERATOR);
+
+    $preview([$lentils, $oil, $chicken])->assertJsonPath('data.diet_classifications', []);
+
+    // One nobody has assessed withholds everything and is named.
+    $unknown = RecipeWorld::mappedIngredient($this->kitchen->organisation, 'Diet unknown', 'sesame');
+
+    $preview([$lentils, $oil, $unknown])
+        ->assertJsonPath('data.diet_classifications', [])
+        ->assertJsonPath('data.ingredients_without_diets', [(string) $unknown->getKey()]);
+});
+
+it('drops a free-from diet the recipe allergens contradict', function (): void {
+    $diets = app(IngredientDietService::class);
+    $flour = RecipeWorld::mappedIngredient($this->kitchen->organisation, 'Diet flour', 'gluten');
+    $diets->replace($flour, ['vegan', 'gluten_free'], IngredientDietService::SOURCE_OPERATOR);
+
+    $this->postJson('/api/v1/catalogue/recipes/roll-up-preview', [
+        'recipe_id' => null,
+        'servings' => 1,
+        'lines' => [['ingredient_id' => $flour->getKey(), 'quantity' => '100', 'unit_id' => $this->grams]],
+    ], $this->headers)->assertOk()->assertJsonPath('data.diet_classifications', ['vegan']);
 });

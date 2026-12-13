@@ -1,233 +1,131 @@
 import type {
     IngredientAssistSuggestion,
     NutritionReferenceCandidate,
-    NutritionReferenceSelection,
 } from '@healthy360/api-client/contracts';
 import {
+    Badge,
     Button,
     Callout,
-    Checkbox,
-    FailureToast,
+    Icon,
     Inline,
-    ListItem,
+    MatchCard,
+    ResultRow,
     Stack,
     Tag,
     Text,
     TextInputField,
 } from '@healthy360/design-system';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
-import { toFailure } from '../../data/hooks.ts';
 import { useNutritionReferenceSearch } from '../../data/kitchen-admin-hooks.ts';
+import { plainRef } from './allergen-answer.ts';
 
 /** `saturated_fat` → `saturatedFat`: the provider's ids are snake case, the catalogue's keys are not. */
 export function nutrientKey(id: string): string {
     return `nutrition:nutrients.${id.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())}`;
 }
 
+/** The USDA food the nutrition figures come from, and who chose it. */
+export interface NutritionMatch {
+    readonly candidate: NutritionReferenceCandidate;
+    readonly how: 'matched' | 'picked';
+}
+
+export interface NutritionMatchPanelProps {
+    readonly name: string;
+    readonly value: NutritionMatch | null;
+    readonly onChange: (next: NutritionMatch | null) => void;
+    /** The assistant's run of the USDA search, standing in for one until the reader searches. */
+    readonly suggestion?: NonNullable<IngredientAssistSuggestion['nutrition']> | undefined;
+    readonly searching?: boolean | undefined;
+    /** Run the search by itself for this name — the assistant could not. */
+    readonly autoSearch?: string | null | undefined;
+    /** What a saved record already holds, drawn as the match until another is picked. */
+    readonly saved?: { readonly title: string; readonly detail: string } | undefined;
+    readonly error?: string | undefined;
+    readonly disabled?: boolean | undefined;
+}
+
+/** Usable first, then the provider's order. */
+function usableFirst(
+    candidates: readonly NutritionReferenceCandidate[],
+): NutritionReferenceCandidate[] {
+    return [...candidates].sort((a, b) => Number(b.suitable) - Number(a.suitable));
+}
+
+export function energyOf(candidate: NutritionReferenceCandidate): number | null {
+    const energy = candidate.nutrition_per_100g.amounts.find(
+        (amount) => amount.nutrient_id === 'energy',
+    );
+    return energy === undefined ? null : Math.round(energy.value);
+}
+
 /**
- * The USDA lookup a new food ingredient takes its nutrition from.
+ * The USDA food an ingredient takes its nutrition from (New ingredient boards, 2026-12-06).
  *
- * One search row, then the matches as one-line rows in a framed list — name, source, energy, and a
- * Select at the end. A match that cannot be used stays in the list, dimmed and saying what it is
- * missing, below the ones that can: hiding it would leave a reader wondering why the obvious "Lentils,
- * dry" never appeared. Once one is chosen the list folds down to that row, the confirmation and a
- * Change, which is the whole of what is left to decide.
- *
- * The ingredient assistant can hand it a `suggestion`: the USDA search it already ran, the match it
- * would pick and how that match relates to the typed name. Those candidates stand in for a search
- * until the cook runs their own. The preparation-state confirmation stays the cook's either way.
+ * The search the assistant ran applies its best match by itself — no tick to confirm. What it
+ * applied is a `MatchCard` saying "USDA", never "AI": the figures are the source's. Change lists
+ * the other matches with the one in use marked; with no match yet, the search row and its rows.
  */
 export function NutritionReferencePicker({
     name,
     value,
-    valueCandidate,
-    suggestion,
-    onRename,
     onChange,
-}: {
-    readonly name: string;
-    readonly value: NutritionReferenceSelection | undefined;
-    /** The record behind `value`, so a selection carried across a rename still draws its row. */
-    readonly valueCandidate?: NutritionReferenceCandidate | undefined;
-    readonly suggestion?: NonNullable<IngredientAssistSuggestion['nutrition']> | undefined;
-    /** "Update ingredient name" — the cook edits the name; nothing renames by itself. */
-    readonly onRename?: (() => void) | undefined;
-    readonly onChange: (
-        value: NutritionReferenceSelection | undefined,
-        candidate?: NutritionReferenceCandidate,
-    ) => void;
-}) {
+    suggestion,
+    searching = false,
+    autoSearch = null,
+    saved,
+    error,
+    disabled = false,
+}: NutritionMatchPanelProps) {
     const { t } = useTranslation();
-    const [query, setQuery] = useState(name);
     const search = useNutritionReferenceSearch();
-    const failure = toFailure(search.error);
+    const [query, setQuery] = useState('');
+    const [showResults, setShowResults] = useState(false);
+    const [showOthers, setShowOthers] = useState(false);
+    const typed = query.trim() === '' ? name.trim() : query.trim();
 
-    const choose = (candidate: NutritionReferenceCandidate) =>
-        onChange(
-            { ref: candidate.ref, sourceHash: candidate.source_hash, confirmed: false },
-            candidate,
-        );
-    const run = () => {
-        if (query.trim().length >= 2 && !search.isPending) search.mutate(query.trim());
+    const run = (forQuery = typed) => {
+        if (search.isPending || forQuery.length < 2) return;
+        search.mutate(forQuery);
     };
 
-    const isChosen = (candidate: NutritionReferenceCandidate) =>
-        value?.ref === candidate.ref && value.sourceHash === candidate.source_hash;
-    const listed = search.data ?? suggestion?.candidates;
-    const chosen =
-        listed?.find(isChosen) ??
-        (valueCandidate !== undefined && isChosen(valueCandidate) ? valueCandidate : undefined);
-    // Usable matches first; the order within each group is the provider's relevance.
-    const candidates =
-        chosen !== undefined
-            ? [chosen]
-            : [...(listed ?? [])].sort((a, b) => Number(b.suitable) - Number(a.suitable));
-    const picked =
-        search.data === undefined && suggestion?.pick != null
-            ? suggestion.candidates[suggestion.pick]
-            : undefined;
-    /*
-     * How the assistant's pick sits against the typed name. Extra detail ("cooked, boiled") is a
-     * question, not an error: it asks whether that is what the kitchen buys. A different food is a
-     * warning, and the pick is never preselected for it — the cook chooses from the list.
-     */
-    const relationNotice =
-        picked === undefined
-            ? null
-            : suggestion?.relation === 'different' && value === undefined
-              ? ('different' as const)
-              : suggestion?.relation === 'more_specific' && value?.ref === picked.ref
-                ? ('more_specific' as const)
-                : null;
+    useEffect(() => {
+        if (autoSearch === null || autoSearch.trim().length < 2) return;
+        if (search.variables === autoSearch.trim()) return;
+        run(autoSearch.trim());
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per name, not per render
+    }, [autoSearch]);
 
-    return (
-        <Stack space="sm" testID="nutrition-reference-picker">
-            {chosen !== undefined ? null : (
-                <Inline space="xs" align="end" wrap={false}>
-                    <View className="max-w-field flex-1">
-                        <TextInputField
-                            testID="nutrition-reference-query"
-                            label={t('kitchen:nutritionLookup.query')}
-                            value={query}
-                            onChangeText={setQuery}
-                            onSubmitEditing={run}
-                            returnKeyType="search"
-                            maxLength={150}
-                        />
-                    </View>
-                    {/* `Button` holds itself to the top (`self-start`); the wrapper is what the row
-                        lines up with the input box. */}
-                    <View>
-                        <Button
-                            testID="nutrition-reference-search"
-                            variant="secondary"
-                            label={t('kitchen:nutritionLookup.search')}
-                            loading={search.isPending}
-                            disabled={query.trim().length < 2 || search.isPending}
-                            onPress={run}
-                        />
-                    </View>
-                </Inline>
-            )}
+    const listed = usableFirst(search.data ?? suggestion?.candidates ?? []);
+    const inUse = value?.candidate.ref ?? null;
+    const lookedFor = search.variables ?? name.trim();
 
-            {relationNotice === null || picked === undefined ? null : (
-                <Callout
-                    testID={`nutrition-reference-relation-${relationNotice}`}
-                    tone="warning"
-                    icon="sparkle"
-                    title={t(
-                        relationNotice === 'different'
-                            ? 'kitchen:assist.relationDifferent'
-                            : 'kitchen:assist.relationMoreSpecific',
-                        { match: picked.label },
-                    )}
-                    {...(suggestion?.reason == null ? {} : { body: suggestion.reason })}
-                    actions={
-                        <>
-                            {onRename === undefined ? null : (
-                                <Button
-                                    testID="nutrition-reference-rename"
-                                    size="sm"
-                                    variant="secondary"
-                                    label={t('kitchen:assist.updateName')}
-                                    onPress={onRename}
-                                />
-                            )}
-                            {relationNotice === 'more_specific' ? (
-                                <Button
-                                    testID="nutrition-reference-choose-another"
-                                    size="sm"
-                                    variant="ghost"
-                                    label={t('kitchen:assist.chooseAnother')}
-                                    onPress={() => onChange(undefined)}
-                                />
-                            ) : null}
-                        </>
-                    }
-                />
-            )}
-
-            <FailureToast
-                failure={failure}
-                testID="nutrition-reference-error"
-                title={t(
-                    failure?.code === 'nutrition.provider_configuration'
-                        ? 'kitchen:nutritionLookup.configuration'
-                        : 'kitchen:nutritionLookup.unavailable',
-                )}
-                body={failure?.message}
-            />
-            {!search.isPending && !search.isError && search.data?.length === 0 ? (
-                <Callout
-                    testID="nutrition-reference-empty"
-                    tone="warning"
-                    title={t('kitchen:nutritionLookup.noMatches')}
-                    body={t('kitchen:nutritionLookup.tryShorter')}
-                />
-            ) : null}
-            {/* Matches came back, but not one can be chosen — every Select is dimmed, and the way
-                out is a different search ("pepper sauce" rather than a brand's own name). */}
-            {chosen === undefined &&
-            candidates.length > 0 &&
-            candidates.every((candidate) => !candidate.suitable) ? (
-                <Callout
-                    testID="nutrition-reference-none-usable"
-                    tone="warning"
-                    title={t('kitchen:nutritionLookup.unsuitable')}
-                    body={t('kitchen:nutritionLookup.tryShorter')}
-                />
-            ) : null}
-
-            {candidates.length === 0 ? null : (
-                <View className="overflow-hidden rounded-md border border-stroke">
-                    {candidates.map((candidate, index) => {
-                        const energy = candidate.nutrition_per_100g.amounts.find(
-                            (amount) => amount.nutrient_id === 'energy',
-                        );
-                        const selected = isChosen(candidate);
-                        return (
-                            <ListItem
-                                key={candidate.ref}
-                                testID={`nutrition-reference-${candidate.ref}`}
-                                title={candidate.label}
-                                selected={selected}
-                                disabled={!candidate.suitable}
-                                divider={index < candidates.length - 1}
-                                meta={
-                                    <>
-                                        {candidate === picked ? (
-                                            <Tag
-                                                testID="nutrition-reference-ai-pick"
-                                                tone="info"
-                                                label={t('kitchen:assist.aiPick')}
-                                            />
-                                        ) : null}
-                                        {/* One tag per blocker. A branded sauce is usually listed per
-                                            ml, and a row that only named its missing nutrients hid
-                                            that — or read "Missing" with nothing after it. */}
+    const rows = (candidates: readonly NutritionReferenceCandidate[]) =>
+        candidates.length === 0 ? null : (
+            <View className="overflow-hidden rounded-xl border border-stroke-subtle">
+                {candidates.map((candidate, index) => {
+                    const kcal = energyOf(candidate);
+                    const selected = inUse === candidate.ref;
+                    const clean =
+                        !candidate.unsupported_basis && candidate.missing_nutrients.length === 0;
+                    return (
+                        <ResultRow
+                            key={candidate.ref}
+                            testID={`nutrition-reference-${candidate.ref}`}
+                            title={candidate.label}
+                            selected={selected}
+                            disabled={!candidate.suitable}
+                            divider={index < candidates.length - 1}
+                            detail={t('kitchen:newIngredient.nutrition.rowDetail', {
+                                ref: plainRef(candidate.ref),
+                                type: candidate.data_type,
+                            })}
+                            tags={
+                                clean ? undefined : (
+                                    <Inline space="xs" wrap>
                                         {candidate.unsupported_basis ? (
                                             <Tag
                                                 testID={`nutrition-reference-basis-${candidate.ref}`}
@@ -246,54 +144,181 @@ export function NutritionReferencePicker({
                                                 })}
                                             />
                                         )}
-                                        <Text variant="caption" tone="secondary">
-                                            {[candidate.brand, candidate.data_type, candidate.ref]
-                                                .filter(Boolean)
-                                                .join(' · ')}
-                                        </Text>
-                                    </>
-                                }
-                                metric={
-                                    energy === undefined ? undefined : (
-                                        <Text variant="mono" tone="secondary">
-                                            {`${String(Math.round(energy.value))} ${energy.unit}`}
-                                        </Text>
-                                    )
-                                }
-                                trailing={
-                                    selected ? (
-                                        <Button
-                                            testID="nutrition-reference-change"
-                                            size="sm"
-                                            variant="ghost"
-                                            label={t('common:action.change')}
-                                            onPress={() => onChange(undefined)}
-                                        />
-                                    ) : (
-                                        <Button
-                                            testID={`nutrition-reference-select-${candidate.ref}`}
-                                            size="sm"
-                                            variant="secondary"
-                                            label={t('common:action.select')}
-                                            disabled={!candidate.suitable}
-                                            onPress={() => choose(candidate)}
-                                        />
-                                    )
-                                }
-                            />
-                        );
-                    })}
-                </View>
-            )}
+                                    </Inline>
+                                )
+                            }
+                            {...(kcal === null ? {} : { metric: `${String(kcal)} kcal` })}
+                            action={
+                                selected ? (
+                                    <Badge
+                                        testID={`nutrition-reference-in-use-${candidate.ref}`}
+                                        variant="label"
+                                        tone="success"
+                                        label={t('kitchen:newIngredient.nutrition.inUse')}
+                                    />
+                                ) : (
+                                    <Button
+                                        testID={`nutrition-reference-select-${candidate.ref}`}
+                                        size="sm"
+                                        variant="secondary"
+                                        label={t('kitchen:newIngredient.nutrition.useThis')}
+                                        disabled={disabled || !candidate.suitable}
+                                        onPress={() => {
+                                            setShowResults(false);
+                                            setShowOthers(false);
+                                            onChange({ candidate, how: 'picked' });
+                                        }}
+                                    />
+                                )
+                            }
+                        />
+                    );
+                })}
+            </View>
+        );
 
-            {value === undefined ? null : (
-                <Checkbox
-                    testID="nutrition-reference-confirm"
-                    label={t('kitchen:nutritionLookup.confirmPreparation')}
-                    checked={value.confirmed}
-                    onChange={(confirmed) => onChange({ ...value, confirmed }, chosen)}
+    const errorLine =
+        error === undefined ? null : (
+            <Text testID="nutrition-reference-error-line" variant="caption" tone="danger">
+                {error}
+            </Text>
+        );
+
+    const changeButton = (
+        <Button
+            testID="nutrition-reference-change"
+            iconStart={<Icon name="searchLens" size="sm" />}
+            size="sm"
+            variant="secondary"
+            label={t('common:action.change')}
+            disabled={disabled}
+            onPress={() => {
+                setShowResults(true);
+            }}
+        />
+    );
+
+    if (value !== null && !showResults) {
+        const kcal = energyOf(value.candidate);
+        const others = listed.filter((candidate) => candidate.ref !== value.candidate.ref);
+        return (
+            <Stack space="xs" testID="nutrition-reference-picker">
+                <MatchCard
+                    testID="nutrition-reference-match"
+                    title={value.candidate.label}
+                    detail={t('kitchen:newIngredient.nutrition.matchDetail', {
+                        ref: plainRef(value.candidate.ref),
+                        type: value.candidate.data_type,
+                        kcal: kcal === null ? '—' : String(kcal),
+                        how: t(
+                            value.how === 'matched'
+                                ? 'kitchen:newIngredient.nutrition.matchedFromName'
+                                : 'kitchen:newIngredient.nutrition.pickedByYou',
+                        ),
+                    })}
+                    action={changeButton}
                 />
-            )}
+                {others.length === 0 ? null : (
+                    <View>
+                        <Button
+                            testID="nutrition-reference-others"
+                            variant="quiet"
+                            size="sm"
+                            iconEnd={
+                                <Icon name={showOthers ? 'chevronUp' : 'chevronDown'} size="sm" />
+                            }
+                            label={
+                                showOthers
+                                    ? t('kitchen:newIngredient.nutrition.hideMatches')
+                                    : t('kitchen:newIngredient.nutrition.otherMatches', {
+                                          count: others.length,
+                                      })
+                            }
+                            onPress={() => {
+                                setShowOthers((open) => !open);
+                            }}
+                        />
+                    </View>
+                )}
+                {showOthers ? rows(listed) : null}
+            </Stack>
+        );
+    }
+
+    if (value === null && saved !== undefined && !showResults) {
+        return (
+            <Stack space="xs" testID="nutrition-reference-picker">
+                <MatchCard
+                    testID="nutrition-reference-match"
+                    title={saved.title}
+                    detail={saved.detail}
+                    action={changeButton}
+                />
+            </Stack>
+        );
+    }
+
+    const down = search.isError;
+    return (
+        <Stack space="sm" testID="nutrition-reference-picker">
+            <Inline space="xs" align="end" wrap={false}>
+                <View className="max-w-field flex-1">
+                    <TextInputField
+                        testID="nutrition-reference-query"
+                        size="sm"
+                        label={t('kitchen:newIngredient.nutrition.query')}
+                        placeholder={t('kitchen:newIngredient.nutrition.queryPlaceholder')}
+                        value={query === '' ? name : query}
+                        disabled={disabled}
+                        onChangeText={setQuery}
+                        onSubmitEditing={() => {
+                            run();
+                        }}
+                        returnKeyType="search"
+                        maxLength={150}
+                    />
+                </View>
+                <View>
+                    <Button
+                        testID="nutrition-reference-search"
+                        variant="secondary"
+                        size="sm"
+                        iconStart={<Icon name="searchLens" size="sm" />}
+                        label={t('kitchen:nutritionLookup.search')}
+                        loading={search.isPending || searching}
+                        disabled={disabled || typed.length < 2 || search.isPending}
+                        onPress={() => {
+                            run();
+                        }}
+                    />
+                </View>
+            </Inline>
+            {down ? (
+                <Callout
+                    testID="nutrition-reference-down"
+                    tone="warning"
+                    title={t('kitchen:newIngredient.nutrition.down')}
+                    actions={
+                        <Button
+                            testID="nutrition-reference-retry"
+                            variant="secondary"
+                            size="sm"
+                            label={t('kitchen:newIngredient.ai.retry')}
+                            onPress={() => {
+                                run(search.variables ?? typed);
+                            }}
+                        />
+                    }
+                />
+            ) : search.data?.length === 0 ? (
+                <Callout
+                    testID="nutrition-reference-empty"
+                    tone="warning"
+                    title={t('kitchen:newIngredient.nutrition.none', { query: lookedFor })}
+                />
+            ) : null}
+            {rows(listed)}
+            {errorLine}
         </Stack>
     );
 }

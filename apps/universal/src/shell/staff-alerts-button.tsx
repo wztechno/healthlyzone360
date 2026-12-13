@@ -50,6 +50,7 @@ const ROW_ICONS: Readonly<Record<StaffAlertType, IconName>> = {
     delivery_closed_unmoved: 'calendar',
     batch_stuck: 'clock',
     customer_cancelled: 'ban',
+    stock_low: 'alert',
 };
 
 /**
@@ -79,6 +80,7 @@ const ROW_TONES: Readonly<Record<StaffAlertType, AlertTone>> = {
     delivery_closed_unmoved: 'warning',
     batch_stuck: 'warning',
     customer_cancelled: 'info',
+    stock_low: 'warning',
 };
 
 const TONE_ROW: Readonly<Record<AlertTone, string>> = {
@@ -102,6 +104,7 @@ function localDay(date: Date): string {
 /** Where an alert about something other than an order opens. `{id}` is the alert's subject. */
 const PAGES: Partial<Readonly<Record<StaffAlertType, string>>> = {
     stock_expiring: '/kitchen/stock',
+    stock_low: '/kitchen/stock',
     temperature_out_of_range: '/kitchen/temperature-logs',
     short_hand_in: '/kitchen/order-desk/cash?tab=handins',
     short_close: '/kitchen/order-desk/cash?tab=close',

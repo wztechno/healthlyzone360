@@ -7,10 +7,15 @@ import type {
 import { IngredientId } from '@healthy360/domain-types';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type * as ReactModule from 'react';
+import { useState } from 'react';
 
 import { kitchenManagerSession } from '../../testing/session-fixtures.ts';
 import { renderStubScreen } from '../../testing/stub-screen.tsx';
-import { IngredientBarcodesSection } from './ingredient-barcodes-section.tsx';
+import {
+    IngredientBarcodesSection,
+    PendingIngredientBarcodesSection,
+} from './ingredient-barcodes-section.tsx';
+import type { PendingIngredientBarcode } from './ingredient-barcodes-section.tsx';
 import { IngredientBarcodeLabelScreen } from './screens/ingredient-barcode-label-screen.tsx';
 
 /**
@@ -93,7 +98,7 @@ describe('the ingredient barcodes section', () => {
             expect(screen.getByTestId('kitchen-ingredient-barcode-barcode-1')).toBeTruthy();
         });
         expect(screen.getByText(/4006381333931/)).toBeTruthy();
-        expect(screen.getByText('Supplier')).toBeTruthy();
+        expect(screen.getByText('Supplier pack')).toBeTruthy();
         expect(screen.getByText(/One scan = 5/)).toBeTruthy();
         expect(screen.getByTestId('kitchen-ingredient-barcode-generate')).toBeTruthy();
     });
@@ -120,11 +125,87 @@ describe('the ingredient barcodes section', () => {
         await waitFor(() => {
             expect(screen.getByTestId('kitchen-ingredient-barcode-barcode-1-print')).toBeTruthy();
         });
-        expect(screen.getByText('Kitchen')).toBeTruthy();
+        expect(screen.getByText('Kitchen label')).toBeTruthy();
         expect(screen.queryByTestId('kitchen-ingredient-barcode-generate')).toBeNull();
     });
 
-    it('links a typed code on Enter, and words a refusal by its reason', async () => {
+    it('makes the kitchen code with the pack size in the box, and leaves a typed code alone', async () => {
+        const sent: AddIngredientBarcodeRequest[] = [];
+        await renderStubScreen(
+            <IngredientBarcodesSection ingredientId={FLOUR} defaultUnit="kg" canManage />,
+            {
+                session: kitchenManagerSession(),
+                repositories: {
+                    kitchenOps: {
+                        listIngredientBarcodes: async () => [],
+                        addIngredientBarcode: async (_id, request) => {
+                            sent.push(request);
+                            return barcode({
+                                gtin: '00400000000015',
+                                origin: 'system',
+                                packQuantity: '5.0000',
+                            });
+                        },
+                    },
+                },
+            },
+        );
+
+        await waitFor(() => {
+            expect(screen.getByTestId('kitchen-ingredient-barcode-generate')).toBeTruthy();
+        });
+        await act(async () => {
+            fireEvent.changeText(
+                screen.getByTestId('kitchen-ingredient-barcode-code-input'),
+                '400',
+            );
+        });
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('kitchen-ingredient-barcode-pack-input'), '5');
+        });
+        await press('kitchen-ingredient-barcode-generate');
+
+        await waitFor(() => {
+            expect(sent).toEqual([{ origin: 'system', packQuantity: 5, packUnitCode: 'kg' }]);
+        });
+        await waitFor(() => {
+            expect(screen.getByTestId('kitchen-ingredient-barcode-pack-input').props.value).toBe(
+                '',
+            );
+        });
+        expect(screen.getByTestId('kitchen-ingredient-barcode-code-input').props.value).toBe('400');
+    });
+
+    it('holds the kitchen code of a new record with its pack size, and says what one scan counts', async () => {
+        const held: PendingIngredientBarcode[][] = [];
+        function Harness() {
+            const [pending, setPending] = useState<readonly PendingIngredientBarcode[]>([]);
+            return (
+                <PendingIngredientBarcodesSection
+                    pending={pending}
+                    defaultUnit="kg"
+                    onChange={(next) => {
+                        held.push([...next]);
+                        setPending(next);
+                    }}
+                />
+            );
+        }
+        await renderStubScreen(<Harness />, { session: kitchenManagerSession() });
+
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('kitchen-ingredient-barcode-pack-input'), '2');
+        });
+        await press('kitchen-ingredient-barcode-generate');
+
+        expect(held.at(-1)).toEqual([{ origin: 'system', packQuantity: 2 }]);
+        expect(screen.getByTestId('kitchen-ingredient-barcode-pending-0-scan')).toHaveTextContent(
+            /One scan = 2/,
+        );
+        expect(screen.getByTestId('kitchen-ingredient-barcode-pending-0-note')).toBeTruthy();
+    });
+
+    it('catches a wrong digit while typing, links a good code on Enter, and words a refusal', async () => {
         const sent: AddIngredientBarcodeRequest[] = [];
         await renderStubScreen(
             <IngredientBarcodesSection ingredientId={FLOUR} defaultUnit="kg" canManage />,
@@ -145,21 +226,35 @@ describe('the ingredient barcodes section', () => {
         await waitFor(() => {
             expect(screen.getByTestId('kitchen-ingredient-barcodes-empty')).toBeTruthy();
         });
-        await act(async () => {
-            fireEvent.changeText(
-                screen.getByTestId('kitchen-ingredient-barcode-code-input'),
-                '4006381333932',
-            );
-        });
-        await act(async () => {
-            fireEvent(screen.getByTestId('kitchen-ingredient-barcode-code-input'), 'submitEditing');
-        });
+        const typeCode = async (code: string) => {
+            await act(async () => {
+                fireEvent.changeText(
+                    screen.getByTestId('kitchen-ingredient-barcode-code-input'),
+                    code,
+                );
+            });
+            await act(async () => {
+                fireEvent(
+                    screen.getByTestId('kitchen-ingredient-barcode-code-input'),
+                    'submitEditing',
+                );
+            });
+        };
 
+        // A wrong check digit is said while typing, and never sent.
+        await typeCode('4006381333932');
+        expect(screen.getByTestId('kitchen-ingredient-barcode-check')).toHaveTextContent(
+            /One digit is wrong in 4006381333932/,
+        );
+        expect(sent).toEqual([]);
+
+        // A good code goes on Enter; a refusal is worded by its reason.
+        await typeCode('4006381333931');
         await waitFor(() => {
             expect(screen.getByTestId('kitchen-ingredient-barcode-error')).toBeTruthy();
         });
         expect(sent).toEqual([
-            expect.objectContaining({ origin: 'supplier', code: '4006381333932', symbology: null }),
+            expect.objectContaining({ origin: 'supplier', code: '4006381333931', symbology: null }),
         ]);
         expect(screen.getByText(/One of the digits is wrong/)).toBeTruthy();
     });

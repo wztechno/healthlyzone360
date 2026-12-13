@@ -16,6 +16,7 @@ import {
     TableSkeleton,
     Text,
 } from '@healthy360/design-system';
+import type { IngredientDiet } from '@healthy360/domain-types';
 import { useFormatter, useLocale } from '@healthy360/i18n';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,7 +24,7 @@ import { View } from 'react-native';
 
 import { useIngredientsByIds } from '../../data/kitchen-admin-hooks.ts';
 import { kindsLabel } from './catalogue/recipe-columns.tsx';
-import { displayName, humaniseCode, unitShortKey } from './format.ts';
+import { dietClassificationKey, displayName, humaniseCode, unitShortKey } from './format.ts';
 
 /**
  * The recipe as the kitchen's paper technical sheet lays it out: a Description
@@ -85,6 +86,7 @@ export function TechnicalSheetPanel({
     version,
     sheet,
     isLoading,
+    diets,
 }: {
     readonly testID: string;
     readonly recipe: RecipeAdmin;
@@ -94,6 +96,8 @@ export function TechnicalSheetPanel({
     /** `null` = costs not visible to this member; `undefined` while loading. */
     readonly sheet: TechnicalSheetAdmin | null | undefined;
     readonly isLoading: boolean;
+    /** The diets every ingredient shares, when the caller has worked them out; omitted otherwise. */
+    readonly diets?: readonly IngredientDiet[] | undefined;
 }) {
     const { t } = useTranslation(['kitchen']);
     const { locale } = useLocale();
@@ -335,6 +339,13 @@ export function TechnicalSheetPanel({
                         value={quantityProduced}
                         testID={`${testID}-quantity`}
                     />
+                    {diets === undefined || diets.length === 0 ? null : (
+                        <DescriptionRow
+                            label={t('kitchen:recipes.sheetDiets')}
+                            value={diets.map((diet) => t(dietClassificationKey(diet))).join(', ')}
+                            testID={`${testID}-diets`}
+                        />
+                    )}
                 </Stack>
 
                 {isLoading ? (

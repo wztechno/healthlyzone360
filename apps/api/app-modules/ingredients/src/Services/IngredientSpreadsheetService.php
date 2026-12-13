@@ -79,6 +79,7 @@ final readonly class IngredientSpreadsheetService
         'status' => 'Status',
         'verification' => 'Verification',
         'allergens' => 'Allergens',
+        'diets' => 'Diets',
         'updated_at' => 'Updated at',
     ];
 
@@ -89,7 +90,7 @@ final readonly class IngredientSpreadsheetService
         'Sellable', 'Composition', 'Notes',
     ];
 
-    public const array READ_ONLY_HEADERS = ['Status', 'Verification', 'Allergens', 'Updated at'];
+    public const array READ_ONLY_HEADERS = ['Status', 'Verification', 'Allergens', 'Diets', 'Updated at'];
 
     /** The template's one illustrative row; the reader flags it by its first cell and the import skips it. */
     public const array EXAMPLE = [
@@ -152,6 +153,7 @@ final readonly class IngredientSpreadsheetService
         private AllergenMappingService $allergens,
         private AuditRecorder $audit,
         private TenantContext $context,
+        private IngredientDietService $diets,
     ) {}
 
     /**
@@ -239,6 +241,9 @@ final readonly class IngredientSpreadsheetService
             array_values($ingredients->map(fn (Ingredient $ingredient): string => (string) $ingredient->getKey())->all()),
             $this->allergens->callerLayer(),
         );
+        $diets = $this->diets->codesForMany(
+            array_values($ingredients->map(fn (Ingredient $ingredient): string => (string) $ingredient->getKey())->all()),
+        );
 
         foreach ($ingredients as $ingredient) {
             yield [
@@ -267,6 +272,7 @@ final readonly class IngredientSpreadsheetService
                 $ingredient->status->value,
                 $ingredient->verification_status->value,
                 $this->allergenSummary($mappings[(string) $ingredient->getKey()] ?? []),
+                implode(', ', $diets[(string) $ingredient->getKey()] ?? []) ?: null,
                 $ingredient->updated_at?->toIso8601String(),
             ];
         }

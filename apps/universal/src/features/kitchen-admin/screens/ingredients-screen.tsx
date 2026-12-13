@@ -22,6 +22,7 @@ import type {
     MenuItem,
 } from '@healthy360/design-system';
 import type { IngredientAdmin, PublishableStatus } from '@healthy360/api-client/contracts';
+import { INGREDIENT_DIETS } from '@healthy360/domain-types';
 import { useFormatter, useLocale } from '@healthy360/i18n';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo } from 'react';
@@ -49,6 +50,7 @@ import type { IngredientListState, IngredientSortKey } from '../catalogue/use-in
 import { useIngredientList } from '../catalogue/use-ingredient-list.ts';
 import {
     INGREDIENT_STATUS_FILTERS,
+    dietClassificationKey,
     displayName,
     humaniseCode,
     ingredientRowTestId,
@@ -193,8 +195,13 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                     if (isIngredientSortKey(key)) list.setSort(key, direction);
                 },
             },
-            // Every field is a column; the reader keeps up to six of them.
-            picker: { defaults: INGREDIENT_DEFAULT_COLUMNS, locked: INGREDIENT_LOCKED_COLUMNS },
+            // Every field is a column; the reader keeps up to seven of them — the six the board
+            // draws, plus Diets, which a recipe's own diets are worked out from.
+            picker: {
+                defaults: INGREDIENT_DEFAULT_COLUMNS,
+                locked: INGREDIENT_LOCKED_COLUMNS,
+                max: INGREDIENT_DEFAULT_COLUMNS.length,
+            },
         },
     );
 
@@ -281,6 +288,7 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                     {...(list.trimmed === '' &&
                     list.statuses.length === 0 &&
                     list.allergen === null &&
+                    list.diet === null &&
                     !list.uncosted &&
                     list.category === null
                         ? {}
@@ -289,6 +297,7 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                                   list.setQuery('');
                                   list.setStatuses([]);
                                   list.setAllergen(null);
+                                  list.setDiet(null);
                                   list.setUncosted(false);
                                   list.setCategory(null);
                               },
@@ -542,6 +551,13 @@ function lensTokens(list: IngredientListState, t: TFunction, locale: string): re
               });
 
     const uncostedLabel = t('kitchen:list.statUnpriced');
+    const dietLabel =
+        list.diet === null
+            ? null
+            : t('kitchen:lens.token', {
+                  label: t('kitchen:list.columnDiets'),
+                  value: t(dietClassificationKey(list.diet)),
+              });
 
     return [
         ...statusLensTokens(list, t),
@@ -566,6 +582,18 @@ function lensTokens(list: IngredientListState, t: TFunction, locale: string): re
                       removeLabel: t('kitchen:toolbar.removeFilter', { filter: allergenLabel }),
                       onRemove: () => {
                           list.setAllergen(null);
+                      },
+                  },
+              ]),
+        ...(dietLabel === null
+            ? []
+            : [
+                  {
+                      key: 'diet',
+                      label: dietLabel,
+                      removeLabel: t('kitchen:toolbar.removeFilter', { filter: dietLabel }),
+                      onRemove: () => {
+                          list.setDiet(null);
                       },
                   },
               ]),
@@ -638,6 +666,24 @@ function columnControl(
                                 : (list.allergenClasses.find((entry) => entry.code === next)
                                       ?.code ?? null),
                         );
+                    },
+                },
+            },
+        };
+    }
+
+    if (key === 'diets') {
+        return {
+            filter: {
+                values: () =>
+                    INGREDIENT_DIETS.map((diet) => ({
+                        key: diet,
+                        label: t(dietClassificationKey(diet)),
+                    })),
+                external: {
+                    value: list.diet,
+                    onChange: (next) => {
+                        list.setDiet(INGREDIENT_DIETS.find((diet) => diet === next) ?? null);
                     },
                 },
             },

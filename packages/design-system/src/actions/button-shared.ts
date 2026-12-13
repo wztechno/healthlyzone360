@@ -35,6 +35,9 @@ export const BUTTON_VARIANTS = [
     // On a dark band (the corporate picked-lines bar): the filled call and the outlined one beside it.
     'inverse',
     'inverseOutline',
+    // The assistant's own call (Ask AI, Fill with AI): the AI blue every AI part wears (New
+    // ingredient boards, 2026-12-06), so the reader knows the press asks the machine.
+    'assist',
 ] as const;
 export type ButtonVariant = (typeof BUTTON_VARIANTS)[number];
 
@@ -60,6 +63,7 @@ export const CONTAINER_VARIANT: Readonly<Record<ButtonVariant, string>> = {
     dangerOutline: 'bg-surface-raised border border-danger-border hover:bg-danger-subtle',
     inverse: 'bg-stage-green border border-transparent hover:opacity-90',
     inverseOutline: 'bg-transparent border border-content-inverse/30 hover:bg-content-inverse/15',
+    assist: 'bg-tint-blue border border-tint-blue-fill/30 hover:border-tint-blue-fill/60',
 };
 
 /**
@@ -81,6 +85,7 @@ export const DESK_CONTAINER_VARIANT: Readonly<Record<ButtonVariant, string>> = {
     dangerOutline: 'border border-danger-border bg-surface-raised hover:bg-danger-subtle',
     inverse: 'bg-stage-green border border-transparent hover:opacity-90',
     inverseOutline: 'bg-transparent border border-content-inverse/30 hover:bg-content-inverse/15',
+    assist: 'bg-tint-blue border border-tint-blue-fill/30 hover:border-tint-blue-fill/60',
 };
 
 /** The desk label's ink; the glyphs beside it take the same. Weight is the size's (`role-strong`). */
@@ -95,6 +100,7 @@ export const DESK_LABEL_VARIANT: Readonly<Record<ButtonVariant, string>> = {
     dangerOutline: 'text-danger-strong',
     inverse: 'text-surface-canopy',
     inverseOutline: 'text-content-inverse',
+    assist: 'text-tint-blue-on',
 };
 
 /**
@@ -118,4 +124,5 @@ export const LABEL_VARIANT: Readonly<Record<ButtonVariant, string>> = {
     dangerOutline: 'text-danger-strong font-medium',
     inverse: 'text-surface-canopy font-semibold',
     inverseOutline: 'text-content-inverse font-medium',
+    assist: 'text-tint-blue-on font-medium',
 };

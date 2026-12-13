@@ -51,6 +51,7 @@ export function Select<T extends string = string>({
     onChange,
     placeholder,
     hint,
+    labelAside,
     error,
     warning,
     required = false,
@@ -129,6 +130,7 @@ export function Select<T extends string = string>({
                     </RNText>
                     {/* A tip on the label's line, as `FormField` draws it — see `InfoTip`. */}
                     {hint === undefined ? null : <InfoTip label={label} text={hint} />}
+                    {labelAside}
                 </View>
             )}
 

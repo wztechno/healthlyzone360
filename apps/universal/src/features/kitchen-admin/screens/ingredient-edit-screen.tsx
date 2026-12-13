@@ -1,10 +1,10 @@
 import type {
     IngredientAssistSuggestion,
-    NutritionReferenceCandidate,
     NutritionReferenceSelection,
     AllergenReferenceSelection,
 } from '@healthy360/api-client/contracts';
 import { NutritionReferencePicker } from '../nutrition-reference-picker.tsx';
+import type { NutritionMatch } from '../nutrition-reference-picker.tsx';
 import type {
     AllergenClass,
     CostAmount,
@@ -18,6 +18,7 @@ import {
     PRODUCT_FAMILY_CATEGORY_CODES,
 } from '@healthy360/api-client/contracts';
 import {
+    AiMark,
     Badge,
     BilingualField,
     Button,
@@ -40,7 +41,6 @@ import {
     Stack,
     Switch,
     Tag,
-    TagRow,
     Text,
     TextInputField,
     UnsavedMark,
@@ -56,8 +56,13 @@ import type {
     SelectOption,
     TagTone,
 } from '@healthy360/design-system';
-import { IngredientId, RecipeId } from '@healthy360/domain-types';
-import type { AllergenCode } from '@healthy360/domain-types';
+import {
+    INGREDIENT_DIETS,
+    IngredientId,
+    RecipeId,
+    isIngredientDiet,
+} from '@healthy360/domain-types';
+import type { AllergenCode, IngredientDiet } from '@healthy360/domain-types';
 import { isCurrencyCode } from '@healthy360/domain-types';
 import type { CurrencyCode } from '@healthy360/domain-types';
 import { useFormatter, useLocale } from '@healthy360/i18n';
@@ -73,6 +78,7 @@ import { Text as RNText, View } from 'react-native';
 import { Gate, useCan } from '../../../access/gate.tsx';
 import { toFailure } from '../../../data/hooks.ts';
 import {
+    useAddIngredientBarcodesMutation,
     useItemLatestPurchasesQuery,
     useProcurementReferenceQuery,
     useStockItemsQuery,
@@ -84,6 +90,7 @@ import {
     useCreateIngredientMutation,
     useForkIngredientMutation,
     useIngredientAssist,
+    useIngredientDietAssist,
     useIngredientCategoriesQuery,
     useIngredientPageQuery,
     useIngredientQuery,
@@ -116,7 +123,7 @@ import {
     UNIT_DIMENSIONS,
     adminUnitsWith,
     amountToInput,
-    containmentKey,
+    dietClassificationKey,
     displayName,
     humaniseCode,
     marginPercent,
@@ -135,9 +142,19 @@ import { ImageSlot } from '../image-slot.tsx';
 import { parseIngredientNeeds } from '../ingredient-fix.ts';
 import type { IngredientNeed } from '../ingredient-fix.ts';
 import { IngredientAssistPanel } from '../ingredient-assist-panel.tsx';
-import { AllergenReferencePicker } from '../allergen-reference-picker.tsx';
+import type { IngredientAssistState } from '../ingredient-assist-panel.tsx';
+import { AllergenAnswerPanel, allergenHeadingBadges } from '../allergen-answer-panel.tsx';
+import type { AllergenAnswer } from '../allergen-answer.ts';
+import { answerComplete, answerMappings, productUsable } from '../allergen-answer.ts';
+import { halfSavedNotes } from '../half-saved-notes.ts';
 import { IngredientAllergenEditor } from '../ingredient-allergen-editor.tsx';
-import { IngredientBarcodesSection } from '../ingredient-barcodes-section.tsx';
+import { barcodeFailureText } from '../barcode-scan.ts';
+import {
+    IngredientBarcodesSection,
+    PendingIngredientBarcodesSection,
+    pendingBarcodeRequests,
+} from '../ingredient-barcodes-section.tsx';
+import type { PendingIngredientBarcode } from '../ingredient-barcodes-section.tsx';
 import { STOCK_GAPS_PATH } from '../consumption-exceptions/stock-gap-fix.ts';
 import { useKitchenTrailLeaf } from '../kitchen-ops-shell.tsx';
 import { focusFirstRefusal } from '../record-form-opening.tsx';
@@ -264,6 +281,11 @@ interface DetailsDraft {
     /** `''` means "nothing recorded" — the contract's `null`. */
     readonly composition: string;
     readonly measurementUnit: MeasureUnit;
+    /**
+     * Set only on a new food record while nobody has chosen the stock unit: `measurementUnit` then
+     * holds a placeholder the form never sends, and Save asks for the unit (boards, 2026-12-06).
+     */
+    readonly unitUnset?: boolean | undefined;
     /** `''` means "no purchase pack recorded" — an honest absence, not a default. */
     readonly purchaseUnit: MeasureUnit | '';
     readonly itemsPerUnit: string;
@@ -287,6 +309,8 @@ interface DetailsDraft {
      */
     readonly nutritionEstimated: boolean;
     readonly nutritionNote: string;
+    /** The diets the ingredient fits. `null` = nobody has said, which a save leaves unsaid. */
+    readonly diets: readonly IngredientDiet[] | null;
 }
 
 /**
@@ -346,6 +370,9 @@ const NUTRITION_FIELDS: readonly {
     },
 ];
 
+/** How long the English name rests before the assistant starts by itself. */
+const ASSIST_DELAY_MS = 1000;
+
 const EMPTY_DETAILS: DetailsDraft = {
     name: { en: '', ar: '' },
     reference: '',
@@ -362,8 +389,10 @@ const EMPTY_DETAILS: DetailsDraft = {
     isSellable: false,
     nutritionEstimated: false,
     nutritionNote: '',
+    diets: null,
 };
 
+/** Two diet answers are the same answer: both unsaid, or the same set. */
 function detailsFrom(ingredient: IngredientAdmin): DetailsDraft {
     return {
         name: ingredient.name,
@@ -383,6 +412,9 @@ function detailsFrom(ingredient: IngredientAdmin): DetailsDraft {
         // like. Saving resolves it, which is the same answer the server reaches on its own.
         nutritionEstimated: ingredient.nutritionEstimated ?? false,
         nutritionNote: ingredient.nutritionNote ?? '',
+        diets: ingredient.dietsAssessed
+            ? ingredient.dietClassifications.filter(isIngredientDiet)
+            : null,
     };
 }
 
@@ -686,7 +718,20 @@ function IngredientEditor({
      * as the edit page's "Confirm no allergens". A chosen allergen suggestion says otherwise, so
      * the box goes while one is chosen and counts only without one.
      */
-    const [noAllergens, setNoAllergens] = useState(false);
+    const [allergenAnswer, setAllergenAnswer] = useState<AllergenAnswer | null>(null);
+    /*
+     * What the create could not finish, read once as the saved page opens (see `halfSavedNotes`).
+     * It stays as a strip until its parts are dealt with or the record is saved again.
+     */
+    const [halfSavedNote, setHalfSavedNote] = useState(() => {
+        if (parsed === null) return null;
+        const note = halfSavedNotes.read(String(parsed));
+        halfSavedNotes.clear(String(parsed));
+        return note;
+    });
+    /** Barcodes entered on the new form: they wait here and are written by the first save. */
+    const [pendingBarcodes, setPendingBarcodes] = useState<readonly PendingIngredientBarcode[]>([]);
+    const barcodeAdd = useAddIngredientBarcodesMutation();
 
     /*
      * Leaving keeps the form's work as a draft — see `ingredientDrafts` — so the guard offers
@@ -766,7 +811,9 @@ function IngredientEditor({
      */
     const [details, setDetails] = useState<DetailsDraft>(
         family.categoryCode === ''
-            ? EMPTY_DETAILS
+            ? family.food && isCreating
+                ? { ...EMPTY_DETAILS, unitUnset: true }
+                : EMPTY_DETAILS
             : {
                   ...EMPTY_DETAILS,
                   categoryCode: family.categoryCode,
@@ -776,20 +823,24 @@ function IngredientEditor({
     );
     const [detailsKey, setDetailsKey] = useState<string | null>(null);
     const [detailsDirty, setDetailsDirty] = useState(false);
-    const [referenceDraft, setReferenceDraft] = useState<{
-        readonly name: string;
-        readonly selection: NutritionReferenceSelection | undefined;
-        /** The record behind `selection`, so the picker can draw it after a rename. */
-        readonly candidate?: NutritionReferenceCandidate | undefined;
-    }>({ name: '', selection: undefined });
-    const [allergenDraft, setAllergenDraft] = useState<{
-        readonly name: string;
-        readonly selection: AllergenReferenceSelection | undefined;
-    }>({ name: '', selection: undefined });
-    const allergenReference =
-        allergenDraft.name === details.name.en ? allergenDraft.selection : undefined;
-    const nutritionReference =
-        referenceDraft.name === details.name.en ? referenceDraft.selection : undefined;
+    /*
+     * The USDA food and the allergen answer. The search applies its best match by itself and the
+     * match is the answer — no tick to confirm it (boards, 2026-12-06) — so both are sent as
+     * confirmed. A rename keeps them; the next assistant run replaces only what it applied itself.
+     */
+    const [nutritionMatch, setNutritionMatch] = useState<NutritionMatch | null>(null);
+    const allergenReference: AllergenReferenceSelection | undefined =
+        allergenAnswer?.kind === 'product'
+            ? { candidate: allergenAnswer.candidate, confirmed: true }
+            : undefined;
+    const nutritionReference: NutritionReferenceSelection | undefined =
+        nutritionMatch === null
+            ? undefined
+            : {
+                  ref: nutritionMatch.candidate.ref,
+                  sourceHash: nutritionMatch.candidate.source_hash,
+                  confirmed: true,
+              };
 
     /*
      * The ingredient assistant (new food records only), run when the English name loses focus.
@@ -801,10 +852,13 @@ function IngredientEditor({
      * cook typed or picked is ever replaced.
      */
     const assist = useIngredientAssist();
+    const dietAssist = useIngredientDietAssist();
     const assistSequence = useRef(0);
     const assistedName = useRef<string | null>(null);
-    /** Set by "Update ingredient name": the next rename carries the nutrition choice, unconfirmed. */
-    const keepReferenceOnRename = useRef(false);
+    /** The name the assistant could not answer for: the two searches run by themselves for it. */
+    const [assistFailedFor, setAssistFailedFor] = useState<string | null>(null);
+    /** Stop pressed: the answer still on its way is dropped. */
+    const [assistStopped, setAssistStopped] = useState(false);
     const latestDetails = useRef(details);
     useEffect(() => {
         latestDetails.current = details;
@@ -825,37 +879,35 @@ function IngredientEditor({
         pair: { readonly categoryCode: string; readonly subcategoryCode: string } | null;
         unit: MeasureUnit | null;
         grams: string | null;
-    }>({ arabic: null, pair: null, unit: null, grams: null });
+        diets: readonly IngredientDiet[] | null;
+    }>({ arabic: null, pair: null, unit: null, grams: null, diets: null });
+    /** The category pair the assistant wrote; the marks hold while the fields still say it. */
+    const [pairFromAi, setPairFromAi] = useState<{
+        readonly categoryCode: string;
+        readonly subcategoryCode: string;
+    } | null>(null);
     /** The unit and the mass of one litre or piece the assistant wrote; markers hold while unchanged. */
     const [unitFromAi, setUnitFromAi] = useState<MeasureUnit | null>(null);
-    const [gramsFromAi, setGramsFromAi] = useState<string | null>(null);
-    /**
-     * The cook's confirmation of the allergens the assistant indicated, for the name it was given.
-     * Only shown when no Open Food Facts product is chosen; confirmed, it is written as the kitchen's
-     * own declaration after the record is created.
-     */
-    const [aiAllergensConfirmedFor, setAiAllergensConfirmedFor] = useState<string | null>(null);
+    const [, setGramsFromAi] = useState<string | null>(null);
     const assistForName =
         assisted !== null && assisted.name === details.name.en.trim() ? assisted.result : undefined;
-    /** The assistant's allergen read for this name; empty when it found none or did not answer. */
-    const aiAllergenCodes = assistForName?.allergens.codes ?? [];
-    const aiAllergensConfirmed =
-        aiAllergenCodes.length > 0 && aiAllergensConfirmedFor === details.name.en.trim();
-    const allergenClassName = (code: AllergenCode): string => {
-        const known = classes.data?.find((entry) => entry.code === code);
-        return known === undefined ? String(code) : displayName(known.name, locale).value;
-    };
+    /*
+     * A name already in use: the kitchen's own row blocks Save; a shared-library row says to take
+     * that one instead. Found without AI, so it holds with AI down too.
+     */
+    const existingMatch = assistForName?.existingMatches[0];
+    const existingRecord = useIngredientQuery(existingMatch?.id ?? null);
+    const existingReference =
+        existingRecord.data?.reference ??
+        (existingMatch === undefined ? '' : displayName(existingMatch.name, locale).value);
     const isPackaging = details.categoryCode.startsWith('packaging-disposables');
     const referenceRequired =
         !isPackaging &&
         (isCreating || (record.data?.categoryCode.startsWith('packaging-disposables') ?? false));
-    const referenceBlocked =
-        (referenceRequired && nutritionReference === undefined) ||
-        (nutritionReference !== undefined && !nutritionReference.confirmed) ||
-        (isCreating &&
-            !isPackaging &&
-            allergenReference !== undefined &&
-            !allergenReference.confirmed);
+    const nutritionMissing = family.food && referenceRequired && nutritionReference === undefined;
+    const allergensMissing =
+        family.food && isCreating && !isPackaging && !answerComplete(allergenAnswer);
+    const stockUnitMissing = family.food && isCreating && details.unitUnset === true;
 
     const data = record.data;
 
@@ -1077,8 +1129,8 @@ function IngredientEditor({
      */
     const [allergensDirty, setAllergensDirty] = useState(false);
     useEffect(() => {
-        draftKeepable.current = !photoDirty && !allergensDirty;
-    }, [photoDirty, allergensDirty]);
+        draftKeepable.current = !photoDirty && !allergensDirty && pendingBarcodes.length === 0;
+    }, [photoDirty, allergensDirty, pendingBarcodes]);
     const allergensWereDirty = useRef(false);
     useEffect(() => {
         // Clean only on the allergens' own true → false, and only when nothing else is unsaved.
@@ -1091,14 +1143,12 @@ function IngredientEditor({
         setDetailsDirty(nextDirty);
         if (!nextDirty) {
             guard.markClean();
-            setReferenceDraft({ name: '', selection: undefined });
-            setAllergenDraft({ name: '', selection: undefined });
+            setNutritionMatch(null);
         }
     };
 
     const reload = useCallback(() => {
-        setReferenceDraft({ name: '', selection: undefined });
-        setAllergenDraft({ name: '', selection: undefined });
+        setNutritionMatch(null);
         setDetailsDirty(false);
         setDetailsKey(null);
         setPhotoDirty(false);
@@ -1534,11 +1584,19 @@ function IngredientEditor({
             ? [
                   {
                       key: 'name',
-                      label: t('kitchen:bilingual.englishShort', {
-                          field: t('kitchen:list.columnItem'),
-                      }),
+                      label: t('kitchen:newIngredient.messages.trayName'),
                       fieldId: 'kitchen-ingredient-name-en',
                       required: true,
+                  },
+              ]
+            : []),
+        ...(isCreating && existingMatch !== undefined && !existingMatch.isPlatform
+            ? [
+                  {
+                      key: 'duplicate',
+                      label: t('kitchen:newIngredient.messages.trayDuplicate'),
+                      fieldId: 'kitchen-ingredient-name-en',
+                      required: false,
                   },
               ]
             : []),
@@ -1546,8 +1604,38 @@ function IngredientEditor({
             ? [
                   {
                       key: 'category',
-                      label: t('kitchen:fields.category'),
+                      label: t('kitchen:newIngredient.messages.trayCategory'),
                       fieldId: 'kitchen-ingredient-category',
+                      required: true,
+                  },
+              ]
+            : []),
+        ...(stockUnitMissing
+            ? [
+                  {
+                      key: 'unit',
+                      label: t('kitchen:newIngredient.messages.trayStockUnit'),
+                      fieldId: 'kitchen-ingredient-unit',
+                      required: true,
+                  },
+              ]
+            : []),
+        ...(nutritionMissing && editable
+            ? [
+                  {
+                      key: 'nutrition',
+                      label: t('kitchen:newIngredient.messages.trayNutrition'),
+                      fieldId: 'nutrition-reference-query',
+                      required: true,
+                  },
+              ]
+            : []),
+        ...(allergensMissing && editable
+            ? [
+                  {
+                      key: 'allergens-answer',
+                      label: t('kitchen:newIngredient.messages.trayAllergens'),
+                      fieldId: 'kitchen-ingredient-mapping-grid',
                       required: true,
                   },
               ]
@@ -1603,11 +1691,19 @@ function IngredientEditor({
     const shownBlockers = attempted ? blockers : blockers.filter((entry) => !entry.required);
     const flag = (key: string, message: string): { readonly error?: string } =>
         shownBlockers.some((entry) => entry.key === key) ? { error: message } : {};
+    const duplicateMessage =
+        !isCreating || existingMatch === undefined
+            ? undefined
+            : existingMatch.isPlatform
+              ? `${t('kitchen:newIngredient.ai.libraryTitle', { name: details.name.en.trim() })} ${t('kitchen:newIngredient.ai.libraryDetail')}`
+              : t('kitchen:newIngredient.ai.existsField', { reference: existingReference });
     const flagEnglish: { readonly englishError?: string } = shownBlockers.some(
         (entry) => entry.key === 'name',
     )
-        ? { englishError: t('kitchen:forms.required') }
-        : {};
+        ? { englishError: t('kitchen:newIngredient.messages.name') }
+        : duplicateMessage === undefined
+          ? {}
+          : { englishError: duplicateMessage };
 
     /*
      * Packaging's one caution: a loss above a tenth is unusual enough to say so. Never blocks: a
@@ -1701,19 +1797,16 @@ function IngredientEditor({
      * Open Food Facts product is imported by the create itself. Answers the failure, or null.
      */
     const confirmNoAllergens = async (created: IngredientAdmin): Promise<unknown> => {
-        if (allergenReference !== undefined || isPackaging) return null;
-        const mappings: IngredientAllergenMapping[] | null = aiAllergensConfirmed
-            ? aiAllergenCodes.map((entry) => ({
-                  allergenCode: entry.allergenCode,
-                  containment: entry.containment,
-                  marketScope: [],
-                  verification: 'operator_confirmed',
-                  sourceNote: t('kitchen:assist.allergenSourceNote'),
-              }))
-            : noAllergens
-              ? []
-              : null;
-        if (mappings === null) return null;
+        if (allergenAnswer?.kind !== 'hand' || isPackaging) return null;
+        const answered = answerMappings(allergenAnswer);
+        if (answered === null) return null;
+        const mappings: IngredientAllergenMapping[] = answered.map((entry) => ({
+            allergenCode: entry.code as AllergenCode,
+            containment: entry.containment,
+            marketScope: [],
+            verification: 'operator_confirmed',
+            sourceNote: null,
+        }));
         try {
             await allergenSave.mutateAsync({
                 ingredientId: created.id,
@@ -1722,6 +1815,22 @@ function IngredientEditor({
             return null;
         } catch (error) {
             return error;
+        }
+    };
+
+    /**
+     * The barcodes entered on the new form, written against the record just created. Each is its
+     * own write, so one refused code does not hold the others back. Answers the failures.
+     */
+    const writeBarcodes = async (created: IngredientAdmin): Promise<readonly unknown[]> => {
+        if (pendingBarcodes.length === 0) return [];
+        try {
+            return await barcodeAdd.mutateAsync({
+                ingredientId: created.id,
+                requests: pendingBarcodeRequests(pendingBarcodes, created.measurementUnit),
+            });
+        } catch (error) {
+            return [error];
         }
     };
 
@@ -1781,6 +1890,7 @@ function IngredientEditor({
     };
 
     const showSaved = () => {
+        setHalfSavedNote(null);
         // Sent here from a recipe: the save is the end of the detour, so it goes straight back.
         if (back.returnTo !== null) {
             goBackToRecipe();
@@ -1797,7 +1907,7 @@ function IngredientEditor({
         if (!editable || currencyMissing) return;
         setAttempted(true);
         // A notice names what stops it, from the tray's cards; its "Show me" runs the first Fix.
-        if (referenceBlocked || blockers.length > 0) {
+        if (blockers.length > 0) {
             explainBlocked({ action: 'save', groups: ['save'] });
             return;
         }
@@ -1829,6 +1939,9 @@ function IngredientEditor({
                         ? {}
                         : { allergenReference }),
                     ...(nutritionReference === undefined ? {} : { nutritionReference }),
+                    ...(details.diets === null || !family.food
+                        ? {}
+                        : { dietClassifications: details.diets }),
                     isSellable: details.isSellable,
                 },
                 {
@@ -1836,31 +1949,59 @@ function IngredientEditor({
                         void (async () => {
                             const photoError = await writePhoto(created.id, null);
                             const allergenError = await confirmNoAllergens(created);
+                            const barcodeErrors = await writeBarcodes(created);
                             settle(false);
+                            const createdName = displayName(created.name, locale).value;
+                            const savedCodes = pendingBarcodes.length - barcodeErrors.length;
                             toast.show({
                                 testID: 'kitchen-ingredient-created-toast',
                                 tone: 'success',
-                                message: t('kitchen:editor.createdToast', {
-                                    name: displayName(created.name, locale).value,
-                                }),
+                                message:
+                                    savedCodes > 0
+                                        ? t('kitchen:newIngredient.messages.savedWithBarcodes', {
+                                              name: createdName,
+                                              count: savedCodes,
+                                          })
+                                        : t('kitchen:editor.createdToast', { name: createdName }),
                             });
-                            // The page is about to leave, so a refused photo is said in a toast
-                            // rather than the callout, which would go with it.
+                            /*
+                             * What the create could not finish is said on the saved page as a
+                             * strip that stays until it is dealt with — a toast would go before
+                             * anyone read it (boards, 2026-12-06).
+                             */
+                            const parts: string[] = [];
                             if (photoError !== null) {
-                                toast.show({
-                                    tone: 'danger',
-                                    message:
-                                        toFailure(photoError)?.message ??
-                                        t('kitchen:editor.saveError'),
-                                });
+                                const reason = toFailure(photoError)?.message;
+                                parts.push(
+                                    reason === undefined || reason === ''
+                                        ? t('kitchen:newIngredient.messages.partPhotoPlain')
+                                        : t('kitchen:newIngredient.messages.partPhoto', { reason }),
+                                );
                                 photoSave.reset();
                             }
                             if (allergenError !== null) {
-                                toast.show({
-                                    tone: 'danger',
-                                    message:
-                                        toFailure(allergenError)?.message ??
-                                        t('kitchen:allergens.saveError'),
+                                parts.push(t('kitchen:newIngredient.messages.partAllergens'));
+                            }
+                            barcodeErrors.forEach((barcodeError, index) => {
+                                const refused = toFailure(barcodeError);
+                                const entry = pendingBarcodes[index];
+                                const code = entry?.code;
+                                const what =
+                                    code === undefined
+                                        ? t('kitchen:newIngredient.messages.partKitchenBarcode')
+                                        : t('kitchen:newIngredient.messages.partBarcode', { code });
+                                const why = barcodeFailureText(t, refused, locale);
+                                parts.push(
+                                    why === null || why === undefined ? what : `${what} (${why})`,
+                                );
+                            });
+                            if (parts.length > 0) {
+                                halfSavedNotes.write(String(created.id), {
+                                    name: createdName,
+                                    parts,
+                                    photo: photoError !== null,
+                                    allergens: allergenError !== null,
+                                    barcodes: barcodeErrors.length > 0,
                                 });
                             }
                             // Created: the create form's draft and its kept entry are done.
@@ -1921,6 +2062,9 @@ function IngredientEditor({
                     ...packagingWrite,
                     // Submit the reviewed reference; the server owns figures and provenance.
                     ...(nutritionReference === undefined ? {} : { nutritionReference }),
+                    ...(details.diets === null || !family.food
+                        ? {}
+                        : { dietClassifications: details.diets }),
                     isSellable: details.isSellable,
                 },
             },
@@ -1946,6 +2090,175 @@ function IngredientEditor({
     const goBack = () => {
         back.leave();
     };
+
+    const applyAssist = (name: string, result: IngredientAssistSuggestion) => {
+        const current = latestDetails.current;
+        if (current.name.en.trim() !== name) return;
+        setAssisted({ name, result });
+
+        /*
+         * The assistant fills four things only: the Arabic name, the category pair and the units
+         * (boards, 2026-12-06). Each goes into an empty field, or over the assistant's own earlier
+         * answer — never over what the reader typed or picked.
+         */
+        const { arabic: lastArabic, pair: lastPair } = aiFilled.current;
+        const arabicIsAi = lastArabic !== null && current.name.ar === lastArabic;
+        const pairIsAi =
+            lastPair !== null &&
+            current.categoryCode === lastPair.categoryCode &&
+            current.subcategoryCode === lastPair.subcategoryCode;
+        const fillArabic = arabicIsAi || (result.nameAr !== null && current.name.ar.trim() === '');
+        const pairEmpty = current.categoryCode === '' && current.subcategoryCode === '';
+        const fillPair =
+            family.categoryCode === '' && (pairIsAi || (result.categoryCode !== null && pairEmpty));
+        const fillLeaf =
+            !fillPair &&
+            family.categoryCode === '' &&
+            result.subcategoryCode !== null &&
+            current.categoryCode === result.categoryCode &&
+            current.subcategoryCode === '';
+        // The unit pair (purchase and stock, set together) and the mass of one litre or piece.
+        const { unit: lastUnit, grams: lastGrams } = aiFilled.current;
+        const unitUntouched = current.purchaseUnit === '' && current.unitUnset === true;
+        const unitIsAi =
+            lastUnit !== null &&
+            current.purchaseUnit === lastUnit &&
+            current.measurementUnit === lastUnit &&
+            current.unitUnset !== true;
+        const fillUnit = family.food && result.unit !== null && (unitIsAi || unitUntouched);
+        const unitAfter = fillUnit
+            ? (result.unit ?? EMPTY_DETAILS.measurementUnit)
+            : current.measurementUnit;
+        const gramsIsAi = lastGrams !== null && current.gramsPerUnit === lastGrams;
+        const gramsAnswer =
+            result.unit === unitAfter && result.gramsPerUnit !== null
+                ? String(result.gramsPerUnit)
+                : '';
+        const fillGrams =
+            family.food &&
+            (fillUnit || ((gramsIsAi || current.gramsPerUnit === '') && gramsAnswer !== ''));
+        if (fillArabic || fillPair || fillLeaf || fillUnit || fillGrams) {
+            if (fillUnit) {
+                aiFilled.current.unit = result.unit;
+                setUnitFromAi(result.unit);
+            }
+            if (fillGrams) {
+                aiFilled.current.grams = gramsAnswer === '' ? null : gramsAnswer;
+                setGramsFromAi(gramsAnswer === '' ? null : gramsAnswer);
+            }
+            if (fillArabic) {
+                aiFilled.current.arabic = result.nameAr;
+                setArabicFromAi(result.nameAr);
+            }
+            if (fillPair || fillLeaf) {
+                const pair =
+                    result.categoryCode === null
+                        ? null
+                        : {
+                              categoryCode: result.categoryCode,
+                              subcategoryCode: result.subcategoryCode ?? '',
+                          };
+                aiFilled.current.pair = pair;
+                setPairFromAi(pair);
+            }
+            setDetails((previous) => ({
+                ...previous,
+                ...(fillArabic ? { name: { ...previous.name, ar: result.nameAr ?? '' } } : {}),
+                ...(fillPair
+                    ? {
+                          categoryCode: result.categoryCode ?? '',
+                          subcategoryCode: result.subcategoryCode ?? '',
+                      }
+                    : {}),
+                ...(fillLeaf ? { subcategoryCode: result.subcategoryCode ?? '' } : {}),
+                ...(fillUnit
+                    ? {
+                          purchaseUnit: result.unit ?? '',
+                          measurementUnit: unitAfter,
+                          unitUnset: false,
+                          // Items per unit is a piece question; off the piece it goes with the field.
+                          ...(unitAfter === 'piece' ? {} : { itemsPerUnit: '' }),
+                      }
+                    : {}),
+                ...(fillGrams ? { gramsPerUnit: gramsAnswer } : {}),
+            }));
+            markDetailsDirty();
+        }
+
+        /*
+         * The same run searched USDA and Open Food Facts with the name. Their best match is applied
+         * by itself, chosen by the assistant's pick — unless the reader already picked one. A USDA
+         * pick the assistant judged a different food is not applied: the rows are shown instead.
+         */
+        const nutrition = result.nutrition;
+        const pick =
+            nutrition === null || nutrition.pick === null
+                ? undefined
+                : nutrition.candidates[nutrition.pick];
+        setNutritionMatch((previous) =>
+            previous !== null && previous.how === 'picked'
+                ? previous
+                : pick !== undefined && pick.suitable && nutrition?.relation !== 'different'
+                  ? { candidate: pick, how: 'matched' }
+                  : null,
+        );
+        const allergenPick =
+            result.allergens.pick === null
+                ? undefined
+                : result.allergens.candidates[result.allergens.pick];
+        setAllergenAnswer((previous) =>
+            previous !== null && !(previous.kind === 'product' && previous.how === 'matched')
+                ? previous
+                : allergenPick !== undefined && productUsable(allergenPick)
+                  ? { kind: 'product', candidate: allergenPick, how: 'matched' }
+                  : null,
+        );
+    };
+
+    const runAssist = (force = false) => {
+        const name = latestDetails.current.name.en.trim();
+        if (!isCreating || !family.food || !editable || name.length < 2) return;
+        if (!force && assistedName.current === name) return;
+        assistedName.current = name;
+        setAssistStopped(false);
+        setAssistFailedFor(null);
+        assistSequence.current += 1;
+        const sequence = assistSequence.current;
+        assist.mutate(name, {
+            onSuccess: (result) => {
+                if (sequence === assistSequence.current) applyAssist(name, result);
+            },
+            onError: () => {
+                if (sequence !== assistSequence.current) return;
+                // The assistant is down: the two searches run by themselves for this name.
+                setAssistFailedFor(name);
+            },
+        });
+    };
+
+    /** Stop: the answer on its way is dropped; the name may be tried again. */
+    const stopAssist = () => {
+        assistSequence.current += 1;
+        assistedName.current = null;
+        setAssistStopped(true);
+    };
+
+    /*
+     * The assistant starts by itself one second after typing stops in the English name — no blur
+     * needed (boards, 2026-12-06). "Fill with AI" starts it at once.
+     */
+    const englishName = details.name.en.trim();
+    useEffect(() => {
+        if (!isCreating || !family.food || englishName.length < 2) return;
+        if (assistedName.current === englishName) return;
+        const timer = setTimeout(() => {
+            runAssist();
+        }, ASSIST_DELAY_MS);
+        return () => {
+            clearTimeout(timer);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only the typed name starts it
+    }, [englishName]);
 
     /* ── loading, refusal and not-found ──────────────────────────────────────────────────────── */
 
@@ -2003,8 +2316,7 @@ function IngredientEditor({
     const server = serverFieldErrors(saveFailure, serverTargets);
     // The chosen match's figures until the save returns the record's own — otherwise the cards
     // would sit empty (or show the old reference) while a selection is pending.
-    const preview =
-        nutritionReference === undefined ? undefined : referenceDraft.candidate?.nutrition_per_100g;
+    const preview = nutritionMatch?.candidate.nutrition_per_100g;
     const figures = nutrientFigures(
         preview?.amounts.map((amount) => ({
             nutrientId: amount.nutrient_id,
@@ -2022,6 +2334,16 @@ function IngredientEditor({
     const reference = isCreating ? (nextReference.data ?? '') : details.reference.trim();
 
     const photoFailure = toFailure(photoSave.error);
+    // A part the reader has since put right drops out of the strip by itself.
+    const halfSaved =
+        halfSavedNote === null ||
+        ((!halfSavedNote.photo || (data?.photoUrl ?? null) !== null) &&
+            (!halfSavedNote.allergens ||
+                (data?.allergens.length ?? 0) > 0 ||
+                data?.allergensAssessedClear === true) &&
+            !halfSavedNote.barcodes)
+            ? null
+            : halfSavedNote;
 
     const busy = create.isPending || update.isPending || photoSave.isPending;
     const priceUnit = currency === null ? {} : { unit: currency };
@@ -2062,214 +2384,45 @@ function IngredientEditor({
 
     /** One field of the draft, and the dirty flag with it — the shape every input below writes. */
     const edit = (patch: Partial<DetailsDraft>) => {
-        if (patch.name !== undefined && patch.name.en !== details.name.en) {
-            const carried =
-                keepReferenceOnRename.current && referenceDraft.name === details.name.en
-                    ? referenceDraft.selection
-                    : undefined;
-            setReferenceDraft(
-                carried === undefined
-                    ? { name: patch.name.en, selection: undefined }
-                    : {
-                          name: patch.name.en,
-                          selection: { ...carried, confirmed: false },
-                          candidate: referenceDraft.candidate,
-                      },
-            );
-        }
-
         setDetails({ ...details, ...patch });
         markDetailsDirty();
     };
 
-    const applyAssist = (name: string, result: IngredientAssistSuggestion) => {
-        const current = latestDetails.current;
-        if (current.name.en.trim() !== name) return;
-        setAssisted({ name, result });
-
-        const { arabic: lastArabic, pair: lastPair } = aiFilled.current;
-        const arabicIsAi = lastArabic !== null && current.name.ar === lastArabic;
-        const pairIsAi =
-            lastPair !== null &&
-            current.categoryCode === lastPair.categoryCode &&
-            current.subcategoryCode === lastPair.subcategoryCode;
-        // Into an empty box, or over the assistant's own earlier answer — which a newer answer
-        // replaces even with nothing, since a translation of the old name is wrong for this one.
-        const fillArabic = arabicIsAi || (result.nameAr !== null && current.name.ar.trim() === '');
-        const pairEmpty = current.categoryCode === '' && current.subcategoryCode === '';
-        const fillPair =
-            family.categoryCode === '' && (pairIsAi || (result.categoryCode !== null && pairEmpty));
-        const fillLeaf =
-            !fillPair &&
-            family.categoryCode === '' &&
-            result.subcategoryCode !== null &&
-            current.categoryCode === result.categoryCode &&
-            current.subcategoryCode === '';
-        /*
-         * The unit pair (purchase and stock, set together) and the mass of one litre or piece:
-         * untouched or still the assistant's own, the same rule as the Arabic. Food only — packaging
-         * buys by the pack and stocks by the piece on purpose.
-         */
-        const { unit: lastUnit, grams: lastGrams } = aiFilled.current;
-        const unitUntouched =
-            current.purchaseUnit === '' &&
-            current.measurementUnit === EMPTY_DETAILS.measurementUnit;
-        const unitIsAi =
-            lastUnit !== null &&
-            current.purchaseUnit === lastUnit &&
-            current.measurementUnit === lastUnit;
-        const fillUnit = family.food && (unitIsAi || (result.unit !== null && unitUntouched));
-        const unitAfter = fillUnit
-            ? (result.unit ?? EMPTY_DETAILS.measurementUnit)
-            : current.measurementUnit;
-        const gramsIsAi = lastGrams !== null && current.gramsPerUnit === lastGrams;
-        const gramsAnswer =
-            result.unit === unitAfter && result.gramsPerUnit !== null
-                ? String(result.gramsPerUnit)
-                : '';
-        const fillGrams =
-            family.food &&
-            (fillUnit || ((gramsIsAi || current.gramsPerUnit === '') && gramsAnswer !== ''));
-        if (fillArabic || fillPair || fillLeaf || fillUnit || fillGrams) {
-            if (fillUnit) {
-                aiFilled.current.unit = result.unit;
-                setUnitFromAi(result.unit);
+    /** Ask the assistant for the diets and tick the answer; Save writes it. */
+    const askDiets = () => {
+        const tick = (diets: readonly IngredientDiet[] | null) => {
+            if (diets === null) {
+                toast.show({ tone: 'danger', message: t('kitchen:assist.dietsUnavailable') });
+                return;
             }
-            if (fillGrams) {
-                aiFilled.current.grams = gramsAnswer === '' ? null : gramsAnswer;
-                setGramsFromAi(gramsAnswer === '' ? null : gramsAnswer);
-            }
-            if (fillArabic) {
-                aiFilled.current.arabic = result.nameAr;
-                setArabicFromAi(result.nameAr);
-            }
-            if (fillPair) {
-                aiFilled.current.pair =
-                    result.categoryCode === null
-                        ? null
-                        : {
-                              categoryCode: result.categoryCode,
-                              subcategoryCode: result.subcategoryCode ?? '',
-                          };
-            }
-            setDetails((previous) => ({
-                ...previous,
-                ...(fillArabic ? { name: { ...previous.name, ar: result.nameAr ?? '' } } : {}),
-                ...(fillPair
-                    ? {
-                          categoryCode: result.categoryCode ?? '',
-                          subcategoryCode: result.subcategoryCode ?? '',
-                      }
-                    : {}),
-                ...(fillLeaf ? { subcategoryCode: result.subcategoryCode ?? '' } : {}),
-                ...(fillUnit
-                    ? {
-                          purchaseUnit: result.unit ?? '',
-                          measurementUnit: unitAfter,
-                          // Items per unit is a piece question; off the piece it goes with the field.
-                          ...(unitAfter === 'piece' ? {} : { itemsPerUnit: '' }),
-                      }
-                    : {}),
-                ...(fillGrams ? { gramsPerUnit: gramsAnswer } : {}),
-            }));
+            setDetails((previous) => ({ ...previous, diets }));
             markDetailsDirty();
+        };
+        if (data === undefined) {
+            // A new record has no id to ask about: the assistant's run for the name carries them.
+            const name = details.name.en.trim();
+            if (name.length < 2) return;
+            if (assistForName !== undefined) {
+                tick(assistForName.diets);
+                return;
+            }
+            assist.mutate(name, {
+                onSuccess: (result) => {
+                    tick(result.diets);
+                },
+                onError: () => {
+                    tick(null);
+                },
+            });
+            return;
         }
-
-        // The Open Food Facts product that is plainly this ingredient: preselected, never confirmed.
-        const allergenPick =
-            result.allergens.pick === null
-                ? undefined
-                : result.allergens.candidates[result.allergens.pick];
-        if (allergenPick !== undefined) {
-            setAllergenDraft((previous) =>
-                previous.name === current.name.en && previous.selection !== undefined
-                    ? previous
-                    : {
-                          name: current.name.en,
-                          selection: { candidate: allergenPick, confirmed: false },
-                      },
-            );
-        }
-
-        // A pick that contradicts the name is shown, never preselected: the cook chooses.
-        const nutrition = result.nutrition;
-        const pick =
-            nutrition === null || nutrition.pick === null
-                ? undefined
-                : nutrition.candidates[nutrition.pick];
-        if (pick !== undefined && nutrition?.relation !== 'different') {
-            setReferenceDraft((previous) =>
-                previous.name === current.name.en && previous.selection !== undefined
-                    ? previous
-                    : {
-                          name: current.name.en,
-                          selection: {
-                              ref: pick.ref,
-                              sourceHash: pick.source_hash,
-                              confirmed: false,
-                          },
-                          candidate: pick,
-                      },
-            );
-        }
-    };
-
-    const runAssist = (force = false) => {
-        const name = details.name.en.trim();
-        if (!isCreating || !family.food || !editable || name.length < 2) return;
-        if (!force && assistedName.current === name) return;
-        assistedName.current = name;
-        keepReferenceOnRename.current = false;
-        assistSequence.current += 1;
-        const sequence = assistSequence.current;
-        assist.mutate(name, {
-            onSuccess: (result) => {
-                if (sequence === assistSequence.current) applyAssist(name, result);
-            },
+        dietAssist.mutate(data.id, {
+            onSuccess: tick,
             onError: () => {
-                // A failed call leaves the name free to be tried again on the next blur.
-                if (sequence === assistSequence.current) assistedName.current = null;
+                tick(null);
             },
         });
     };
-
-    /** "Update ingredient name": back to the name field, keeping the nutrition choice for review. */
-    const renameForReference = () => {
-        keepReferenceOnRename.current = true;
-        focusField('kitchen-ingredient-name-en');
-    };
-
-    /** The assistant's category pair, when the form already holds a different one. */
-    const categorySuggestion = (() => {
-        if (assistForName === undefined || family.categoryCode !== '') return null;
-        const { categoryCode, subcategoryCode } = assistForName;
-        if (categoryCode === null) return null;
-        if (
-            details.categoryCode === categoryCode &&
-            (subcategoryCode === null || details.subcategoryCode === subcategoryCode)
-        ) {
-            return null;
-        }
-        const parent = topLevelCategories(categories.data).find(
-            (entry) => entry.code === categoryCode,
-        );
-        const leaf =
-            subcategoryCode === null
-                ? undefined
-                : subcategoriesOf(categories.data, categoryCode).find(
-                      (entry) => entry.code === subcategoryCode,
-                  );
-        const label = [parent, leaf]
-            .filter((entry) => entry !== undefined)
-            .map((entry) => displayName(entry.name, locale).value)
-            .join(' › ');
-        return {
-            label: label === '' ? humaniseCode(categoryCode) : label,
-            onApply: () => {
-                edit({ categoryCode, subcategoryCode: subcategoryCode ?? '' });
-            },
-        };
-    })();
 
     /** One of packaging's three, with the dirty flag like {@link edit}. */
     const editPackaging = (patch: Partial<PackagingDraft>) => {
@@ -2302,14 +2455,92 @@ function IngredientEditor({
      * pack is broken down. Packaging calls the stock unit what it is on a packing bench — the unit an
      * item is issued in — and the design keeps the rest.
      */
+    /*
+     * The "AI" mark on a field the assistant filled: only while the field still holds its value.
+     * Edited, the value is the reader's and the mark goes.
+     */
+    const aiMark = (testID: string, holds: boolean) =>
+        isCreating && holds ? <AiMark testID={testID} /> : undefined;
+    const unitsFromAi =
+        unitFromAi !== null &&
+        details.unitUnset !== true &&
+        details.measurementUnit === unitFromAi &&
+        details.purchaseUnit === unitFromAi;
+    const categoryFromAi = pairFromAi !== null && details.categoryCode === pairFromAi.categoryCode;
+    const subcategoryFromAi =
+        categoryFromAi &&
+        pairFromAi.subcategoryCode !== '' &&
+        details.subcategoryCode === pairFromAi.subcategoryCode;
+
+    /** What a saved record's figures were read from, drawn as its match until another is picked. */
+    const savedSource = data?.nutritionSource ?? null;
+    const savedNutrition =
+        savedSource === null || typeof savedSource['description'] !== 'string'
+            ? undefined
+            : {
+                  title: savedSource['description'],
+                  detail: t('kitchen:newIngredient.nutrition.rowDetail', {
+                      ref: String(savedSource['ref'] ?? '').replace(/^[a-z]+:/i, ''),
+                      type: String(savedSource['data_type'] ?? ''),
+                  }),
+              };
+
+    /** Where the AI bar stands for the name in the box. */
+    const assistState: IngredientAssistState =
+        existingMatch !== undefined
+            ? {
+                  kind: 'exists',
+                  reference: existingReference,
+                  library: existingMatch.isPlatform,
+                  onOpen: () => {
+                      guard.intercept(() => {
+                          router.push(`${family.listRoute}/${String(existingMatch.id)}` as never);
+                      });
+                  },
+              }
+            : assist.isPending && !assistStopped
+              ? { kind: 'working' }
+              : assistFailedFor !== null && assistFailedFor === englishName
+                ? { kind: 'down' }
+                : assistForName === undefined
+                  ? { kind: 'idle' }
+                  : assistForName.unavailable.includes('assistant')
+                    ? { kind: 'down' }
+                    : assistForName.nameAr === null &&
+                        assistForName.categoryCode === null &&
+                        assistForName.unit === null
+                      ? { kind: 'unknown' }
+                      : {
+                            kind: 'done',
+                            filled: {
+                                arabic: arabicFromAi !== null && details.name.ar === arabicFromAi,
+                                category: categoryFromAi,
+                                units: unitsFromAi,
+                            },
+                            nutrition: nutritionMatch?.how === 'matched',
+                            allergens:
+                                allergenAnswer?.kind === 'product' &&
+                                allergenAnswer.how === 'matched'
+                                    ? 'found'
+                                    : answerComplete(allergenAnswer)
+                                      ? 'none'
+                                      : 'answer',
+                        };
+    /** The name the two searches run by themselves for, when the assistant could not. */
+    const searchFallback =
+        assistFailedFor !== null && assistFailedFor === englishName ? englishName : null;
+    const assistSearching = isCreating && assist.isPending && !assistStopped;
+
     const unitFields = [
         <Select
             key="purchase-unit"
-            {...(family.food ? {} : { span: 2 })}
+            // Two tracks: the empty box holds "Choose a unit" whole (New ingredient boards).
+            span={2}
             testID="kitchen-ingredient-purchase-unit"
             id="kitchen-ingredient-purchase-unit"
             {...server.flag('purchase_unit_id')}
             label={t('kitchen:fields.purchaseUnit')}
+            labelAside={aiMark('kitchen-ingredient-purchase-unit-ai', unitsFromAi)}
             placeholder={t('kitchen:fields.unitPlaceholder')}
             searchable
             disabled={!editable}
@@ -2326,11 +2557,15 @@ function IngredientEditor({
                  * stock unit's own handler), and items per unit with the piece.
                  */
                 const copies =
-                    family.food && purchaseUnit !== '' && purchaseUnit !== details.measurementUnit;
+                    family.food &&
+                    purchaseUnit !== '' &&
+                    (purchaseUnit !== details.measurementUnit || details.unitUnset === true);
                 const stockUnit = copies ? purchaseUnit : details.measurementUnit;
                 edit({
                     purchaseUnit,
-                    ...(copies ? { measurementUnit: purchaseUnit, gramsPerUnit: '' } : {}),
+                    ...(copies
+                        ? { measurementUnit: purchaseUnit, gramsPerUnit: '', unitUnset: false }
+                        : {}),
                     ...(family.food && purchaseUnit !== 'piece' && stockUnit !== 'piece'
                         ? { itemsPerUnit: '' }
                         : {}),
@@ -2339,16 +2574,20 @@ function IngredientEditor({
         />,
         <Select
             key="unit"
-            {...(family.food ? {} : { span: 2 })}
+            // Two tracks: the empty box holds "Choose a unit" whole (New ingredient boards).
+            span={2}
             testID="kitchen-ingredient-unit"
             id="kitchen-ingredient-unit"
             {...server.flag('default_unit_id')}
             label={t(family.food ? 'kitchen:fields.stockUnit' : 'kitchen:forms.issueUnit')}
+            labelAside={aiMark('kitchen-ingredient-unit-ai', unitsFromAi)}
+            required={family.food && isCreating}
             placeholder={t('kitchen:fields.unitPlaceholder')}
             searchable
             disabled={!editable}
+            {...flag('unit', t('kitchen:newIngredient.messages.stockUnit'))}
             options={savedUnitOptions(data?.measurementUnit)}
-            value={details.measurementUnit}
+            value={details.unitUnset === true ? null : details.measurementUnit}
             onChange={(next) => {
                 /*
                  * The mass goes with the unit it was measured against.
@@ -2361,6 +2600,7 @@ function IngredientEditor({
                  */
                 edit({
                     measurementUnit: next as MeasureUnit,
+                    unitUnset: false,
                     gramsPerUnit: '',
                     ...(family.food && next !== 'piece' && details.purchaseUnit !== 'piece'
                         ? { itemsPerUnit: '' }
@@ -2399,7 +2639,7 @@ function IngredientEditor({
      * cannot convert their lines without this figure.
      */
     const gramsField =
-        unitDimension(details.measurementUnit) === 'mass' ? null : (
+        details.unitUnset === true || unitDimension(details.measurementUnit) === 'mass' ? null : (
             <QuantityInput
                 testID="kitchen-ingredient-grams-per-unit"
                 id="kitchen-ingredient-grams-per-unit"
@@ -2487,23 +2727,6 @@ function IngredientEditor({
             action: { onPress: item.onPress },
             testID: `kitchen-ingredient-issues-errors-${item.key}`,
         })),
-        // Save is held while a nutrition or allergen match waits to be confirmed: say so.
-        ...(referenceBlocked && editable
-            ? [
-                  {
-                      key: 'reference',
-                      tone: 'danger' as const,
-                      label: t('kitchen:tray.referenceUnconfirmed'),
-                      detail: t('kitchen:forms.nutritionTitle'),
-                      action: {
-                          onPress: () => {
-                              goToTarget(NEED_TARGET.nutrition);
-                          },
-                      },
-                      testID: 'kitchen-ingredient-reference-blocked',
-                  },
-              ]
-            : []),
         ...(saveFailure === null || (server.isValidation && server.unplaced === null)
             ? []
             : [
@@ -2835,6 +3058,38 @@ function IngredientEditor({
 
                 <IssueUnanchored testID="kitchen-ingredient-issues-loose" />
 
+                {halfSaved === null ? null : (
+                    <Callout
+                        testID="kitchen-ingredient-half-saved"
+                        role="alert"
+                        tone="danger"
+                        title={t('kitchen:newIngredient.messages.halfSaved', {
+                            name: halfSaved.name,
+                            count: halfSaved.parts.length,
+                            parts: halfSaved.parts.join(t('kitchen:allergenBoard.summaryJoin')),
+                        })}
+                        actions={
+                            <Button
+                                testID="kitchen-ingredient-half-saved-fix"
+                                variant="secondary"
+                                size="sm"
+                                label={t(
+                                    halfSaved.photo
+                                        ? 'kitchen:newIngredient.messages.choosePhoto'
+                                        : halfSaved.allergens
+                                          ? 'kitchen:newIngredient.messages.openAllergens'
+                                          : 'kitchen:newIngredient.messages.openBarcodes',
+                                )}
+                                onPress={() => {
+                                    if (halfSaved.photo) focusField('kitchen-ingredient-image');
+                                    else if (halfSaved.allergens) goToTarget(NEED_TARGET.allergens);
+                                    else focusField('kitchen-ingredient-barcode-code');
+                                }}
+                            />
+                        }
+                    />
+                )}
+
                 {/* `z-auto` down the column: see `FormSection` on why a View would trap a dropdown. */}
                 <View className={sectionsClass}>
                     {/* ── identity ─────────────────────────────────────────────────────────────── */}
@@ -2931,11 +3186,12 @@ function IngredientEditor({
                                     {...(server.errorFor('name_ar') === undefined
                                         ? {}
                                         : { arabicError: server.errorFor('name_ar') })}
+                                    arabicAside={aiMark(
+                                        'kitchen-ingredient-name-ar-ai',
+                                        arabicFromAi !== null && details.name.ar === arabicFromAi,
+                                    )}
                                     onChange={(next) => {
                                         edit({ name: next });
-                                    }}
-                                    onEnglishBlur={() => {
-                                        runAssist();
                                     }}
                                 />
 
@@ -2944,6 +3200,10 @@ function IngredientEditor({
                                     testID="kitchen-ingredient-category"
                                     id="kitchen-ingredient-category"
                                     label={t('kitchen:fields.category')}
+                                    labelAside={aiMark(
+                                        'kitchen-ingredient-category-ai',
+                                        categoryFromAi,
+                                    )}
                                     placeholder={t('kitchen:fields.categoryPlaceholder')}
                                     searchable
                                     required
@@ -2954,7 +3214,10 @@ function IngredientEditor({
                                     value={
                                         details.categoryCode === '' ? null : details.categoryCode
                                     }
-                                    {...flag('category', t('kitchen:forms.required'))}
+                                    {...flag(
+                                        'category',
+                                        t('kitchen:newIngredient.messages.category'),
+                                    )}
                                     {...server.flag('ingredient_category_id')}
                                     onChange={(next) => {
                                         // Changing the parent invalidates the leaf: a sub-category
@@ -2969,6 +3232,10 @@ function IngredientEditor({
                                     id="kitchen-ingredient-subcategory"
                                     {...server.flag('ingredient_subcategory_id')}
                                     label={t('kitchen:fields.subcategory')}
+                                    labelAside={aiMark(
+                                        'kitchen-ingredient-subcategory-ai',
+                                        subcategoryFromAi,
+                                    )}
                                     placeholder={t('kitchen:fields.subcategoryPlaceholder')}
                                     searchable
                                     disabled={!editable || details.categoryCode === ''}
@@ -3003,32 +3270,24 @@ function IngredientEditor({
                         </View>
                         {isCreating && family.food ? (
                             <IngredientAssistPanel
-                                result={assistForName}
-                                pending={assist.isPending}
-                                arabicFromAi={
-                                    arabicFromAi !== null && details.name.ar === arabicFromAi
-                                }
-                                unitFromAi={
-                                    unitFromAi !== null &&
-                                    details.measurementUnit === unitFromAi &&
-                                    details.purchaseUnit === unitFromAi
-                                        ? t(unitKey(unitFromAi))
-                                        : null
-                                }
-                                gramsFromAi={
-                                    gramsFromAi !== null && details.gramsPerUnit === gramsFromAi
-                                        ? {
-                                              grams: gramsFromAi,
-                                              unit: t(unitShortKey(details.measurementUnit)),
-                                          }
-                                        : null
-                                }
-                                categorySuggestion={categorySuggestion}
-                                onOpen={(id) => {
-                                    router.push(`/kitchen/ingredients/${String(id)}`);
-                                }}
-                                onRerun={() => {
+                                name={details.name.en}
+                                state={assistState}
+                                onFill={() => {
                                     runAssist(true);
+                                }}
+                                onStop={stopAssist}
+                                onJump={(target) => {
+                                    if (target === 'nutrition') goToTarget(NEED_TARGET.nutrition);
+                                    else if (target === 'allergens')
+                                        goToTarget(NEED_TARGET.allergens);
+                                    else
+                                        focusField(
+                                            target === 'arabic'
+                                                ? 'kitchen-ingredient-name-ar'
+                                                : target === 'category'
+                                                  ? 'kitchen-ingredient-category'
+                                                  : 'kitchen-ingredient-unit',
+                                        );
                                 }}
                             />
                         ) : null}
@@ -3356,6 +3615,14 @@ function IngredientEditor({
                                             tone="info"
                                             label={t('kitchen:composition.fromDatabase')}
                                         />
+                                    ) : nutritionMatch !== null ||
+                                      (data?.per100g != null && savedNutrition !== undefined) ? (
+                                        <Badge
+                                            variant="label"
+                                            testID="kitchen-ingredient-nutrition-usda"
+                                            tone="info"
+                                            label={t('kitchen:newIngredient.nutrition.fromUsda')}
+                                        />
                                     ) : null}
                                     {details.nutritionEstimated ? (
                                         <Badge
@@ -3369,8 +3636,12 @@ function IngredientEditor({
                                         <Badge
                                             variant="label"
                                             testID="kitchen-ingredient-nutrition-empty"
-                                            tone="warning"
-                                            label={t('kitchen:forms.noFigures')}
+                                            tone={attempted ? 'danger' : 'warning'}
+                                            label={t(
+                                                attempted
+                                                    ? 'kitchen:newIngredient.nutrition.noMatch'
+                                                    : 'kitchen:newIngredient.nutrition.noFigures',
+                                            )}
                                         />
                                     ) : null}
                                 </Inline>
@@ -3403,18 +3674,12 @@ function IngredientEditor({
                                     )}
                                     {editable && !isPackaging ? (
                                         <NutritionReferencePicker
-                                            key={`${String(data?.id ?? 'new')}:${details.name.en}`}
+                                            key={String(data?.id ?? 'new')}
                                             name={details.name.en}
-                                            value={nutritionReference}
-                                            valueCandidate={
-                                                referenceDraft.name === details.name.en
-                                                    ? referenceDraft.candidate
-                                                    : undefined
-                                            }
+                                            value={nutritionMatch}
                                             suggestion={
                                                 assistForName?.nutrition ??
-                                                // The quick add's stored pick, offered — never chosen —
-                                                // so saving anything else here is not held behind it.
+                                                // The quick add's stored pick, offered — never chosen.
                                                 (data?.pendingNutrition?.suggestion == null
                                                     ? undefined
                                                     : {
@@ -3426,13 +3691,20 @@ function IngredientEditor({
                                                           reason: null,
                                                       })
                                             }
-                                            onRename={isCreating ? renameForReference : undefined}
-                                            onChange={(selection, candidate) => {
-                                                setReferenceDraft({
-                                                    name: details.name.en,
-                                                    selection,
-                                                    candidate,
-                                                });
+                                            searching={assistSearching}
+                                            autoSearch={searchFallback}
+                                            {...(savedNutrition === undefined
+                                                ? {}
+                                                : { saved: savedNutrition })}
+                                            {...(attempted && nutritionMissing
+                                                ? {
+                                                      error: t(
+                                                          'kitchen:newIngredient.nutrition.required',
+                                                      ),
+                                                  }
+                                                : {})}
+                                            onChange={(next) => {
+                                                setNutritionMatch(next);
                                                 setDetailsDirty(true);
                                                 guard.markDirty();
                                             }}
@@ -3470,6 +3742,27 @@ function IngredientEditor({
                                             label={t('kitchen:composition.fromDatabase')}
                                         />
                                     )}
+                                    {isCreating
+                                        ? allergenHeadingBadges(
+                                              allergenAnswer,
+                                              {
+                                                  attempted,
+                                                  needsAnswer:
+                                                      assistState.kind === 'done' &&
+                                                      assistState.allergens === 'answer',
+                                              },
+                                              t,
+                                          ).map((badge) => (
+                                              <Badge
+                                                  key={badge.key}
+                                                  variant="label"
+                                                  icon={null}
+                                                  testID={`kitchen-ingredient-allergens-badge-${badge.key}`}
+                                                  tone={badge.tone}
+                                                  label={badge.label}
+                                              />
+                                          ))
+                                        : null}
                                     {/* Checked and empty: said on the heading, where the eye lands. */}
                                     {allergenFree ? (
                                         <Badge
@@ -3487,82 +3780,27 @@ function IngredientEditor({
                                 message={openNeed('allergens')?.message}
                             />
                             {isCreating && classes.data !== undefined ? (
-                                <AllergenReferencePicker
-                                    key={details.name.en}
+                                <AllergenAnswerPanel
                                     name={details.name.en}
                                     classes={classes.data}
-                                    value={allergenReference}
+                                    value={allergenAnswer}
+                                    onChange={(next) => {
+                                        setAllergenAnswer(next);
+                                        guard.markDirty();
+                                    }}
                                     suggestion={assistForName?.allergens}
-                                    onChange={(selection) =>
-                                        setAllergenDraft({ name: details.name.en, selection })
-                                    }
-                                    onNothingDeclared={() => {
-                                        setNoAllergens(true);
-                                        guard.markDirty();
-                                    }}
-                                />
-                            ) : null}
-                            {isCreating &&
-                            allergenReference === undefined &&
-                            aiAllergenCodes.length > 0 ? (
-                                <Callout
-                                    testID="kitchen-ingredient-ai-allergens"
-                                    tone="warning"
-                                    icon="sparkle"
-                                    title={t('kitchen:assist.allergensIndicated')}
-                                    {...(assistForName?.allergens.reason == null
-                                        ? {}
-                                        : { body: assistForName.allergens.reason })}
-                                >
-                                    <Stack space="xs">
-                                        <TagRow
-                                            items={aiAllergenCodes.map((entry) => ({
-                                                key: String(entry.allergenCode),
-                                                tone:
-                                                    entry.containment === 'contains'
-                                                        ? 'danger'
-                                                        : 'warning',
-                                                label: `${allergenClassName(entry.allergenCode)} · ${t(containmentKey(entry.containment))}`,
-                                            }))}
-                                        />
-                                        <Checkbox
-                                            testID="kitchen-ingredient-ai-allergens-confirm"
-                                            label={t('kitchen:assist.allergensConfirm')}
-                                            checked={aiAllergensConfirmed}
-                                            disabled={!editable}
-                                            onChange={(checked) => {
-                                                setAiAllergensConfirmedFor(
-                                                    checked ? details.name.en.trim() : null,
-                                                );
-                                                guard.markDirty();
-                                            }}
-                                        />
-                                    </Stack>
-                                </Callout>
-                            ) : null}
-                            {isCreating &&
-                            allergenReference === undefined &&
-                            assistForName?.allergens.codes?.length === 0 ? (
-                                <Text
-                                    testID="kitchen-ingredient-ai-allergens-none"
-                                    variant="caption"
-                                    tone="secondary"
-                                >
-                                    {t('kitchen:assist.allergensNone')}
-                                </Text>
-                            ) : null}
-                            {isCreating &&
-                            allergenReference === undefined &&
-                            !aiAllergensConfirmed ? (
-                                <Checkbox
-                                    testID="kitchen-ingredient-no-allergens"
-                                    label={t('kitchen:allergens.createNone')}
-                                    checked={noAllergens}
+                                    searching={assistSearching}
+                                    autoSearch={searchFallback}
                                     disabled={!editable}
-                                    onChange={(checked) => {
-                                        setNoAllergens(checked);
-                                        guard.markDirty();
-                                    }}
+                                    {...(attempted && allergensMissing
+                                        ? {
+                                              error: t(
+                                                  allergenAnswer?.kind === 'hand'
+                                                      ? 'kitchen:newIngredient.allergens.handEmpty'
+                                                      : 'kitchen:newIngredient.allergens.required',
+                                              ),
+                                          }
+                                        : {})}
                                 />
                             ) : null}
                             {editable && data !== undefined && classes.data !== undefined ? (
@@ -3627,19 +3865,106 @@ function IngredientEditor({
                         </FormSection>
                     )}
 
+                    {/* ── diets (food) ─ what a recipe's diets are worked out from ─────────────── */}
+                    {!family.food ? null : (
+                        <FormSection
+                            variant={sectionVariant}
+                            testID="kitchen-ingredient-diets"
+                            title={t('kitchen:fields.diets')}
+                            {...(editable ? { description: t('kitchen:fields.dietsHint') } : {})}
+                            {...(editable
+                                ? {
+                                      actions: (
+                                          <Button
+                                              testID="kitchen-ingredient-diets-ask"
+                                              variant="assist"
+                                              size="sm"
+                                              iconStart={<Icon name="sparkle" size="sm" />}
+                                              label={t('kitchen:assist.askDiets')}
+                                              loading={
+                                                  dietAssist.isPending ||
+                                                  (isCreating && assist.isPending)
+                                              }
+                                              disabled={
+                                                  isCreating && details.name.en.trim().length < 2
+                                              }
+                                              onPress={askDiets}
+                                          />
+                                      ),
+                                  }
+                                : {})}
+                        >
+                            {editable ? (
+                                <View
+                                    testID="kitchen-ingredient-diets-options"
+                                    className="flex-row flex-wrap gap-2"
+                                >
+                                    {INGREDIENT_DIETS.map((diet) => (
+                                        <Checkbox
+                                            shape="card"
+                                            key={diet}
+                                            testID={`kitchen-ingredient-diet-${diet}`}
+                                            label={t(dietClassificationKey(diet))}
+                                            checked={details.diets?.includes(diet) ?? false}
+                                            onChange={(selected) => {
+                                                const chosen = details.diets ?? [];
+                                                edit({
+                                                    diets: INGREDIENT_DIETS.filter((entry) =>
+                                                        entry === diet
+                                                            ? selected
+                                                            : chosen.includes(entry),
+                                                    ),
+                                                });
+                                            }}
+                                        />
+                                    ))}
+                                </View>
+                            ) : details.diets === null || details.diets.length === 0 ? (
+                                <Text
+                                    testID="kitchen-ingredient-diets-none"
+                                    variant="mono"
+                                    tone="secondary"
+                                >
+                                    {t('kitchen:list.noValue')}
+                                </Text>
+                            ) : (
+                                <Inline space="xs" wrap>
+                                    {details.diets.map((diet) => (
+                                        <Badge
+                                            key={diet}
+                                            testID={`kitchen-ingredient-diet-${diet}`}
+                                            tone="info"
+                                            label={t(dietClassificationKey(diet))}
+                                        />
+                                    ))}
+                                </Inline>
+                            )}
+                        </FormSection>
+                    )}
+
                     {/*
                      * ── barcodes ─ the kitchen's own rows, written on the spot rather than by Save, so
-                     * a platform record and packaging have them too. A saved record only: a code needs
-                     * an ingredient to point at.
+                     * a platform record and packaging have them too. A code needs an ingredient to
+                     * point at, so on the new form they wait in the form and its first save writes them.
                      */}
-                    {parsed === null ? null : (
+                    {parsed !== null ? (
                         <IngredientBarcodesSection
                             ingredientId={parsed}
                             defaultUnit={details.measurementUnit}
                             canManage={canManage}
                             variant={sectionVariant}
                         />
-                    )}
+                    ) : isCreating && editable ? (
+                        <PendingIngredientBarcodesSection
+                            pending={pendingBarcodes}
+                            onChange={(next) => {
+                                setPendingBarcodes(next);
+                                guard.markDirty();
+                            }}
+                            defaultUnit={details.measurementUnit}
+                            variant={sectionVariant}
+                        />
+                    ) : null}
                 </View>
 
                 <LeaveDialog guard={guard} testID="kitchen-ingredient-editor-screen" />
@@ -3685,14 +4010,15 @@ function NeedLine({
  * claims — a refused save, the platform notice — goes to the row under the header.
  */
 function ingredientIssueAnchor(key: string, food: boolean): string | undefined {
-    if (key === 'name' || key === 'category' || key === 'reference')
-        return 'kitchen-ingredient-identity';
+    if (key === 'name' || key === 'category') return 'kitchen-ingredient-identity';
     // Food's price is read off receipts and shown with its units; only packaging has a Cost section.
     if (key === 'price') return food ? 'kitchen-ingredient-measurement' : 'kitchen-ingredient-cost';
     if (key === 'pack-price' || key === 'waste') return 'kitchen-ingredient-cost';
     if (key === 'b2b-price' || key === 'b2c-price' || key === 'currency')
         return 'kitchen-ingredient-sale';
-    if (key === 'nutrition' || key === 'pending-nutrition') return 'kitchen-ingredient-nutrition';
+    // `reference` is the nutrition match waiting to be confirmed, so it sits where the match is.
+    if (key === 'nutrition' || key === 'pending-nutrition' || key === 'reference')
+        return 'kitchen-ingredient-nutrition';
     if (key === 'allergens' || key === 'quarantine') return 'kitchen-ingredient-allergens';
     return undefined;
 }

@@ -1,5 +1,5 @@
 import { IngredientId } from '@healthy360/domain-types';
-import type { AllergenCode } from '@healthy360/domain-types';
+import type { AllergenCode, IngredientDiet } from '@healthy360/domain-types';
 
 import type {
     AllergenClass,
@@ -151,6 +151,9 @@ export interface IngredientListState {
      */
     readonly allergen: AllergenCode | null;
     readonly setAllergen: (allergen: AllergenCode | null) => void;
+    /** The diet the list is narrowed to, or `null`. Filtered by the server, like the allergen. */
+    readonly diet: IngredientDiet | null;
+    readonly setDiet: (diet: IngredientDiet | null) => void;
     /** Every class the platform declares — the column filter's value list. */
     readonly allergenClasses: readonly AllergenClass[];
     /**
@@ -262,6 +265,7 @@ export function useIngredientList(view?: string): IngredientListState {
         'allergen',
         null,
     );
+    const [diet, setDiet] = useRememberedFilter<IngredientDiet | null>(memory, 'diet', null);
     // Reference ascending, which is the order the codes were issued in and so the order a
     // kitchen already knows the library by. Sorting by name instead put the list in an order
     // that changes with the language.
@@ -314,11 +318,12 @@ export function useIngredientList(view?: string): IngredientListState {
             ...(statuses.length === 0 ? {} : { statuses }),
             ...(category === null ? {} : { categoryCode: category }),
             ...(allergen === null ? {} : { allergenCodes: [allergen] }),
+            ...(diet === null ? {} : { diet }),
             sort: sortKey,
             sortDirection,
             sortLanguage: sortLanguageFor(locale),
         }),
-        [trimmed, statuses, category, allergen, sortKey, sortDirection, locale],
+        [trimmed, statuses, category, allergen, diet, sortKey, sortDirection, locale],
     );
 
     const [page, setPage] = useRememberedPage(memory, filter);
@@ -402,6 +407,8 @@ export function useIngredientList(view?: string): IngredientListState {
         setCategory,
         allergen,
         setAllergen,
+        diet,
+        setDiet,
         allergenClasses: allergenClasses.data ?? [],
         uncosted,
         setUncosted: (next) => {
@@ -409,11 +416,17 @@ export function useIngredientList(view?: string): IngredientListState {
             // Not part of the request's filter, so the remembered page does not reset on its own.
             setPage(1);
         },
-        isUnfiltered: searchAndStatusUnset && category === null && allergen === null && !uncosted,
+        isUnfiltered:
+            searchAndStatusUnset &&
+            category === null &&
+            allergen === null &&
+            diet === null &&
+            !uncosted,
         clearFilters: () => {
             clearSearchAndStatus();
             setCategory(null);
             setAllergen(null);
+            setDiet(null);
             setUncostedFilter(false);
         },
         categories: topLevelCategories(categories.data).filter(

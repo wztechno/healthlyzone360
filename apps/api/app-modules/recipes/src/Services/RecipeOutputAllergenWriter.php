@@ -11,6 +11,7 @@ use Healthy360\Ingredients\Enums\AllergenVerificationStatus;
 use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Ingredients\Models\IngredientAllergen;
 use Healthy360\Ingredients\Services\IngredientDerivationInvalidator;
+use Healthy360\Ingredients\Services\IngredientDietService;
 use Healthy360\Ingredients\Services\IngredientMutationLock;
 use Healthy360\Recipes\Enums\RecipeVersionStatus;
 use Healthy360\Recipes\Models\Recipe;
@@ -57,6 +58,8 @@ final readonly class RecipeOutputAllergenWriter
     public function __construct(
         private IngredientDerivationInvalidator $invalidator,
         private RecipeLabelWriter $labels,
+        private DietRollupService $dietRollup,
+        private IngredientDietService $diets,
     ) {}
 
     /**
@@ -73,7 +76,52 @@ final readonly class RecipeOutputAllergenWriter
             return 0;
         }
 
-        return $this->apply($version, strengthenOnly: false, scheduleDependants: $scheduleDependants);
+        $moved = $this->apply($version, strengthenOnly: false, scheduleDependants: $scheduleDependants);
+        $this->carryDiets($version);
+
+        return $moved;
+    }
+
+    /**
+     * The diets of what this version produces are the diets its lines share.
+     *
+     * Written only when every line has been assessed: a formulation with an
+     * unassessed line cannot say what its output fits, so the output keeps
+     * whatever a person or the assistant last gave it.
+     */
+    private function carryDiets(RecipeVersion $version): void
+    {
+        $outputs = $this->outputIngredientsOf($version);
+
+        if ($outputs === []) {
+            return;
+        }
+
+        $lineIngredientIds = DB::table('recipe_version_lines')
+            ->where('recipe_version_id', $version->getKey())
+            ->pluck('ingredient_id')
+            ->all();
+
+        $ingredients = array_values(Ingredient::withoutTenancy()->whereKey($lineIngredientIds)->get()->all());
+
+        if ($ingredients === []) {
+            return;
+        }
+
+        $label = DB::table('recipe_version_allergens')
+            ->where('recipe_version_id', $version->getKey())
+            ->pluck('allergen_code')
+            ->all();
+
+        $rolled = $this->dietRollup->rollUp($ingredients, array_map(strval(...), $label));
+
+        if ($rolled['ingredients_without_diets'] !== []) {
+            return;
+        }
+
+        foreach ($outputs as $output) {
+            $this->diets->replace($output, $rolled['diet_classifications'], IngredientDietService::SOURCE_RECIPE);
+        }
     }
 
     /**

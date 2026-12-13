@@ -1,5 +1,5 @@
 import type { AllergenContainment } from '@healthy360/api-client/contracts';
-import { Text } from '@healthy360/design-system';
+import { Badge, Text } from '@healthy360/design-system';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text as RNText, View } from 'react-native';
 
@@ -39,6 +39,8 @@ export interface AllergenChoiceRowProps {
     readonly disabled?: boolean | undefined;
     /** What the server refused about this class. */
     readonly error?: string | undefined;
+    /** A small word beside the name: "Changed by you" on a row that differs from the product. */
+    readonly note?: string | undefined;
     /** Where a tray card or a refusal scrolls to. */
     readonly nativeID?: string | undefined;
     readonly testID: string;
@@ -55,6 +57,7 @@ export function AllergenChoiceRow({
     onChange,
     disabled = false,
     error,
+    note,
     nativeID,
     testID,
 }: AllergenChoiceRowProps) {
@@ -74,13 +77,22 @@ export function AllergenChoiceRow({
                 }`}
             >
                 {/* A long class name wraps beside the buttons rather than pushing them down. */}
-                <View className="min-w-0 shrink">
+                <View className="min-w-0 shrink flex-row flex-wrap items-center gap-1.5">
                     <Text
                         variant={flagged ? 'strong' : 'body'}
                         tone={flagged ? 'warning' : 'primary'}
                     >
                         {name}
                     </Text>
+                    {note === undefined ? null : (
+                        <Badge
+                            testID={`${testID}-changed`}
+                            variant="label"
+                            icon={null}
+                            tone="info"
+                            label={note}
+                        />
+                    )}
                 </View>
                 <View
                     role="radiogroup"

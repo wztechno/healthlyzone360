@@ -183,6 +183,7 @@ function ingredient(overrides: Partial<IngredientAdmin> = {}): IngredientAdmin {
         nutritionNote: null,
         allergens: [],
         dietClassifications: [],
+        dietsAssessed: false,
         aliases: [],
         organisationId: null,
         // A platform row the caller may write: this suite is about the quarantine banner, not about

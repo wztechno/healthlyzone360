@@ -17,6 +17,7 @@ import {
     ServiceAreaId,
     SubscriptionPlanId,
     SALES_CHANNELS,
+    isIngredientDiet,
     type DietClassification,
     type MealType,
     type SalesChannel,
@@ -396,7 +397,8 @@ export function mapIngredientAdmin(
                   },
         allergenReviewRequired: wire.allergen_review_required ?? false,
         allergenReviewToken: wire.allergen_review_token ?? null,
-        dietClassifications: [],
+        dietClassifications: (wire.diet_classifications ?? []).filter(isIngredientDiet),
+        dietsAssessed: wire.diets_assessed ?? false,
         aliases: options?.aliases ?? [],
         organisationId:
             wire.organisation_id === null ? null : OrganisationId.unsafe(wire.organisation_id),
@@ -867,6 +869,10 @@ export function mapRecipeRollupPreview(wire: WireRecipeRollupPreview): RecipeRol
                 },
             ];
         }),
+        dietClassifications: (wire.diet_classifications ?? []).filter(isIngredientDiet),
+        ingredientsWithoutDiets: (wire.ingredients_without_diets ?? []).map((id) =>
+            IngredientId.unsafe(id),
+        ),
         estimatedCost: estimated,
         computedCost: mapComputedCost(wire.computed_cost),
         warnings,

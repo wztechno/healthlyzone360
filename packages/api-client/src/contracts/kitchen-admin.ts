@@ -4,6 +4,7 @@ import type {
     DeliveryWindowId,
     DeliveryZoneId,
     DietClassification,
+    IngredientDiet,
     IngredientId,
     IsoDateTime,
     KitchenBranchId,
@@ -384,6 +385,8 @@ export interface IngredientAssistSuggestion {
             | null;
         readonly reason: string | null;
     };
+    /** The diets the model read for the ingredient; `null` when it did not answer. */
+    readonly diets: readonly IngredientDiet[] | null;
     readonly unavailable: readonly ('assistant' | 'nutrition' | 'allergens')[];
 }
 
@@ -663,7 +666,10 @@ export interface IngredientAdmin {
      * not say, which reads as "not assessed".
      */
     readonly allergensAssessedClear?: boolean;
+    /** The diets this ingredient fits; a recipe fits a diet only when every ingredient does. */
     readonly dietClassifications: readonly DietClassification[];
+    /** False while nobody has said; such an ingredient withholds every diet from its recipes. */
+    readonly dietsAssessed: boolean;
     /** Alternative designations seen on delivery notes and technical sheets. */
     readonly aliases: readonly string[];
     /** `null` for the shared platform library; set once a kitchen forks the row. */
@@ -782,6 +788,8 @@ export interface IngredientAdminFilter extends CursorPageRequest, OffsetPageRequ
      */
     readonly referenceSeries?: IngredientReferenceSeries | undefined;
     readonly allergenCodes?: readonly AllergenCode[] | undefined;
+    /** Keep only the ingredients that fit this diet. */
+    readonly diet?: IngredientDiet | undefined;
     /** Only rows this organisation owns; omit for the library plus the kitchen's own forks. */
     readonly ownedOnly?: boolean | undefined;
     /**
@@ -1663,6 +1671,10 @@ export interface RecipeRollupPreview {
     /** `null` when the total mass is unknown, so a per-100 g comparison would be a guess. */
     readonly per100g: NutritionFacts | null;
     readonly allergenSources: readonly AllergenSource[];
+    /** The diets every ingredient of the draft shares. */
+    readonly dietClassifications: readonly IngredientDiet[];
+    /** The draft's ingredients nobody has assessed for diets; each withholds every diet. */
+    readonly ingredientsWithoutDiets: readonly IngredientId[];
     /** CONFIDENTIAL — summed line costs. `null` when any line has no recorded cost. */
     readonly estimatedCost: CostAmount | null;
     /**
@@ -2518,6 +2530,8 @@ export interface KitchenAdminRepository {
     ): Promise<IngredientAdmin>;
     searchNutritionReferences(query: string): Promise<readonly NutritionReferenceCandidate[]>;
     assistIngredient(nameEn: string): Promise<IngredientAssistSuggestion>;
+    /** The assistant's diets for a saved ingredient. Writes nothing; `null` when it did not answer. */
+    assistIngredientDiets(ingredientId: IngredientId): Promise<readonly IngredientDiet[] | null>;
     confirmIngredientAllergens(
         ingredientId: IngredientId,
         request: ConfirmIngredientAllergensRequest,

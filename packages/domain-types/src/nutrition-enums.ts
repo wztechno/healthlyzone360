@@ -42,6 +42,23 @@ export const DIET_CLASSIFICATIONS = [
 ] as const;
 export type DietClassification = (typeof DIET_CLASSIFICATIONS)[number];
 
+/**
+ * The diets a single ingredient can carry. A recipe fits one when every ingredient in it does. The
+ * rest of the vocabulary (high protein, low carb, Mediterranean, omnivore) describes a whole dish.
+ * Mirrors the server's `IngredientDietService::CODES`, in the same order.
+ */
+export const INGREDIENT_DIETS = [
+    'vegetarian',
+    'vegan',
+    'pescatarian',
+    'keto',
+    'halal_friendly',
+    'gluten_free',
+    'dairy_free',
+    'nut_free',
+] as const satisfies readonly DietClassification[];
+export type IngredientDiet = (typeof INGREDIENT_DIETS)[number];
+
 /** The five habitual-activity bands the published total-energy multipliers are defined over. */
 export const ACTIVITY_LEVELS = [
     'sedentary',
@@ -220,6 +237,7 @@ export function isVdUnhappyState(state: VdSessionState): boolean {
 
 export const isMealType = memberOf(MEAL_TYPES);
 export const isDietClassification = memberOf(DIET_CLASSIFICATIONS);
+export const isIngredientDiet = memberOf(INGREDIENT_DIETS);
 export const isActivityLevel = memberOf(ACTIVITY_LEVELS);
 export const isHealthGoal = memberOf(HEALTH_GOALS);
 export const isTargetPace = memberOf(TARGET_PACES);

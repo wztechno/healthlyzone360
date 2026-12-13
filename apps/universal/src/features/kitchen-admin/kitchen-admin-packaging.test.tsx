@@ -161,6 +161,7 @@ function item({ ordinal, name, overrides = {} }: ItemSeed): IngredientAdmin {
         nutritionNote: null,
         allergens: [],
         dietClassifications: [],
+        dietsAssessed: false,
         aliases: [],
         organisationId: null,
         forkedFromId: null,

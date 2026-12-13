@@ -24,6 +24,7 @@ use Healthy360\Support\Api\Exceptions\StaleLockVersion;
 use Healthy360\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Every write to the ingredient catalogue goes through here.
@@ -72,6 +73,7 @@ final readonly class IngredientCatalogueService
         private AllergenReferenceService $allergenReferences,
         private AllergenMappingService $allergenMappings,
         private IngredientAssistService $assistant,
+        private IngredientDietService $diets,
     ) {}
 
     /**
@@ -102,6 +104,7 @@ final readonly class IngredientCatalogueService
      *     yield_factor?: float|string|null,
      *     availability_tier?: string|null,
      *     notes?: string|null,
+     *     diet_classifications?: list<string>,
      *     source_ref?: string|null,
      *     nutrition_reference?: string,
      *     nutrition_reference_hash?: string,
@@ -124,6 +127,8 @@ final readonly class IngredientCatalogueService
         return DB::transaction(function () use ($facts, $attributes, $allergenReference, $pending, $organisationId): Ingredient {
             if ($pending) {
                 $this->assertNoExistingMatch($attributes['name_en'], $organisationId);
+            } elseif (! in_array($attributes['ingredient_category_id'] ?? null, $this->packaging->categoryIds(), true)) {
+                $this->assertNameIsFree($attributes['name_en'], $organisationId);
             }
             $ingredient = $this->create($facts + $attributes);
             if ($allergenReference !== null) {
@@ -153,6 +158,14 @@ final readonly class IngredientCatalogueService
             $this->assertWritable($ingredient);
             $this->assertNutritionNotDerived($ingredient, $attributes);
             $this->assertReferenceGate($attributes, $ingredient, resolved: true);
+            // A rename onto a name the kitchen already sees is refused; an unchanged name is not rechecked.
+            if (
+                is_string($attributes['name_en'] ?? null)
+                && IngredientAlias::normalise($attributes['name_en']) !== IngredientAlias::normalise((string) $ingredient->name_en)
+                && ! in_array($ingredient->ingredient_category_id, $this->packaging->categoryIds(), true)
+            ) {
+                $this->assertNameIsFree($attributes['name_en'], (string) ($ingredient->organisation_id ?? 'platform'), $ingredient);
+            }
 
             return $this->update($ingredient, $attributes, $expectedLockVersion);
         });
@@ -220,6 +233,29 @@ final readonly class IngredientCatalogueService
         }
     }
 
+    /**
+     * Two food ingredients never share a name. A name the kitchen already sees — its own row or a
+     * shared-library row it has not copied, by English name, Arabic name or alias — is refused on
+     * the name field, on create and on rename. Serialised per name, like the quick add's check.
+     *
+     * @throws ValidationException
+     */
+    private function assertNameIsFree(string $nameEn, string $scope, ?Ingredient $except = null): void
+    {
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['ingredient-quick-add:'.$scope.':'.IngredientAlias::normalise($nameEn)]);
+        $existing = $this->assistant->existingMatches($nameEn)
+            ->reject(fn (Ingredient $row): bool => $except !== null && $row->is($except))
+            ->first();
+
+        if ($existing instanceof Ingredient) {
+            throw ValidationException::withMessages(['name_en' => [
+                $existing->organisation_id === null
+                    ? 'This name is already in the shared library. Open it and use it in your kitchen.'
+                    : 'An ingredient with this name already exists. Open it, or change the name.',
+            ]]);
+        }
+    }
+
     /** @param array<string, mixed> $attributes
      * @return array{nutrition_per_100g?: array<string, mixed>, nutrition_estimated?: bool, nutrition_note?: string, nutrition_source?: array<string, mixed>}
      */
@@ -273,6 +309,7 @@ final readonly class IngredientCatalogueService
      *     yield_factor?: float|string|null,
      *     availability_tier?: string|null,
      *     notes?: string|null,
+     *     diet_classifications?: list<string>,
      *     source_ref?: string|null
      * }  $attributes
      *
@@ -358,6 +395,11 @@ final readonly class IngredientCatalogueService
         $ingredient->source_ref = $this->trimmedOrNull($attributes['source_ref'] ?? null)
             ?? $this->nextReferenceFor($organisationId, $this->referencePrefixFor($ingredient->ingredient_category_id));
         $ingredient->save();
+
+        // Sent at all — even empty — means somebody answered; absent leaves the row unassessed.
+        if (array_key_exists('diet_classifications', $attributes)) {
+            $this->diets->replace($ingredient, $attributes['diet_classifications'], IngredientDietService::SOURCE_OPERATOR);
+        }
 
         $this->audit->record(
             'catalogue.ingredient_created',
@@ -482,6 +524,10 @@ final readonly class IngredientCatalogueService
 
             $this->copyAliases($source, $fork);
             $this->copyAllergenMappings($source, $fork);
+
+            if ($source->diets_assessed_at !== null) {
+                $this->diets->replace($fork, $this->diets->codesFor($source), IngredientDietService::SOURCE_OPERATOR);
+            }
 
             return $fork;
         });
@@ -726,6 +772,15 @@ final readonly class IngredientCatalogueService
             $changes['grams_per_unit'] = null;
         }
 
+        // The diets live beside the row; the stamp is what makes the edit a change of the row itself.
+        $diets = array_key_exists('diet_classifications', $attributes) ? $this->diets->clean($attributes['diet_classifications']) : null;
+
+        if ($diets !== null && ($ingredient->diets_assessed_at === null || $diets !== $this->diets->codesFor($ingredient))) {
+            $changes['diets_assessed_at'] = now();
+        } else {
+            $diets = null;
+        }
+
         if ($changes === []) {
             return $ingredient;
         }
@@ -733,6 +788,10 @@ final readonly class IngredientCatalogueService
         $changes['updated_by'] = $this->context->userId();
 
         $this->compareAndSwap($ingredient, $changes, $expectedLockVersion);
+
+        if ($diets !== null) {
+            $this->diets->replace($ingredient, $diets, IngredientDietService::SOURCE_OPERATOR, touch: false);
+        }
 
         [$stale, $organisations] = $this->invalidateNutritionDerivations($ingredient, $changes);
 

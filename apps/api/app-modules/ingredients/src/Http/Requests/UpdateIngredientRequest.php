@@ -55,6 +55,7 @@ class UpdateIngredientRequest extends StoreIngredientRequest
             ...StoreIngredientRequest::priceRules(),
             ...StoreIngredientRequest::packagingRules(),
             ...StoreIngredientRequest::referenceRules(),
+            ...StoreIngredientRequest::dietRules(),
         ];
     }
 }

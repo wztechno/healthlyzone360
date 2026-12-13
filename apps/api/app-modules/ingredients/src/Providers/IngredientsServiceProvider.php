@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Healthy360\Ingredients\Providers;
 
+use Healthy360\Ingredients\Console\FillIngredientDietsCommand;
 use Healthy360\Ingredients\Console\ImportIngredientNutritionCommand;
 use Healthy360\Ingredients\Console\MatchIngredientNutritionCommand;
 use Healthy360\Ingredients\Contracts\IngredientUsageRegistry;
@@ -57,6 +58,7 @@ class IngredientsServiceProvider extends ServiceProvider
     {
         if ($this->app->runningInConsole()) {
             $this->commands([
+                FillIngredientDietsCommand::class,
                 ImportIngredientNutritionCommand::class,
                 MatchIngredientNutritionCommand::class,
             ]);

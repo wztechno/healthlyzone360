@@ -31,6 +31,7 @@ export const STAFF_ALERT_TYPES = [
     'delivery_closed_unmoved',
     'batch_stuck',
     'customer_cancelled',
+    'stock_low',
 ] as const;
 export type StaffAlertType = (typeof STAFF_ALERT_TYPES)[number];
 

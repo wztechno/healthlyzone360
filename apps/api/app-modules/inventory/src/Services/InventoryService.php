@@ -11,6 +11,8 @@ use Healthy360\Inventory\Models\StockItem;
 use Healthy360\Inventory\Models\StockLevel;
 use Healthy360\Inventory\Models\StockMovement;
 use Healthy360\ReferenceData\Models\MeasurementUnit;
+use Healthy360\Support\Alerts\StaffAlerts;
+use Healthy360\Support\Alerts\StaffAlertType;
 use Healthy360\Support\Api\ErrorCode;
 use Healthy360\Support\Api\Exceptions\ApiException;
 use Healthy360\Tenancy\TenantContext;
@@ -53,6 +55,7 @@ final readonly class InventoryService
         private AuditRecorder $audit,
         private ConsumptionValuation $valuation,
         private TenantContext $context,
+        private StaffAlerts $alerts,
     ) {}
 
     /**
@@ -148,6 +151,21 @@ final readonly class InventoryService
 
             $level->quantity = $newQuantity;
             $level->save();
+
+            /*
+             * The shelf fell to its reorder threshold with this movement, so the managers hear now
+             * rather than when somebody next reads the stock page. Only on the fall: a shelf already
+             * low stays quiet however much more leaves it, and one restocked above the threshold
+             * alerts again the next time it drops. The row is part of this transaction and goes
+             * with it; {@see StaffAlerts} holds its mail until the commit.
+             */
+            $threshold = is_numeric($level->reorder_threshold) ? (string) $level->reorder_threshold : null;
+
+            if (bccomp($delta, '0', self::SCALE) < 0 && ! self::isLowStock($threshold, $currentQuantity) && self::isLowStock($threshold, $newQuantity)) {
+                $this->alerts->send(StaffAlertType::StockLow, $organisationId, (string) $level->getKey(), [
+                    'order_number' => (string) StockItem::withoutTenancy()->whereKey($stockItemId)->value('name_en'),
+                ]);
+            }
 
             /*
              * Stock rose, so a gap that was short of it may close now. Retried by the system rather
