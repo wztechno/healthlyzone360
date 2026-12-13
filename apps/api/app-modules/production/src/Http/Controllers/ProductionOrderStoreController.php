@@ -13,6 +13,7 @@ use Healthy360\Support\Api\Exceptions\ApiException;
 use Healthy360\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -38,11 +39,32 @@ use Illuminate\Validation\ValidationException;
  * id that belongs to another kitchen is not a permission problem to explain, it
  * is a row this caller cannot see.
  *
+ * ## The branch must be this organisation's too
+ *
+ * A batch is made at a branch, and a branch id from another kitchen would open
+ * a batch that claims that kitchen's shelves at confirm. A 422 on `branch_id`.
+ *
+ * ## `planned_for` is an intention
+ *
+ * The day the kitchen means to make it. It reserves nothing and dates nothing:
+ * `production_date` is still written at completion.
+ *
  * Requires `production.manage_organisation`.
  */
 final class ProductionOrderStoreController
 {
     use ResolvesProductionOrder;
+
+    /**
+     * The day a batch is meant to be made.
+     *
+     * From yesterday on rather than from today: "today" here is the server's
+     * day, and a branch west of it is still on the day before. A plan for last
+     * week is a typing slip; a plan for the branch's own today never is.
+     *
+     * @var list<string>
+     */
+    public const array PLANNED_FOR_RULES = ['nullable', 'date_format:Y-m-d', 'after_or_equal:yesterday'];
 
     public function __construct(
         private readonly ProductionOrderService $orders,
@@ -56,11 +78,16 @@ final class ProductionOrderStoreController
     public function __invoke(Request $request, TenantContext $context): JsonResponse
     {
         $validated = $request->validate([
-            'branch_id' => ['required', 'uuid'],
+            'branch_id' => [
+                'required',
+                'uuid',
+                Rule::exists('organisation_branches', 'id')->where('organisation_id', $context->organisationId()),
+            ],
             'recipe_version_id' => ['required', 'uuid'],
             'planned_yield' => ['nullable', 'numeric', 'gt:0'],
             'batch_factor' => ['nullable', 'numeric', 'gt:0'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'planned_for' => self::PLANNED_FOR_RULES,
         ]);
 
         /** @var RecipeVersion|null $version */
@@ -82,6 +109,7 @@ final class ProductionOrderStoreController
             isset($validated['batch_factor']) ? (string) $validated['batch_factor'] : null,
             $context->userId(),
             $validated['notes'] ?? null,
+            $validated['planned_for'] ?? null,
         );
 
         $order->loadMissing(ProductionOrderPresenter::RELATIONS);

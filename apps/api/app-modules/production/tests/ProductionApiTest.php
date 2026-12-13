@@ -614,3 +614,312 @@ it('names abandon when a cancellation is asked for on a batch that took stock', 
         ->assertJsonPath('error.code', 'production.consumption_recorded')
         ->assertJsonPath('error.details.use_instead', 'abandon');
 });
+
+/*
+|--------------------------------------------------------------------------
+| The planned day, and a day's batches in one call
+|--------------------------------------------------------------------------
+*/
+
+/** How many batches the world's organisation has, whatever their state. */
+function apiBatchCount(object $world): int
+{
+    return ProductionOrder::withoutTenancy()
+        ->where('organisation_id', $world->tenant->organisation->getKey())
+        ->count();
+}
+
+it('keeps the day a batch is planned for, and leaves the production date alone', function (): void {
+    $world = ($this->world)('planned@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+    $this->actingAs($world->tenant->user);
+
+    $day = CarbonImmutable::now()->addDays(3)->toDateString();
+
+    $orderId = $this->postJson('/api/v1/catalogue/production/orders', [
+        'branch_id' => (string) $world->branch->getKey(),
+        'recipe_version_id' => (string) $world->version->getKey(),
+        'batch_factor' => 1,
+        'planned_for' => $day,
+    ], $world->headers)
+        ->assertCreated()
+        ->assertJsonPath('data.production_order.planned_for', $day)
+        ->assertJsonPath('data.production_order.production_date', null)
+        ->json('data.production_order.id');
+
+    $this->getJson('/api/v1/catalogue/production/orders/'.$orderId, $world->headers)
+        ->assertOk()
+        ->assertJsonPath('data.production_order.planned_for', $day);
+
+    // No day is a batch nobody planned for one, not a batch planned for today.
+    $this->postJson('/api/v1/catalogue/production/orders', [
+        'branch_id' => (string) $world->branch->getKey(),
+        'recipe_version_id' => (string) $world->version->getKey(),
+        'batch_factor' => 1,
+    ], $world->headers)->assertCreated()->assertJsonPath('data.production_order.planned_for', null);
+
+    $this->postJson('/api/v1/catalogue/production/orders', [
+        'branch_id' => (string) $world->branch->getKey(),
+        'recipe_version_id' => (string) $world->version->getKey(),
+        'batch_factor' => 1,
+        'planned_for' => CarbonImmutable::now()->subDays(10)->toDateString(),
+    ], $world->headers)->assertStatus(422);
+});
+
+it('refuses a batch at another kitchen’s branch', function (): void {
+    $mine = ($this->world)('mine-branch@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+    $theirs = ($this->world)('theirs-branch@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+
+    $this->actingAs($mine->tenant->user);
+
+    $response = $this->postJson('/api/v1/catalogue/production/orders', [
+        'branch_id' => (string) $theirs->branch->getKey(),
+        'recipe_version_id' => (string) $mine->version->getKey(),
+        'batch_factor' => 1,
+    ], $mine->headers)->assertStatus(422);
+
+    expect(array_keys($response->json('error.details.fields')))->toContain('branch_id')
+        ->and(apiBatchCount($mine))->toBe(0);
+});
+
+it('opens a day’s batches as drafts in one call, in the order they were sent', function (): void {
+    $world = ($this->world)('day@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+    $this->actingAs($world->tenant->user);
+
+    $day = CarbonImmutable::now()->addDay()->toDateString();
+
+    $this->postJson('/api/v1/catalogue/production/orders/bulk', [
+        'branch_id' => (string) $world->branch->getKey(),
+        'planned_for' => $day,
+        'items' => [
+            ['recipe_version_id' => (string) $world->version->getKey(), 'planned_yield' => 40],
+            ['recipe_version_id' => (string) $world->version->getKey(), 'batch_factor' => 3],
+        ],
+    ], $world->headers)
+        ->assertCreated()
+        ->assertJsonPath('meta.count', 2)
+        ->assertJsonPath('data.production_orders.0.status', 'draft')
+        ->assertJsonPath('data.production_orders.0.batch_factor', '2.000000')
+        ->assertJsonPath('data.production_orders.0.planned_for', $day)
+        ->assertJsonPath('data.production_orders.1.batch_factor', '3.000000')
+        ->assertJsonPath('data.production_orders.1.planned_for', $day)
+        // A draft is not a work order yet, and it has claimed nothing.
+        ->assertJsonPath('data.production_orders.1.reference', null);
+
+    expect(apiBatchCount($world))->toBe(2);
+
+    $this->getJson('/api/v1/catalogue/production/orders', $world->headers)
+        ->assertOk()
+        ->assertJsonCount(2, 'data.production_orders');
+});
+
+it('names the row that says nothing about how much to make', function (): void {
+    $world = ($this->world)('row@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+    $this->actingAs($world->tenant->user);
+
+    $response = $this->postJson('/api/v1/catalogue/production/orders/bulk', [
+        'branch_id' => (string) $world->branch->getKey(),
+        'items' => [
+            ['recipe_version_id' => (string) $world->version->getKey(), 'batch_factor' => 1],
+            ['recipe_version_id' => (string) $world->version->getKey()],
+        ],
+    ], $world->headers)
+        ->assertStatus(422)
+        ->assertJsonPath('error.code', 'validation.failed');
+
+    expect(array_keys($response->json('error.details.fields')))->toBe(['items.1.planned_yield'])
+        ->and(apiBatchCount($world))->toBe(0);
+});
+
+it('creates nothing when one row cannot be made', function (): void {
+    // All or none: four of five batches arriving is the outcome this exists to prevent.
+    $world = ($this->world)('rollback@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+    $theirs = ($this->world)('rollback-theirs@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+
+    // A second version of the same recipe that says nothing about what it makes.
+    $silent = RecipeVersion::factory()->create([
+        'recipe_id' => $world->version->recipe_id,
+        'organisation_id' => $world->tenant->organisation->getKey(),
+        'version_number' => 2,
+    ]);
+
+    $this->actingAs($world->tenant->user);
+
+    foreach ([(string) $silent->getKey(), (string) $theirs->version->getKey()] as $unusable) {
+        $response = $this->postJson('/api/v1/catalogue/production/orders/bulk', [
+            'branch_id' => (string) $world->branch->getKey(),
+            'items' => [
+                ['recipe_version_id' => (string) $world->version->getKey(), 'batch_factor' => 1],
+                ['recipe_version_id' => (string) $world->version->getKey(), 'batch_factor' => 2],
+                ['recipe_version_id' => $unusable, 'batch_factor' => 1],
+            ],
+        ], $world->headers)->assertStatus(422);
+
+        expect(array_keys($response->json('error.details.fields')))->toBe(['items.2.recipe_version_id'])
+            ->and(apiBatchCount($world))->toBe(0);
+    }
+});
+
+it('refuses a day plan at another kitchen’s branch, and one from somebody who only reads the desk', function (): void {
+    $mine = ($this->world)('bulk-mine@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+    $theirs = ($this->world)('bulk-theirs@kitchen.test', [PRODUCTION_VIEW]);
+
+    $items = [['recipe_version_id' => (string) $mine->version->getKey(), 'batch_factor' => 1]];
+
+    $this->actingAs($mine->tenant->user);
+
+    $response = $this->postJson('/api/v1/catalogue/production/orders/bulk', [
+        'branch_id' => (string) $theirs->branch->getKey(),
+        'items' => $items,
+    ], $mine->headers)->assertStatus(422);
+
+    expect(array_keys($response->json('error.details.fields')))->toBe(['branch_id'])
+        ->and(apiBatchCount($mine))->toBe(0);
+
+    $this->actingAs($theirs->tenant->user);
+
+    $this->postJson('/api/v1/catalogue/production/orders/bulk', [
+        'branch_id' => (string) $theirs->branch->getKey(),
+        'items' => [['recipe_version_id' => (string) $theirs->version->getKey(), 'batch_factor' => 1]],
+    ], $theirs->headers)->assertStatus(403);
+});
+
+it('opens the day once when the same request is delivered twice', function (): void {
+    $world = ($this->world)('twice@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+    $this->actingAs($world->tenant->user);
+
+    $body = [
+        'branch_id' => (string) $world->branch->getKey(),
+        'items' => [
+            ['recipe_version_id' => (string) $world->version->getKey(), 'batch_factor' => 1],
+            ['recipe_version_id' => (string) $world->version->getKey(), 'batch_factor' => 2],
+        ],
+    ];
+    $headers = $world->headers + ['Idempotency-Key' => 'day-plan-once'];
+
+    $first = $this->postJson('/api/v1/catalogue/production/orders/bulk', $body, $headers)->assertCreated();
+    $second = $this->postJson('/api/v1/catalogue/production/orders/bulk', $body, $headers)->assertCreated();
+
+    expect($second->json('data.production_orders.0.id'))->toBe($first->json('data.production_orders.0.id'))
+        ->and(apiBatchCount($world))->toBe(2);
+});
+
+/*
+|--------------------------------------------------------------------------
+| What the planned batches need
+|--------------------------------------------------------------------------
+*/
+
+/** A draft batch of the world's recipe; its id. The recipe takes 5 kg of flour to make 20 l. */
+function apiPlannedBatch(object $test, object $world, int $yield, ?string $day): string
+{
+    return (string) $test->postJson('/api/v1/catalogue/production/orders', array_filter([
+        'branch_id' => (string) $world->branch->getKey(),
+        'recipe_version_id' => (string) $world->version->getKey(),
+        'planned_yield' => $yield,
+        'planned_for' => $day,
+    ], static fn (mixed $value): bool => $value !== null), $world->headers)
+        ->assertCreated()
+        ->json('data.production_order.id');
+}
+
+function apiRequirementsUrl(object $world, string $from, string $to): string
+{
+    return '/api/v1/catalogue/production/requirements?'.http_build_query([
+        'from' => $from,
+        'to' => $to,
+        'branch_id' => (string) $world->branch->getKey(),
+    ]);
+}
+
+it('adds up what the batches planned for the window need, and no other batch', function (): void {
+    $world = ($this->world)('needs@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+    $this->actingAs($world->tenant->user);
+
+    $today = CarbonImmutable::now();
+    $tomorrow = $today->addDay()->toDateString();
+
+    apiPlannedBatch($this, $world, 40, $tomorrow);
+    apiPlannedBatch($this, $world, 20, $tomorrow);
+    // Outside the window, and with no day at all: neither is in it.
+    apiPlannedBatch($this, $world, 400, $today->addDays(10)->toDateString());
+    apiPlannedBatch($this, $world, 400, null);
+
+    $this->getJson(apiRequirementsUrl($world, $today->toDateString(), $today->addDays(2)->toDateString()), $world->headers)
+        ->assertOk()
+        ->assertJsonPath('meta.batch_count', 2)
+        ->assertJsonCount(1, 'data.requirements')
+        ->assertJsonPath('data.requirements.0.stock_item_id', (string) $world->flour->getKey())
+        // 10 kg for the 40 l batch and 5 kg for the 20 l one.
+        ->assertJsonPath('data.requirements.0.required', '15.000000')
+        ->assertJsonPath('data.requirements.0.on_hand', '100.0000')
+        ->assertJsonPath('data.requirements.0.short', '0.0000')
+        ->assertJsonPath('data.not_computable.days', 0);
+});
+
+it('says how short the shelf is for the window’s batches', function (): void {
+    $world = ($this->world)('short@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+    $this->actingAs($world->tenant->user);
+
+    $day = CarbonImmutable::now()->addDay()->toDateString();
+
+    // 500 l is 25 batches: 125 kg of flour against a shelf of 100.
+    apiPlannedBatch($this, $world, 500, $day);
+
+    $this->getJson(apiRequirementsUrl($world, $day, $day), $world->headers)
+        ->assertOk()
+        ->assertJsonPath('data.requirements.0.required', '125.000000')
+        ->assertJsonPath('data.requirements.0.available', '100.0000')
+        ->assertJsonPath('data.requirements.0.short', '25.0000')
+        ->assertJsonPath('data.requirements.0.suggested_buy', '25.0000');
+});
+
+it('does not measure a confirmed batch against its own claim, and does against another’s', function (): void {
+    $world = ($this->world)('claim@kitchen.test', [PRODUCTION_VIEW, PRODUCTION_MANAGE]);
+    $this->actingAs($world->tenant->user);
+
+    $day = CarbonImmutable::now()->addDay()->toDateString();
+
+    $inWindow = apiPlannedBatch($this, $world, 40, $day);
+    $elsewhere = apiPlannedBatch($this, $world, 80, null);
+
+    foreach ([$inWindow, $elsewhere] as $orderId) {
+        $this->postJson('/api/v1/catalogue/production/orders/'.$orderId.'/confirm', [], $world->headers + ['If-Match' => '"0"'])
+            ->assertOk();
+    }
+
+    $this->getJson(apiRequirementsUrl($world, $day, $day), $world->headers)
+        ->assertOk()
+        ->assertJsonPath('meta.batch_count', 1)
+        ->assertJsonPath('data.requirements.0.required', '10.000000')
+        // The undated batch's 20 kg is somebody else's; this batch's own 10 kg is not.
+        ->assertJsonPath('data.requirements.0.reserved', '20.0000')
+        ->assertJsonPath('data.requirements.0.available', '80.0000')
+        ->assertJsonPath('data.requirements.0.short', '0.0000');
+});
+
+it('answers an empty window with no rows, and refuses a long one, a foreign branch and a stranger', function (): void {
+    $world = ($this->world)('bounds@kitchen.test', [PRODUCTION_VIEW]);
+    $other = ($this->world)('bounds-other@kitchen.test', [PRODUCTION_VIEW]);
+    $this->actingAs($world->tenant->user);
+
+    $today = CarbonImmutable::now();
+
+    $this->getJson(apiRequirementsUrl($world, $today->toDateString(), $today->toDateString()), $world->headers)
+        ->assertOk()
+        ->assertJsonPath('meta.batch_count', 0)
+        ->assertJsonCount(0, 'data.requirements');
+
+    $long = $this->getJson(apiRequirementsUrl($world, $today->toDateString(), $today->addDays(31)->toDateString()), $world->headers)
+        ->assertStatus(422);
+    expect(array_keys($long->json('error.details.fields')))->toBe(['to']);
+
+    $foreign = $this->getJson(apiRequirementsUrl($other, $today->toDateString(), $today->toDateString()), $world->headers)
+        ->assertStatus(422);
+    expect(array_keys($foreign->json('error.details.fields')))->toBe(['branch_id']);
+
+    $stranger = ($this->world)('bounds-none@kitchen.test', []);
+    $this->actingAs($stranger->tenant->user);
+
+    $this->getJson(apiRequirementsUrl($stranger, $today->toDateString(), $today->toDateString()), $stranger->headers)
+        ->assertForbidden();
+});

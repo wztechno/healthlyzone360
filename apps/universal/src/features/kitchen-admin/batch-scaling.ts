@@ -119,3 +119,92 @@ export function displayQuantity(
     const restated = normaliseQuantity(quantity, unit, smaller);
     return restated === null ? { quantity, unit } : { quantity: restated, unit: smaller };
 }
+
+/** One recipe on a day plan: its version's lines and how many times over it is made. */
+export interface DayPlanEntry {
+    /** Whatever names the recipe to the caller — its id. */
+    readonly key: string;
+    readonly version: Pick<
+        RecipeVersionAdmin,
+        'lines' | 'packaging' | 'wastePercent' | 'packagingWastePercent'
+    >;
+    /** The bare batch factor ({@link batchFactor}); `null` while the row has no usable target. */
+    readonly factor: number | null;
+}
+
+/** How much of one total a single recipe asks for. */
+export interface DayPlanUse {
+    readonly key: string;
+    readonly quantity: number;
+}
+
+/** One ingredient in one unit, across every recipe on the plan. */
+export interface DayPlanTotal {
+    readonly ingredientId: RecipeVersionAdmin['lines'][number]['ingredientId'];
+    readonly unit: MeasureUnit;
+    readonly total: number;
+    /** Per recipe, in plan order — they sum to `total`. */
+    readonly uses: readonly DayPlanUse[];
+}
+
+/**
+ * Every ingredient a day's batches take, added up.
+ *
+ * Each recipe is scaled exactly as it is alone — its own factor, its own waste rates, packaging
+ * rounded up **per recipe** ({@link scalePackaging}), because each batch takes whole boxes off the
+ * shelf on its own. Then the same ingredient in the same unit is one row, keeping what each recipe
+ * asked for.
+ *
+ * **Still no unit conversion.** Flour in kilograms in one recipe and grams in another is two rows:
+ * adding them would be the one place this file changed a unit, and a total nobody can check against
+ * either recipe.
+ *
+ * A row with no usable target adds nothing. Rows come out most-shared first — the ingredients that
+ * decide whether the day works — and otherwise in the order the plan met them.
+ */
+export function sumDayPlan(entries: readonly DayPlanEntry[]): readonly DayPlanTotal[] {
+    const totals = new Map<
+        string,
+        {
+            readonly ingredientId: DayPlanTotal['ingredientId'];
+            readonly unit: MeasureUnit;
+            total: number;
+            readonly uses: { readonly key: string; quantity: number }[];
+        }
+    >();
+
+    const add = (
+        entryKey: string,
+        ingredientId: DayPlanTotal['ingredientId'],
+        unit: MeasureUnit,
+        quantity: number,
+    ) => {
+        const id = `${String(ingredientId)}|${unit}`;
+        const row = totals.get(id) ?? { ingredientId, unit, total: 0, uses: [] };
+        row.total += quantity;
+        const use = row.uses.find((candidate) => candidate.key === entryKey);
+        if (use === undefined) row.uses.push({ key: entryKey, quantity });
+        else use.quantity += quantity;
+        totals.set(id, row);
+    };
+
+    for (const { key, version, factor } of entries) {
+        if (factor === null) continue;
+        const ingredientFactor = withWaste(factor, version.wastePercent);
+        const packagingFactor = withWaste(factor, version.packagingWastePercent);
+        for (const line of version.lines) {
+            add(key, line.ingredientId, line.unit, scaleLine(line.quantity, ingredientFactor));
+        }
+        for (const row of version.packaging) {
+            add(
+                key,
+                row.ingredientId,
+                row.unit,
+                scalePackaging(row.quantity, packagingFactor, row.unit),
+            );
+        }
+    }
+
+    // `sort` is stable, so equally shared rows keep the order the plan met them in.
+    return [...totals.values()].sort((left, right) => right.uses.length - left.uses.length);
+}

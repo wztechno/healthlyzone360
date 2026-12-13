@@ -698,6 +698,7 @@ function recordFacts(
 
     return [
         fact('lot', 'kitchen:ops.production.lotLabel', formatLot(batch.lotNumber) ?? noValue),
+        fact('planned-for', 'kitchen:ops.production.plannedForLabel', day(batch.plannedFor)),
         fact(
             'production-date',
             'kitchen:ops.production.productionDateLabel',

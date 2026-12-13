@@ -428,3 +428,61 @@ describe('order desk requirements — the period', () => {
         });
     });
 });
+
+describe('order desk requirements — the Batches tab', () => {
+    it('opens on orders, and asks the planned batches only once their tab is picked', async () => {
+        const listRequirements = jest.fn(async (_filters: OrderDeskRequirementsFilters) =>
+            answer([requirement()]),
+        );
+        const listProductionRequirements = jest.fn(async () => ({
+            ...answer([requirement({ nameEn: 'Mayonnaise', code: 'sku-mayo', short: '3.0000' })]),
+            batchCount: 2,
+        }));
+
+        await renderStubScreen(<OrderDeskRequirementsScreen />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                orderDesk: { listRequirements },
+                kitchenOps: { listProductionRequirements },
+            },
+        });
+        await settled();
+
+        expect(screen.getByText('Flour')).toBeTruthy();
+        expect(listProductionRequirements).not.toHaveBeenCalled();
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-order-desk-requirements-tab-batches'));
+        });
+        await waitFor(() => {
+            expect(screen.getByText('Mayonnaise')).toBeTruthy();
+        });
+
+        // The same window and the same branch, put to the other question.
+        expect(listProductionRequirements).toHaveBeenCalledWith(
+            listRequirements.mock.calls[0]?.[0],
+        );
+        expect(screen.queryByText('Flour')).toBeNull();
+    });
+
+    it('says when no batch is planned for the window', async () => {
+        await renderStubScreen(<OrderDeskRequirementsScreen />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                orderDesk: { listRequirements: async () => answer([requirement()]) },
+                kitchenOps: {
+                    listProductionRequirements: async () => ({ ...answer([]), batchCount: 0 }),
+                },
+            },
+        });
+        await settled();
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-order-desk-requirements-tab-batches'));
+        });
+
+        await waitFor(() => {
+            expect(screen.getByText('No batches planned for these days')).toBeTruthy();
+        });
+    });
+});

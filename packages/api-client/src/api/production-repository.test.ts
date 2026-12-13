@@ -75,6 +75,7 @@ function wireOrder(withCosts: boolean): Record<string, unknown> {
         batch_factor: '2.000000',
         planned_yield: '40.0000',
         planned_yield_unit_id: '0198c5f2-7d3a-7b1e-9c4d-2f6a8b0e7401',
+        planned_for: null,
         produced_quantity: '38.0000',
         rejected_quantity: '1.0000',
         usable_yield_quantity: '37.0000',

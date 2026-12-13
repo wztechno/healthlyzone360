@@ -25,6 +25,7 @@ import {
     Skeleton,
     Stack,
     TableSkeleton,
+    Tabs,
     Text,
     useColumnControls,
 } from '@healthy360/design-system';
@@ -39,7 +40,7 @@ import { RecipeId } from '@healthy360/domain-types';
 import { useFormatter, useLocale } from '@healthy360/i18n';
 import type { TFunction } from 'i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -52,6 +53,13 @@ import {
     useAllRecipesQuery,
 } from '../../../data/kitchen-admin-hooks.ts';
 import { withQuery } from '../../../navigation/return-to.ts';
+import {
+    BatchDayPlan,
+    decodeDayPlanRows,
+    encodeDayPlanRows,
+    initialDayPlanDay,
+} from '../batch-day-plan.tsx';
+import type { DayPlanRow } from '../batch-day-plan.tsx';
 import { batchFactor, scaleLine, scalePackaging, withWaste } from '../batch-scaling.ts';
 import type { BatchMode } from '../batch-scaling.ts';
 import {
@@ -114,6 +122,12 @@ import { ProductionTable, ProductionTableSection } from '../production-desk/prod
  *
  * The table has a single Unit column for both "Per batch" and "To issue". What is on the shelf
  * belongs to the production editor, where a batch is actually started against a branch.
+ *
+ * ## One recipe, or a day of them
+ *
+ * A switch over the page: **One recipe** is everything above; **Day plan** is board D — several
+ * recipes, a target each, every ingredient added up, and one button that opens a draft batch per
+ * row (`batch-day-plan.tsx`). The day plan lives in the URL, so a reload keeps it.
  */
 export function BatchPlannerScreen() {
     return (
@@ -122,7 +136,7 @@ export function BatchPlannerScreen() {
             requirement={{ allOf: [RECIPE_VIEW_PERMISSION, CATALOGUE_VIEW_PERMISSION] }}
             testID="kitchen-batch-planner"
         >
-            <BatchPlanner />
+            <PlannerModes />
         </Gate>
     );
 }
@@ -161,7 +175,68 @@ function targetText(value: number): string {
     return value > 0 ? String(Math.round(value * 1000) / 1000) : '';
 }
 
-function BatchPlanner() {
+type PlannerMode = 'one' | 'day';
+
+/** The page's two modes and the switch between them. The day plan's state is the URL's. */
+function PlannerModes() {
+    const { t } = useTranslation();
+    const router = useRouter();
+    const params = useLocalSearchParams<{
+        readonly mode?: string;
+        readonly day?: string;
+        readonly rows?: string;
+    }>();
+    const [mode, setMode] = useState<PlannerMode>(() => (params.mode === 'day' ? 'day' : 'one'));
+    const [day, setDay] = useState(() => initialDayPlanDay(params.day));
+    const [rows, setRows] = useState<readonly DayPlanRow[]>(() => decodeDayPlanRows(params.rows));
+
+    const encoded = encodeDayPlanRows(rows);
+    useEffect(() => {
+        // Written back so a reload, or Back from the Production page, finds the plan as it was.
+        router.setParams(
+            mode === 'day'
+                ? { mode: 'day', day, rows: encoded === '' ? undefined : encoded }
+                : { mode: undefined, day: undefined, rows: undefined },
+        );
+        // `router` is a new object every render; the three values are what the URL mirrors.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mode, day, encoded]);
+
+    const modeSwitch = (
+        <View className="flex-row">
+            <Tabs<PlannerMode>
+                testID="kitchen-batch-mode-switch"
+                variant="segmented"
+                label={t('kitchen:ops.batch.day.modeLabel')}
+                value={mode}
+                onChange={setMode}
+                items={[
+                    {
+                        value: 'one',
+                        label: t('kitchen:ops.batch.day.modeOne'),
+                        testID: 'kitchen-batch-mode-switch-one',
+                    },
+                    {
+                        value: 'day',
+                        label: t('kitchen:ops.batch.day.modeDay'),
+                        testID: 'kitchen-batch-mode-switch-day',
+                    },
+                ]}
+            />
+        </View>
+    );
+
+    if (mode === 'one') return <BatchPlanner modeSwitch={modeSwitch} />;
+
+    return (
+        <Cascade space="md" testID="kitchen-batch-planner-screen">
+            {modeSwitch}
+            <BatchDayPlan rows={rows} onRowsChange={setRows} day={day} onDayChange={setDay} />
+        </Cascade>
+    );
+}
+
+function BatchPlanner({ modeSwitch }: { readonly modeSwitch: ReactNode }) {
     const { t } = useTranslation();
     const { locale } = useLocale();
     const formatter = useFormatter();
@@ -275,6 +350,7 @@ function BatchPlanner() {
 
     return (
         <Cascade space="md" testID="kitchen-batch-planner-screen">
+            {modeSwitch}
             {recipesFailure !== null ? (
                 <ErrorState
                     testID="kitchen-batch-planner-recipes-error"

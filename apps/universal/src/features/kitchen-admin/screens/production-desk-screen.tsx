@@ -16,6 +16,7 @@ import {
     useColumnControls,
     useToast,
 } from '@healthy360/design-system';
+import { useFormatter } from '@healthy360/i18n';
 import { useRouter } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { useState } from 'react';
@@ -50,7 +51,7 @@ import {
     formatLot,
     yieldSummary,
 } from '../production-desk/batch-figures.ts';
-import { trimDecimal, unitCodeLabel } from '../format.ts';
+import { localDay, trimDecimal, unitCodeLabel } from '../format.ts';
 
 /**
  * `/kitchen/production-desk` — the batches this kitchen still has to do something about (PROD1).
@@ -176,6 +177,7 @@ function ProductionDesk() {
         startBatch.mutate(variables, { onSuccess, onError, onSettled });
     };
 
+    const formatter = useFormatter();
     const makesLabel = (row: ProductionOrder) =>
         row.productionItemNameEn ?? t('kitchen:list.noValue');
     const referenceLabel = (row: ProductionOrder) =>
@@ -246,6 +248,31 @@ function ProductionDesk() {
                          * zero: it has produced nothing **yet**.
                          */}
                         {yieldSummary(row, t) ?? planned(row, t('kitchen:list.noValue'), t)}
+                    </Text>
+                ),
+            },
+            {
+                // The day it is meant to be made; the day it was made is on the batch itself.
+                key: 'plannedFor',
+                role: 'meta',
+                label: t('kitchen:ops.production.plannedForLabel'),
+                width: 130,
+                priority: 55,
+                sort: (left, right, direction) =>
+                    compareText(left.plannedFor, right.plannedFor, direction),
+                render: (row) => (
+                    <Text
+                        variant="mono"
+                        tone="secondary"
+                        testID={`${productionBatchTestId(String(row.id))}-planned-for`}
+                    >
+                        {row.plannedFor === null
+                            ? t('kitchen:list.noValue')
+                            : formatter.formatDate(localDay(row.plannedFor), {
+                                  weekday: 'short',
+                                  day: 'numeric',
+                                  month: 'short',
+                              })}
                     </Text>
                 ),
             },

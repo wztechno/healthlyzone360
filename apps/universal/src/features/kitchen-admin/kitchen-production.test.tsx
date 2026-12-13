@@ -83,6 +83,7 @@ function batch(overrides: Partial<ProductionOrder> = {}): ProductionOrder {
         batchFactor: '2.000000',
         plannedYield: '20.0000',
         plannedYieldUnitId: '0198c5f2-7d3a-7b1e-9c4d-2f6a8b0e0007',
+        plannedFor: null,
         producedQuantity: null,
         rejectedQuantity: null,
         usableYieldQuantity: null,
