@@ -770,6 +770,8 @@ describe('creating and editing a product', () => {
             // omitted: a row taken off a weighed shelf has to be able to drop it.
             netContentQuantity: null,
             netContentUnitId: null,
+            // A new item charges no TVA until the switch is turned on.
+            tvaApplies: false,
         });
     });
 
