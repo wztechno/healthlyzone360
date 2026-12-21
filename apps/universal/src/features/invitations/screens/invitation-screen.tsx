@@ -240,18 +240,20 @@ export function InvitationScreen({ token }: InvitationScreenProps) {
 
             {view.kind === 'signed-out' ? (
                 <View testID="invitation-signed-out" className="mt-2 flex-col gap-1">
+                    {/* Create an account leads: an invited person usually has no account yet, and
+                        the big pill is the one they press. */}
                     <AuthSubmit
-                        testID="invitation-sign-in"
-                        label={t('invitations:signedOut.signIn')}
-                        onPress={() => {
-                            leaveFor('/sign-in');
-                        }}
-                    />
-                    <AuthLink
                         testID="invitation-register"
                         label={t('invitations:signedOut.register')}
                         onPress={() => {
                             leaveFor('/register');
+                        }}
+                    />
+                    <AuthLink
+                        testID="invitation-sign-in"
+                        label={t('invitations:signedOut.signIn')}
+                        onPress={() => {
+                            leaveFor('/sign-in');
                         }}
                     />
                 </View>
