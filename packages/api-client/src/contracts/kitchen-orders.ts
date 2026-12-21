@@ -278,6 +278,10 @@ export interface KitchenOrder {
     readonly subtotalMinor: number;
     /** `null` when no zone charged one — which is not the same as zero. */
     readonly deliveryFeeMinor: number | null;
+    /** TVA on the lines, included in `totalMinor`; never on the delivery fee. 0 when none. */
+    readonly tvaMinor?: number | undefined;
+    /** The rate it was charged at (`"11.00"`); `"0.00"` when there is none. */
+    readonly tvaRatePercent?: string | undefined;
     readonly totalMinor: number;
     readonly paymentMethod: KitchenOrderPaymentMethod;
     /**

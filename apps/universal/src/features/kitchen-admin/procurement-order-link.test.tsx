@@ -120,6 +120,7 @@ function receipt(): GoodsReceipt {
         receiptTotalAmount: '25.000000',
         discountAmount: null,
         taxAmount: null,
+        tvaRatePercent: null,
         deliveryAmount: null,
         otherChargesAmount: null,
         invoiceTotalAmount: null,

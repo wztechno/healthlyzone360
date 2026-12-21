@@ -1115,7 +1115,6 @@
             "showCharges": "Add invoice charges",
             "hideCharges": "Hide invoice charges",
             "fieldDiscount": "Discount ({{currency}})",
-            "fieldTax": "Tax ({{currency}})",
             "fieldDelivery": "Delivery ({{currency}})",
             "fieldOtherCharges": "Other charges ({{currency}})",
             "fieldInvoiceTotal": "Invoice total ({{currency}})",
@@ -1694,7 +1693,10 @@
             "columnEstimatedMargin": "Est. margin",
             "marginWithheld": "Margin withheld",
             "columnRefunds": "Refunds (already off revenue)",
-            "columnCourierExpense": "Courier expenses (outside COGS)"
+            "columnCourierExpense": "Courier expenses (outside COGS)",
+            "columnSalesTva": "Sales TVA",
+            "columnPurchaseTva": "Purchase TVA",
+            "columnNetTva": "Net TVA before refunds"
         },
         "exceptions": {
             "title": "Stock gaps",
@@ -5773,7 +5775,9 @@
         "groupWaitsHint": "Each step must come later than the one before it. Times count only while a branch is open.",
         "groupOwner": "Needs the owner",
         "noLimit": "No limit",
-        "off": "Off"
+        "off": "Off",
+        "tvaRateLabel": "TVA rate",
+        "tvaRateHint": "Added on top of the price of every item that charges TVA, and reclaimed on supplier receipt lines that carry it. One rate for the whole kitchen."
     },
     "allergy": {
         "title": "Allergy on this order",
@@ -6150,5 +6154,19 @@
             "openAllergens": "Answer the allergens",
             "openBarcodes": "Add the barcode again"
         }
+    },
+    "tva": {
+        "chargeLabel": "Charge TVA ({{rate}} %)",
+        "chargeLabelNoRate": "Charge TVA",
+        "on": "On",
+        "off": "Off",
+        "itemHint": "The price you type is before TVA. With this on, the customer pays the price plus TVA.",
+        "planHint": "The day price is before TVA. Running subscriptions follow from their next scheduled day, and each subscriber is told by email. Days already prepared keep their price.",
+        "supplierLabel": "Supplier charges TVA",
+        "supplierHint": "This kitchen’s setting: ticks TVA on this ingredient’s receipt lines. A receipt can still change it line by line. TVA stays out of the cost.",
+        "supplierNotSaved": "The TVA setting was not saved. Try again.",
+        "row": "TVA ({{rate}} %)",
+        "column": "TVA",
+        "lineLabel": "TVA on {{item}}"
     }
 }

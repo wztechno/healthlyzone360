@@ -46,6 +46,7 @@ import {
     useReceivableOrdersQuery,
     useStockItemsQuery,
 } from '../../../data/kitchen-ops-hooks.ts';
+import { useKitchenServiceSettingsQuery } from '../../../data/staff-alerts-hooks.ts';
 import { useAccessState, useSession } from '../../../session/session-provider.tsx';
 import {
     INVENTORY_MANAGE_PERMISSION,
@@ -58,11 +59,13 @@ import {
     applyScan,
     exceedsOutstanding,
     initialLines,
+    lineTva,
     lotCheckPending,
     lotIsReadable,
     readAmount,
     readQuantity,
     readiness,
+    receiptTva,
     toReceiptPayload,
     todayIsoDate,
 } from '../receive-delivery-model.ts';
@@ -208,6 +211,8 @@ function ReceiveDelivery({ order }: ReceiveDeliveryScreenProps) {
     });
     const postReceipt = usePostGoodsReceiptMutation();
     const stockItems = useStockItemsQuery();
+    // The kitchen's TVA rate, for the receipt's TVA figure — never a number of our own.
+    const tvaRate = useKitchenServiceSettingsQuery().data?.tvaRatePercent;
     // The page's issue tray; a refused post opens it.
     const issueTray = useIssueTrayController();
     const { nudge: nudgeTray } = issueTray;
@@ -240,7 +245,6 @@ function ReceiveDelivery({ order }: ReceiveDeliveryScreenProps) {
         supplierInvoiceRef: '',
         invoiceDate: '',
         discountAmount: '',
-        taxAmount: '',
         deliveryAmount: '',
         otherChargesAmount: '',
         invoiceTotalAmount: '',
@@ -287,6 +291,34 @@ function ReceiveDelivery({ order }: ReceiveDeliveryScreenProps) {
     }
 
     const state = readiness(lines, confirmations, selectedOrder !== null);
+
+    /** A line's TVA tick until somebody changes it: its ingredient's own switch. */
+    const tvaDefault = (stockItemId: string): boolean =>
+        (stockItems.data ?? []).find((item) => String(item.id) === stockItemId)?.tvaApplies ??
+        false;
+    /*
+     * The receipt's TVA, read-only: the ticked lines that will post and carry a price, after the
+     * discount, at the kitchen's rate. The server works out the same figure and keeps its own.
+     */
+    const tvaTotal =
+        tvaRate === undefined
+            ? null
+            : receiptTva(
+                  lines.map((line) => {
+                      const quantity = readQuantity(line.quantity) ?? 0;
+                      const price = readAmount(line.unitPrice);
+                      return {
+                          lineTotal: quantity > 0 && price !== null ? quantity * price : null,
+                          tva: lineTva(line, tvaDefault),
+                      };
+                  }),
+                  readAmount(header.discountAmount) ?? 0,
+                  Number(tvaRate),
+              ).total;
+    const tvaLabel =
+        tvaRate === undefined
+            ? t('kitchen:tva.column')
+            : t('kitchen:tva.row', { rate: formatter.formatNumber(Number(tvaRate)) });
 
     /** The pick list's rows: the open orders, narrowed by number or supplier. */
     const [orderQuery, setOrderQuery] = useState('');
@@ -644,6 +676,7 @@ function ReceiveDelivery({ order }: ReceiveDeliveryScreenProps) {
                 currencyCode: RECEIPT_CURRENCY,
                 header,
                 confirmations,
+                tvaDefault,
             }),
             {
                 onSuccess: (result) => {
@@ -995,6 +1028,30 @@ function ReceiveDelivery({ order }: ReceiveDeliveryScreenProps) {
                             patchLine(index, { unitPrice: next });
                         }}
                     />
+                );
+            },
+        },
+        {
+            key: 'tva',
+            label: t('kitchen:tva.column'),
+            width: 56,
+            priority: 88,
+            grow: false,
+            render: (line) => {
+                const index = lines.indexOf(line);
+                // Starts from the ingredient's switch; this receipt may say otherwise.
+                return (
+                    <View className="h-9 flex-row items-center">
+                        <Checkbox
+                            testID={`kitchen-receive-line-${String(index)}-tva`}
+                            label={t('kitchen:tva.lineLabel', { item: line.itemLabel })}
+                            labelHidden
+                            checked={lineTva(line, tvaDefault)}
+                            onChange={(next) => {
+                                patchLine(index, { tva: next });
+                            }}
+                        />
+                    </View>
                 );
             },
         },
@@ -1436,32 +1493,55 @@ function ReceiveDelivery({ order }: ReceiveDeliveryScreenProps) {
                                             {(
                                                 [
                                                     ['discountAmount', 'fieldDiscount'],
-                                                    ['taxAmount', 'fieldTax'],
+                                                    ['tva', null],
                                                     ['deliveryAmount', 'fieldDelivery'],
                                                     ['otherChargesAmount', 'fieldOtherCharges'],
                                                     ['invoiceTotalAmount', 'fieldInvoiceTotal'],
                                                 ] as const
-                                            ).map(([key, labelKey]) => (
-                                                <TextInputField
-                                                    key={key}
-                                                    testID={`kitchen-receive-${key}`}
-                                                    label={t(`kitchen:ops.receiving.${labelKey}`, {
-                                                        currency: RECEIPT_CURRENCY,
-                                                    })}
-                                                    placeholder={t(
-                                                        'kitchen:fields.amountPlaceholder',
-                                                    )}
-                                                    value={header[key]}
-                                                    keyboardType="decimal-pad"
-                                                    onChangeText={(next) => {
-                                                        editHeader((current) => ({
-                                                            ...current,
-                                                            [key]: next,
-                                                        }));
-                                                    }}
-                                                    className="min-w-[140px] flex-1"
-                                                />
-                                            ))}
+                                            ).map(([key, labelKey]) =>
+                                                labelKey === null ? (
+                                                    // Worked out from the ticked lines, never typed.
+                                                    <TextInputField
+                                                        key={key}
+                                                        testID="kitchen-receive-tva"
+                                                        label={tvaLabel}
+                                                        value={
+                                                            tvaTotal === null
+                                                                ? ''
+                                                                : formatter.formatNumber(tvaTotal, {
+                                                                      minimumFractionDigits: 2,
+                                                                      maximumFractionDigits: 2,
+                                                                  })
+                                                        }
+                                                        disabled
+                                                        onChangeText={() => undefined}
+                                                        className="min-w-[140px] flex-1"
+                                                    />
+                                                ) : (
+                                                    <TextInputField
+                                                        key={key}
+                                                        testID={`kitchen-receive-${key}`}
+                                                        label={t(
+                                                            `kitchen:ops.receiving.${labelKey}`,
+                                                            {
+                                                                currency: RECEIPT_CURRENCY,
+                                                            },
+                                                        )}
+                                                        placeholder={t(
+                                                            'kitchen:fields.amountPlaceholder',
+                                                        )}
+                                                        value={header[key]}
+                                                        keyboardType="decimal-pad"
+                                                        onChangeText={(next) => {
+                                                            editHeader((current) => ({
+                                                                ...current,
+                                                                [key]: next,
+                                                            }));
+                                                        }}
+                                                        className="min-w-[140px] flex-1"
+                                                    />
+                                                ),
+                                            )}
                                         </View>
                                     ) : null}
                                 </View>

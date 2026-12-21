@@ -40,7 +40,7 @@ return [
 
         'fallback' => 'If the button does not work, open this link:',
 
-        'expiry' => 'The invitation expires in a few days. Accepting it requires signing in with this email address; if you do not have an account yet, you can create one first.',
+        'expiry' => 'The invitation expires in a few days. The button opens Create an account: use this email address. If you already have an account, choose Sign in there instead.',
 
         'signoff' => 'If you were not expecting this, you can ignore it — nothing happens until you accept.',
 

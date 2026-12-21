@@ -128,7 +128,8 @@
         "allergenGate_one": "{{count}} item contains your allergens",
         "allergenGate_other": "{{count}} items contain your allergens",
         "allergenAck": "I know, add them anyway",
-        "totalWithCount": "Total · {{count}}"
+        "totalWithCount": "Total · {{count}}",
+        "tva": "TVA ({{rate}} %)"
     },
     "checkout": {
         "title": "Checkout",

@@ -11201,6 +11201,47 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /catalogue/inventory/tva:
+    patch:
+      operationId: setStockItemTva
+      tags:
+        - Kitchen inventory & production
+      summary: Set whether the supplier charges TVA on an ingredient
+      description: |
+        Sets, for this kitchen, whether the supplier charges TVA on one
+        ingredient: the default tick of its receipt lines. It is written on
+        the kitchen's own stock items for the ingredient, so it works on a
+        shared library ingredient as on the kitchen's own, and never reaches
+        another kitchen. A receipt line can still change the tick.
+
+        Requires `inventory.manage_organisation`.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - $ref: '#/components/parameters/XClientRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetStockItemTvaRequest'
+      responses:
+        '200':
+          description: The setting was saved on the kitchen's stock items for the ingredient.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockItemTvaEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /catalogue/inventory/adjustments:
     post:
       operationId: recordStockAdjustment
@@ -33971,6 +34012,9 @@ components:
         is_assorted:
           type: boolean
           description: True for a row that stands for a mixed selection rather than one article.
+        tva_applies:
+          type: boolean
+          description: A sale adds the kitchen's TVA rate on top of the pre-TVA price.
         meal_types:
           type: array
           description: When in the day the item is eaten. Empty when none is stated.
@@ -34506,6 +34550,9 @@ components:
           type: boolean
         is_assorted:
           type: boolean
+        tva_applies:
+          type: boolean
+          description: A sale adds the kitchen's TVA rate on top of the pre-TVA price.
         meal_types:
           type: array
           maxItems: 4
@@ -34625,6 +34672,9 @@ components:
           type: boolean
         is_assorted:
           type: boolean
+        tva_applies:
+          type: boolean
+          description: A sale adds the kitchen's TVA rate on top of the pre-TVA price.
         meal_types:
           type: array
           maxItems: 4
@@ -39374,9 +39424,16 @@ components:
             unserved area, a suspended zone, a currency mismatch, or a zone
             with no fee configured. Never treated as zero: an unresolved fee
             is a fact worth a warning, not a discount.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the priced lines at the kitchen's rate, exactly as placement will charge it. Never on the delivery fee. Included in `total_minor`.
+        tva_rate_percent:
+          type: string
+          description: The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
         total_minor:
           type: integer
-          description: The subtotal plus the delivery fee — or the subtotal alone, when the fee is null.
+          description: The subtotal plus the delivery fee and `tva_minor` — or without the fee, when the fee is null.
         line_count:
           type: integer
           minimum: 0
@@ -39569,6 +39626,10 @@ components:
             Rounded exactly once, here. The unit price times the quantity is an
             integer times a decimal, and rounding the unit price instead would
             compound the error across the order.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: The line's TVA, on top of `line_total_minor`; 0 when the article carries none.
         currency_code:
           type: string
           minLength: 3
@@ -39793,6 +39854,7 @@ components:
         - backing
         - is_stocked
         - has_history
+        - tva_applies
       description: |
         A shelf a kitchen holds. Derived (INV2.0) from one of two things: an
         ingredient it cooks with, or a product it buys in to resell.
@@ -39844,6 +39906,11 @@ components:
         has_history:
           type: boolean
           description: It has moved at least once — received, adjusted, wasted or consumed.
+        tva_applies:
+          type: boolean
+          description: |
+            A receipt line's default TVA tick: the kitchen's own setting on this
+            shelf (`PATCH /catalogue/inventory/tva`). A receipt line may override it.
       additionalProperties: false
     StockItemCollection:
       type: object
@@ -39946,6 +40013,40 @@ components:
               description: How many levels in scope are low right now.
         meta:
           $ref: '#/components/schemas/Meta'
+    SetStockItemTvaRequest:
+      type: object
+      required:
+        - ingredient_id
+        - tva_applies
+      properties:
+        ingredient_id:
+          type: string
+          format: uuid
+        tva_applies:
+          type: boolean
+      additionalProperties: false
+    StockItemTvaEnvelope:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          required:
+            - ingredient_id
+            - tva_applies
+            - stock_items
+          properties:
+            ingredient_id:
+              type: string
+              format: uuid
+            tva_applies:
+              type: boolean
+            stock_items:
+              type: integer
+              description: How many of the kitchen's stock items took the setting.
+          additionalProperties: false
+      additionalProperties: false
     SetStockThresholdRequest:
       type: object
       required:
@@ -41777,6 +41878,8 @@ components:
         - price_variance_percent
         - costed_at
         - valuation_pending_fx
+        - tva_applies
+        - tva_amount
         - gtin
         - supplier_lot
         - expires_on
@@ -41849,6 +41952,21 @@ components:
             be blended into the ingredient's valuation currency (§3.6). Physical
             receiving is never lost to a currency, and no exchange rate is ever
             invented; a later accounting phase may resolve it.
+        tva_applies:
+          type: boolean
+          description: |
+            The supplier charged TVA on this line. Stored whether or not the line
+            is priced, so late pricing reads the tick ticked at receiving. Never
+            redacted.
+        tva_amount:
+          type:
+            - string
+            - 'null'
+          description: |
+            This line's TVA in major units: the line total less its share of the
+            header discount, times the receipt's `tva_rate_percent`, rounded to
+            the currency's minor units. 0 until priced; null when redacted. Never
+            part of the line's cost — the kitchen reclaims it.
         gtin:
           type:
             - string
@@ -41897,6 +42015,7 @@ components:
         - receipt_total_amount
         - discount_amount
         - tax_amount
+        - tva_rate_percent
         - delivery_amount
         - other_charges_amount
         - invoice_total_amount
@@ -42010,6 +42129,17 @@ components:
           type:
             - string
             - 'null'
+          description: |
+            The receipt's TVA: Σ the lines' `tva_amount`, or null when no priced
+            line carries TVA. A receipt posted before TVA per line keeps the
+            figure that was typed.
+        tva_rate_percent:
+          type:
+            - string
+            - 'null'
+          description: |
+            The kitchen's TVA rate when the receipt was posted, which late
+            pricing uses. Null when redacted, and on a receipt posted before TVA.
         delivery_amount:
           type:
             - string
@@ -42445,6 +42575,14 @@ components:
             - string
             - 'null'
           format: date
+        tva:
+          type:
+            - boolean
+            - 'null'
+          description: |
+            The supplier charged TVA on this line. Omitted or null, the stock
+            item decides (`StockItem.tva_applies`); an explicit
+            `false` is kept.
       additionalProperties: false
     PostGoodsReceiptRequest:
       type: object
@@ -42521,11 +42659,6 @@ components:
             - number
             - 'null'
           minimum: 0
-        tax_amount:
-          type:
-            - number
-            - 'null'
-          minimum: 0
         delivery_amount:
           type:
             - number
@@ -42542,8 +42675,10 @@ components:
             - 'null'
           minimum: 0
           description: |
-            When present it must equal `Σ line totals − discount + tax + delivery
-            + other charges` (§3.6), else `422` naming the difference.
+            When present it must equal `Σ line totals − discount + TVA + delivery
+            + other charges` (§3.6), else `422` naming the difference and the
+            TVA used. The TVA is computed from the lines' ticks, never sent; one
+            minor unit per TVA line is allowed for the supplier's rounding.
         over_receipt_confirmed:
           type:
             - boolean
@@ -43271,6 +43406,9 @@ components:
         - revenue_amount
         - refunds_amount
         - courier_expense_amount
+        - sales_tva_amount
+        - purchase_tva_amount
+        - net_tva_amount
         - gross_margin_amount
         - gross_margin_percent
         - is_margin_withheld
@@ -43352,6 +43490,15 @@ components:
         courier_expense_amount:
           type: string
           description: Couriers' fees on prepaid runs that the kitchen paid, by the month the hand-in was recorded, major units. An operating cost outside COGS; the gross margin does not deduct it.
+        sales_tva_amount:
+          type: string
+          description: Sales TVA — Σ order TVA over the same confirmed/fulfilled orders and `confirmed_at` month as revenue, converted from minor to major units. Refunds are not taken off.
+        purchase_tva_amount:
+          type: string
+          description: Purchase TVA — Σ goods-receipt TVA (`tax_amount`) over the same `received_on` month as `spend_amount`, major units.
+        net_tva_amount:
+          type: string
+          description: Net TVA before refunds — `sales_tva_amount` minus `purchase_tva_amount`, major units. Negative when the month's purchases carried more TVA than its sales.
         gross_margin_amount:
           type:
             - string
@@ -45221,6 +45368,13 @@ components:
             - integer
             - 'null'
           description: Null when no zone charged one — which is not the same as zero.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+        tva_rate_percent:
+          type: string
+          description: The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
         total_minor:
           type: integer
         payment_method:
@@ -45428,6 +45582,13 @@ components:
           type:
             - integer
             - 'null'
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+        tva_rate_percent:
+          type: string
+          description: The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
         total_minor:
           type: integer
         payment_method:
@@ -46712,6 +46873,12 @@ components:
             - integer
             - 'null'
           description: Minor units, rounded once at the line total rather than at the unit price, so rounding cannot compound across an order.
+        tva_minor:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          description: The TVA this line adds; null when the line was refused.
         currency_code:
           type: string
           minLength: 3
@@ -46786,6 +46953,13 @@ components:
             tell them apart would print "Delivery: 0.00" on a counter sale. Null
             also when the destination was refused, because an unserved area has
             no fee to quote.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the refusal-free lines, exactly as placement will charge it. Never on the delivery fee. Included in `total_minor`.
+        tva_rate_percent:
+          type: string
+          description: The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
         total_minor:
           type: integer
           minimum: 0
@@ -47224,6 +47398,7 @@ components:
         - manager_alert_after_minutes
         - owner_alert_after_minutes
         - refund_approval_above_minor
+        - tva_rate_percent
       properties:
         order_lead_minutes:
           type: integer
@@ -47273,6 +47448,15 @@ components:
           format: date-time
           readOnly: true
           description: New customer orders are refused until then. Set through `kitchen-pause`.
+        tva_rate_percent:
+          type: string
+          pattern: ^\d{1,3}(\.\d{1,2})?$
+          examples:
+            - '11.00'
+          description: |
+            The TVA rate charged on items that carry TVA and reclaimed on supplier
+            lines that do, as a two-place decimal string from 0 to 100. Defaults to
+            11.
     KitchenDisplayEnvelope:
       type: object
       required:
@@ -50082,6 +50266,13 @@ components:
           description: |
             Null is a value: nobody decided a fee for this zone. Never
             flattened to `0`, which would say delivery is free.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+        tva_rate_percent:
+          type: string
+          description: The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
         total_minor:
           type: integer
           minimum: 0
@@ -53607,6 +53798,10 @@ components:
             figure the buyer's catalogue showed them. A reference for pricing,
             never the quoted price. `null` when nothing prices the line in that
             currency. Absent from the buyer's reads.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: The TVA frozen on this line when the kitchen quoted, at the quotation's `tva_rate_percent`; 0 until quoted or when the article carries none. An acceptance charges exactly this.
         note:
           type:
             - string
@@ -53680,6 +53875,9 @@ components:
             Copied from the agreement's active price list when the draft is
             opened, and fixed for the quotation's life. The buyer does not
             choose it.
+        tva_rate_percent:
+          type: string
+          description: The kitchen's TVA rate when it quoted ("11.00"); "0.00" before it is quoted or when no line carries TVA.
         notes:
           type:
             - string
@@ -56477,6 +56675,17 @@ components:
           type: integer
         total_minor:
           type: integer
+        per_day_tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on one delivery day after the discount, which every generated day charges on top of `per_day_minor`.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the whole run, `per_day_tva_minor × days`. Not in `total_minor`, which stays after the discount and before TVA.
+        tva_rate_percent:
+          type: string
+          description: The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
         duration_code:
           type:
             - string

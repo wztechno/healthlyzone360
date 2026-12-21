@@ -232,6 +232,7 @@ function mapStockItem(wire: WireStockItem): StockItem {
         backing: wire.backing,
         isStocked: wire.is_stocked,
         hasHistory: wire.has_history,
+        tvaApplies: wire.tva_applies,
     };
 }
 
@@ -660,6 +661,8 @@ function mapGoodsReceiptLine(line: WireGoodsReceiptLine): GoodsReceiptLine {
         // somebody's attention is not the same question as what it cost.
         costedAt: line.costed_at,
         valuationPendingFx: line.valuation_pending_fx,
+        tvaApplies: line.tva_applies,
+        tvaAmount: line.tva_amount,
         gtin: line.gtin,
         supplierLot: line.supplier_lot,
         expiresOn: line.expires_on,
@@ -743,6 +746,7 @@ function mapGoodsReceipt(wire: WireGoodsReceipt): GoodsReceipt {
         receiptTotalAmount: wire.receipt_total_amount,
         discountAmount: wire.discount_amount,
         taxAmount: wire.tax_amount,
+        tvaRatePercent: wire.tva_rate_percent,
         deliveryAmount: wire.delivery_amount,
         otherChargesAmount: wire.other_charges_amount,
         invoiceTotalAmount: wire.invoice_total_amount,
@@ -908,6 +912,9 @@ function mapMonthlyCostReportRow(wire: WireMonthlyCostReportRow): MonthlyCostRep
         revenueAmount: wire.revenue_amount,
         refundsAmount: wire.refunds_amount,
         courierExpenseAmount: wire.courier_expense_amount,
+        salesTvaAmount: wire.sales_tva_amount,
+        purchaseTvaAmount: wire.purchase_tva_amount,
+        netTvaAmount: wire.net_tva_amount,
         grossMarginAmount: wire.gross_margin_amount,
         grossMarginPercent: wire.gross_margin_percent,
         isMarginWithheld: wire.is_margin_withheld,
@@ -1464,6 +1471,14 @@ export function createApiKitchenOpsRepository(transport: Transport): KitchenOpsR
             return mapStockLevel(envelope.data.level);
         },
 
+        async setSupplierTva(ingredientId: IngredientId, tvaApplies: boolean): Promise<void> {
+            await transport.requestEnvelope<{ readonly tva_applies: boolean }>({
+                method: 'PATCH',
+                path: '/catalogue/inventory/tva',
+                body: { ingredient_id: String(ingredientId), tva_applies: tvaApplies },
+            });
+        },
+
         async countLowStockLevels(): Promise<number> {
             const envelope = await transport.requestEnvelope<{
                 readonly count: number;
@@ -1862,7 +1877,6 @@ export function createApiKitchenOpsRepository(transport: Transport): KitchenOpsR
                     ...(request.discountAmount === undefined
                         ? {}
                         : { discount_amount: request.discountAmount }),
-                    ...(request.taxAmount === undefined ? {} : { tax_amount: request.taxAmount }),
                     ...(request.deliveryAmount === undefined
                         ? {}
                         : { delivery_amount: request.deliveryAmount }),
@@ -1909,6 +1923,8 @@ export function createApiKitchenOpsRepository(transport: Transport): KitchenOpsR
                         ...(line.bestBeforeOn === undefined || line.bestBeforeOn === null
                             ? {}
                             : { best_before_on: line.bestBeforeOn }),
+                        // Always a boolean: an explicit `false` is a line bought without TVA.
+                        tva: line.tva,
                     })),
                 },
             });

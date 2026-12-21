@@ -81,6 +81,7 @@ class StoreCatalogueItemRequest extends FormRequest
             'usage_unit_id' => ['nullable', 'uuid'],
             'is_market_priced' => ['nullable', 'boolean'],
             'is_assorted' => ['nullable', 'boolean'],
+            'tva_applies' => ['nullable', 'boolean'],
             'image_placeholder_id' => ['nullable', 'string', 'max:80'],
             ...self::mealTypeRules(),
         ];

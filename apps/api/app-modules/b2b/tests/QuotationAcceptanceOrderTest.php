@@ -17,6 +17,7 @@ use Healthy360\Catalogues\Models\CatalogueItemAvailabilityDay;
 use Healthy360\Delivery\Models\DeliveryZone;
 use Healthy360\Kitchens\Models\BranchClosure;
 use Healthy360\Kitchens\Models\BranchOpeningHour;
+use Healthy360\Kitchens\Models\KitchenServiceSettings;
 use Healthy360\Orders\Models\Order;
 use Healthy360\Orders\Models\OrderLine;
 use Healthy360\Orders\OrderDesk\Services\CalendarComposition;
@@ -363,4 +364,58 @@ it('renders the notice it queues, in both languages', function (): void {
             ->and($html)->toContain('https://example.test/x')
             ->and($html)->toContain($locale === 'ar' ? 'dir="rtl"' : 'dir="ltr"');
     }
+});
+
+it('freezes TVA when the kitchen quotes, and the order charges it after the rate changes', function (): void {
+    $sellerId = (string) $this->world['seller']->organisation->getKey();
+    CatalogueItem::withoutTenancy()->whereKey($this->world['meal']->getKey())->update(['tva_applies' => true]);
+
+    // 5 × 15.00 at 11%: 8.25 of TVA, frozen on the line with the rate.
+    $quoted = quotedForAcceptance($this, unitMinor: 1500, recurring: false);
+    $line = QuotationLine::withoutTenancy()->where('quotation_id', $quoted->getKey())->sole();
+
+    expect($line->tva_minor)->toBe(825)
+        ->and($quoted->refresh()->tva_rate_percent)->toBe('11.00');
+
+    // The kitchen drops its rate to 0 before the buyer accepts.
+    KitchenServiceSettings::withoutTenancy()->updateOrCreate(['organisation_id' => $sellerId], ['tva_rate_percent' => '0.00']);
+
+    $payload = $this->postJson(
+        "/api/v1/b2b/quotations/{$quoted->getKey()}/accept",
+        acceptBody($this),
+        $this->buyer['headers'] + ['If-Match' => '"'.$quoted->lock_version.'"'],
+    )
+        ->assertOk()
+        ->assertJsonPath('data.quotation.tva_rate_percent', '11.00')
+        ->assertJsonPath('data.quotation.lines.0.tva_minor', 825)
+        ->json('data.quotation');
+
+    $order = Order::query()->whereKey($payload['order_id'])->sole();
+
+    expect(OrderLine::query()->where('order_id', $order->getKey())->sole()->tva_minor)->toBe(825)
+        ->and($order->tva_minor)->toBe(825)
+        ->and($order->tva_rate_percent)->toBe('11.00')
+        ->and($order->total_minor)->toBe(7500 + ($order->delivery_fee_minor ?? 0) + 825);
+});
+
+it('computes a quotation\'s TVA with the kitchen\'s rate, never the buyer\'s', function (): void {
+    CatalogueItem::withoutTenancy()->whereKey($this->world['meal']->getKey())->update(['tva_applies' => true]);
+
+    // The buyer's own organisation has a settings row of its own, at another rate.
+    KitchenServiceSettings::withoutTenancy()->updateOrCreate(
+        ['organisation_id' => (string) $this->buyer['organisation']->getKey()],
+        ['tva_rate_percent' => '5.00'],
+    );
+
+    $quoted = quotedForAcceptance($this, unitMinor: 1500, recurring: false);
+
+    expect(QuotationLine::withoutTenancy()->where('quotation_id', $quoted->getKey())->sole()->tva_minor)->toBe(825)
+        ->and($quoted->refresh()->tva_rate_percent)->toBe('11.00');
+});
+
+it('quotes no TVA on an article without it', function (): void {
+    $quoted = quotedForAcceptance($this, unitMinor: 1500, recurring: false);
+
+    expect(QuotationLine::withoutTenancy()->where('quotation_id', $quoted->getKey())->sole()->tva_minor)->toBe(0)
+        ->and($quoted->refresh()->tva_rate_percent)->toBe('0.00');
 });

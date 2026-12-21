@@ -161,6 +161,7 @@ import { focusFirstRefusal } from '../record-form-opening.tsx';
 import { serverFieldErrors } from '../server-field-errors.ts';
 import type { ServerFieldTarget } from '../server-field-errors.ts';
 import { useOptimisticConcurrency } from '../use-optimistic-concurrency.ts';
+import { TvaSupplierSwitch } from '../tva-switch.tsx';
 import { useUnsavedGuard } from '../use-unsaved-guard.ts';
 import { BackPill } from '../../../ui/back-pill.tsx';
 
@@ -3387,6 +3388,13 @@ function IngredientEditor({
 
                             {gramsField}
                         </FormGrid>
+                        {/*
+                         * Purchase side: kept out of cost, because the kitchen reclaims it. The
+                         * kitchen's own setting, library rows included; it saves where it stands.
+                         */}
+                        {isCreating || data === undefined ? null : (
+                            <TvaSupplierSwitch ingredientId={data.id} disabled={!canManage} />
+                        )}
                     </FormSection>
 
                     {/* ── cost (packaging) ─────────────────────────────────────────────────────── */}

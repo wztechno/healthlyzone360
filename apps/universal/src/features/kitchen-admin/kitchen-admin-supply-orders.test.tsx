@@ -240,6 +240,7 @@ function stockItem(ordinal: number): StockItem {
         backing: 'ingredient',
         isStocked: false,
         hasHistory: false,
+        tvaApplies: false,
     };
 }
 

@@ -83,6 +83,7 @@ function mapLine(wire: WireQuotationLine): KitchenQuotationLine {
         unitAmountMinor: wire.unit_amount_minor,
         lineTotalMinor: wire.line_total_minor,
         corporateUnitAmountMinor: wire.corporate_unit_amount_minor ?? null,
+        tvaMinor: wire.tva_minor ?? 0,
         note: wire.note,
     };
 }
@@ -97,6 +98,7 @@ export function mapKitchenQuotation(wire: WireQuotation): KitchenQuotation {
         reference: wire.reference,
         status: mapStatus(wire.status),
         currencyCode: currencyOf(wire.currency_code),
+        tvaRatePercent: wire.tva_rate_percent ?? '0.00',
         notes: wire.notes,
         requestedDeliveryDate: wire.requested_delivery_date ?? null,
         recurring: wire.recurring ?? false,

@@ -101,6 +101,11 @@ export interface KitchenQuotationLine {
      * nothing prices the line on the wholesale channel.
      */
     readonly corporateUnitAmountMinor: number | null;
+    /**
+     * The TVA frozen on the line when this kitchen quoted, at the quotation's `tvaRatePercent`.
+     * 0 before it is quoted, or when the article carries none. An acceptance charges exactly this.
+     */
+    readonly tvaMinor?: number | undefined;
     /** The buyer's own note on the line — frequently the only human-readable thing on it. */
     readonly note: string | null;
 }
@@ -119,6 +124,8 @@ export interface KitchenQuotation {
     readonly status: KitchenQuotationStatus;
     /** Fixed when the buyer opened the draft. The kitchen prices *in* it, it does not choose it. */
     readonly currencyCode: CurrencyCode;
+    /** The kitchen's TVA rate when it quoted (`"11.00"`); `"0.00"` before then, or with no TVA. */
+    readonly tvaRatePercent?: string | undefined;
     /** The buyer's note on the whole quotation. */
     readonly notes: string | null;
     /** The first delivery the buyer would like. */

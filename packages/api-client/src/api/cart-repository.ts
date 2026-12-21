@@ -246,6 +246,26 @@ export function mapAllergenConflict(wire: WireAllergenConflict): AllergenConflic
     };
 }
 
+/**
+ * The `tva` price line, labelled with the rate the server charged — or `null` when there is no TVA,
+ * so a basket of items without it reads exactly as it did. Shared by the preview, the placed order
+ * and the guest order, whose wires carry the same two fields.
+ */
+export function tvaPriceLine(
+    tvaMinor: number | undefined,
+    ratePercent: string | undefined,
+    currency: string,
+): PriceLine | null {
+    if (tvaMinor === undefined || tvaMinor <= 0) return null;
+    const rate = ratePercent ?? '0.00';
+    return {
+        code: 'tva',
+        label: `TVA (${rate} %)`,
+        amount: { amount: tvaMinor, currency: currency as Money['currency'] },
+        ratePercent: rate,
+    };
+}
+
 function mapCheckoutPreview(
     wire: WireCheckoutPreview,
     request: PreviewCheckoutRequest,
@@ -259,6 +279,8 @@ function mapCheckoutPreview(
     if (deliveryFee !== null) {
         lines.push({ code: 'delivery_fee', label: 'Delivery fee', amount: deliveryFee });
     }
+    const tva = tvaPriceLine(wire.tva_minor, wire.tva_rate_percent, currency);
+    if (tva !== null) lines.push(tva);
 
     return {
         cartId: CartId.unsafe(wire.cart_id),

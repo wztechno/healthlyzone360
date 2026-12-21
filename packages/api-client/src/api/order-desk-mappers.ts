@@ -613,6 +613,8 @@ export function mapOrderDeskQuote(wire: WireOrderDeskQuote): OrderDeskQuote {
         lines: wire.lines.map(mapOrderDeskQuoteLine),
         subtotalMinor: wire.subtotal_minor,
         deliveryFeeMinor: wire.delivery_fee_minor,
+        tvaMinor: wire.tva_minor ?? 0,
+        tvaRatePercent: wire.tva_rate_percent ?? '0.00',
         totalMinor: wire.total_minor,
         currencyCode: wire.currency_code as CurrencyCode,
         refusals: wire.refusals.map(mapOrderDeskRefusal),

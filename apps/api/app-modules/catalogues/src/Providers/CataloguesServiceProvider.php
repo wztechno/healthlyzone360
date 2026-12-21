@@ -7,11 +7,13 @@ namespace Healthy360\Catalogues\Providers;
 use Healthy360\Catalogues\Console\ReportUnassessedCommand;
 use Healthy360\Catalogues\Contracts\ConfirmedPriceRegistry;
 use Healthy360\Catalogues\Contracts\PackPriceRegistry;
+use Healthy360\Catalogues\Contracts\PlanTvaListener;
 use Healthy360\Catalogues\Contracts\SellingPlaceRegistry;
 use Healthy360\Catalogues\Services\CatalogueIngredientUsageRegistry;
 use Healthy360\Catalogues\Services\CatalogueRecipeUsageRegistry;
 use Healthy360\Catalogues\Services\NullConfirmedPriceRegistry;
 use Healthy360\Catalogues\Services\NullPackPriceRegistry;
+use Healthy360\Catalogues\Services\NullPlanTvaListener;
 use Healthy360\Catalogues\Services\NullSellingPlaceRegistry;
 use Healthy360\Catalogues\Services\RecordPhotoService;
 use Healthy360\Ingredients\Contracts\IngredientUsageRegistry;
@@ -40,6 +42,8 @@ class CataloguesServiceProvider extends ServiceProvider
         // The same fail-closed default for where an item sells and is priced; pricing replaces it.
         $this->app->bind(SellingPlaceRegistry::class, NullSellingPlaceRegistry::class);
         $this->app->bind(PackPriceRegistry::class, NullPackPriceRegistry::class);
+        // Nobody to tell about a plan's TVA until subscriptions answers it.
+        $this->app->bind(PlanTvaListener::class, NullPlanTvaListener::class);
 
         // Scoped, so the photo links it looks up are reused for the rest of the request.
         $this->app->scoped(RecordPhotoService::class);

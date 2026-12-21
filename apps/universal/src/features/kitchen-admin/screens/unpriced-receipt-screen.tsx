@@ -7,6 +7,7 @@ import {
     Badge,
     Button,
     Cascade,
+    Checkbox,
     DataTable,
     EmptyState,
     ErrorState,
@@ -296,6 +297,8 @@ function UnpricedReceipt({ receipt }: UnpricedReceiptScreenProps) {
         prices,
         onPrice: setPrice,
         serverPriceError,
+        // The rate the receipt kept when it was posted — what its TVA is worked out at.
+        tvaRatePercent: detail.tvaRatePercent,
     });
 
     /*
@@ -473,6 +476,7 @@ function lineColumns({
     prices,
     onPrice,
     serverPriceError,
+    tvaRatePercent,
 }: {
     readonly t: TFunction;
     readonly formatter: Formatter;
@@ -481,6 +485,7 @@ function lineColumns({
     readonly onPrice: (lineId: string, next: string) => void;
     /** The server's refusal of a line's price on the last save, if any. */
     readonly serverPriceError: (lineId: string) => string | undefined;
+    readonly tvaRatePercent: string | null;
 }): readonly DataListColumn<GoodsReceiptLine>[] {
     const noValue = t('kitchen:list.noValue');
     const money = (amount: number) => formatter.formatCurrency(amount, RECEIPT_CURRENCY);
@@ -570,6 +575,33 @@ function lineColumns({
                     />
                 );
             },
+        },
+        {
+            key: 'tva',
+            label:
+                tvaRatePercent === null
+                    ? t('kitchen:tva.column')
+                    : t('kitchen:tva.row', {
+                          rate: formatter.formatNumber(Number(tvaRatePercent)),
+                      }),
+            width: 90,
+            priority: 88,
+            grow: false,
+            render: (line) => (
+                // Ticked when the goods arrived and kept: the price entered here is taxed by it.
+                <Checkbox
+                    testID={`kitchen-unpriced-line-${line.id}-tva`}
+                    label={t('kitchen:tva.lineLabel', {
+                        item:
+                            itemsById.get(String(line.stockItemId))?.nameEn ??
+                            String(line.stockItemId),
+                    })}
+                    labelHidden
+                    checked={line.tvaApplies}
+                    disabled
+                    onChange={() => undefined}
+                />
+            ),
         },
         {
             key: 'lineTotal',

@@ -770,6 +770,8 @@ describe('creating and editing a product', () => {
             // omitted: a row taken off a weighed shelf has to be able to drop it.
             netContentQuantity: null,
             netContentUnitId: null,
+            // A new item charges no TVA until the switch is turned on.
+            tvaApplies: false,
         });
     });
 
@@ -1615,6 +1617,7 @@ describe('the last purchase on a resale item', () => {
             backing: 'product' as const,
             isStocked: true,
             hasHistory: true,
+            tvaApplies: false,
         };
     }
 

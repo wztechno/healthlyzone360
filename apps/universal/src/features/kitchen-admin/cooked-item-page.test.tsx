@@ -473,6 +473,29 @@ describe('a cooked item’s page', () => {
         await untilVisible('kitchen-recipe-editor-screen-saved');
     });
 
+    it('charges TVA on what the recipe sells from the recipe page, written by the same Save', async () => {
+        const stored = sauce();
+        const { repositories } = await renderSauceRecipe(stored, {
+            updateProduct: async () => stored,
+            setRecipeLines: async () => RECIPE,
+        });
+
+        await untilVisible('kitchen-recipe-editor-screen-header');
+        await untilVisible('kitchen-recipe-tva');
+        await press('kitchen-recipe-tva-control');
+        await press('kitchen-recipe-editor-screen-save');
+
+        await waitFor(() => {
+            expect(repositories.kitchenAdmin.updateProduct).toHaveBeenCalledWith(SAUCE_ID, {
+                lockVersion: 7,
+                name: RECIPE.name,
+                description: { en: 'Toum.', ar: 'ثومية.' },
+                tvaApplies: true,
+            });
+        });
+        await untilVisible('kitchen-recipe-editor-screen-saved');
+    });
+
     it('saves Packs & prices after the item’s text, on the lock that write left', async () => {
         // The text's write moves the item from 7 to 8; the packs write must send 8, read from
         // the cache when it is sent — not the 7 it opened on.

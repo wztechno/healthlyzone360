@@ -19,6 +19,9 @@ namespace Healthy360\Orders\Services;
  * `subtotalMinor` whenever `deliveryFeeMinor` is null, because a total that
  * silently treated a missing fee as zero would be the same dishonesty one
  * column over.
+ *
+ * `totalMinor` includes `tvaMinor`, the TVA placement will charge on the priced
+ * lines (never on the fee); `tvaRatePercent` is "0.00" when there is none.
  */
 final readonly class CheckoutPreviewResult
 {
@@ -37,5 +40,7 @@ final readonly class CheckoutPreviewResult
         public array $warnings,
         public ?array $offeredWindowCodes = null,
         public array $allergenConflicts = [],
+        public int $tvaMinor = 0,
+        public string $tvaRatePercent = '0.00',
     ) {}
 }

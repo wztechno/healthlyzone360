@@ -67,6 +67,8 @@ final class GuestOrderPresenter
      *     currency_code: string,
      *     subtotal_minor: int,
      *     delivery_fee_minor: int|null,
+     *     tva_minor: int,
+     *     tva_rate_percent: string,
      *     total_minor: int,
      *     payment_method: string,
      *     delivery: array{label: string|null, line_one: string, line_two: string|null, city: string|null, area: string|null, window_code: string|null, requested_date: string|null},
@@ -90,6 +92,8 @@ final class GuestOrderPresenter
             // Null is a value: nobody decided a fee for this zone. Never
             // flattened to `0`, which would say delivery is free.
             'delivery_fee_minor' => $order->delivery_fee_minor,
+            'tva_minor' => $order->tva_minor,
+            'tva_rate_percent' => (string) $order->tva_rate_percent,
             'total_minor' => $order->total_minor,
             'payment_method' => $order->payment_method->value,
             'delivery' => [

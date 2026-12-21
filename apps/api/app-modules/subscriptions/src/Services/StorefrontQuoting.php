@@ -14,6 +14,7 @@ use Healthy360\Catalogues\Models\SalesChannel;
 use Healthy360\Catalogues\Models\SubscriptionPlanProfile;
 use Healthy360\Delivery\Models\DeliveryWindow;
 use Healthy360\Orders\Contracts\OrderSchedulingLookup;
+use Healthy360\Orders\Services\SalesTva;
 use Healthy360\Organisations\Services\OrganisationTradingGuard;
 use Healthy360\Subscriptions\Models\Subscription;
 use Healthy360\Support\Api\Exceptions\ApiException;
@@ -91,6 +92,7 @@ final readonly class StorefrontQuoting
         private OrganisationTradingGuard $trading,
         private ChangeWindow $window,
         private OrderSchedulingLookup $scheduling,
+        private SalesTva $tva,
     ) {}
 
     /**
@@ -112,6 +114,8 @@ final readonly class StorefrontQuoting
      *     allows_free_selection: bool,
      *     change_cutoff_hours: int,
      *     earliest_start_date: string|null,
+     *     per_day_tva_minor: int,
+     *     tva_rate_percent: string,
      * }
      *
      * @throws ApiException when the kitchen behind the plan has been suspended
@@ -200,6 +204,12 @@ final readonly class StorefrontQuoting
             return $last;
         });
 
+        // One day's TVA after the discount: the plan line each generated day
+        // charges, through the same rule its order's snapshot runs.
+        $dayTva = $resolved[0] instanceof PlanQuote
+            ? $this->tva->for($organisationId, [['catalogue_item_id' => $catalogueItemId, 'line_total_minor' => $resolved[0]->perDayMinor]])
+            : ['tva_minor' => 0, 'rate_percent' => '0.00'];
+
         return [
             'quote' => $resolved[0],
             'reasons' => $resolved[1],
@@ -210,6 +220,8 @@ final readonly class StorefrontQuoting
             'allows_free_selection' => true,
             'change_cutoff_hours' => $profile->change_cutoff_hours,
             'earliest_start_date' => $this->earliestStartDate($catalogueItemId, $weekdays, $branchId, $on ?? CarbonImmutable::now()),
+            'per_day_tva_minor' => $dayTva['tva_minor'],
+            'tva_rate_percent' => $dayTva['tva_minor'] > 0 ? $dayTva['rate_percent'] : '0.00',
         ];
     }
 
@@ -368,6 +380,8 @@ final readonly class StorefrontQuoting
      *     allows_free_selection: bool,
      *     change_cutoff_hours: int,
      *     earliest_start_date: null,
+     *     per_day_tva_minor: int,
+     *     tva_rate_percent: string,
      * }
      */
     private function refusal(
@@ -386,6 +400,8 @@ final readonly class StorefrontQuoting
                 ? $profile->change_cutoff_hours
                 : ChangeWindow::DEFAULT_CUTOFF_HOURS,
             'earliest_start_date' => null,
+            'per_day_tva_minor' => 0,
+            'tva_rate_percent' => '0.00',
         ];
     }
 }

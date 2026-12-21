@@ -136,6 +136,7 @@ import {
     packsIssuesFromRefusal,
 } from '../packs-prices-section.tsx';
 import type { PacksIssue, PacksTab } from '../packs-prices-section.tsx';
+import { TvaSwitch } from '../tva-switch.tsx';
 import {
     RecipeLineTable,
     ingredientEntry,
@@ -621,6 +622,8 @@ export interface RecipeEditScreenProps {
               readonly listing: {
                   readonly description: LocalisedText;
                   readonly diets: readonly DietClassification[];
+                  /** The item's "Charge TVA" switch, written by the same Save. */
+                  readonly tvaApplies: boolean;
               } | null;
               readonly write: (text: ListingText) => Promise<boolean>;
               readonly publish: () => Promise<boolean>;
@@ -796,6 +799,8 @@ function RecipeEditor({
     const [listingSaving, setListingSaving] = useState(false);
     /** The item's description as typed here; `null` until it is touched, so the item's own shows. */
     const [listingDescription, setListingDescription] = useState<LocalisedText | null>(null);
+    // The item's TVA switch, flipped here and written by the same Save; `null` until flipped.
+    const [listingTva, setListingTva] = useState<boolean | null>(null);
     const [packsSaving, setPacksSaving] = useState(false);
     /** Whether a save has been pressed — what lets an empty required field call itself out. */
     const [attempted, setAttempted] = useState(false);
@@ -1008,7 +1013,8 @@ function RecipeEditor({
     const concurrency = useOptimisticConcurrency({ onReload: reload });
 
     // The item's description, typed on the Description tab, is written by the same Save.
-    const listingDirty = sellsAs !== undefined && listingDescription !== null;
+    const listingDirty =
+        sellsAs !== undefined && (listingDescription !== null || listingTva !== null);
     // Packs & prices is the sold item's too, held inside its section the same way.
     const packsDirty = packs?.report.dirty === true;
     const sideDirty = listingDirty || packsDirty;
@@ -1908,10 +1914,15 @@ function RecipeEditor({
         const description = listingDescription ?? sellsAs.listing?.description;
         if (description === undefined) return true;
         setListingSaving(true);
-        const saved = await sellsAs.write({ name: details.name, description });
+        const saved = await sellsAs.write({
+            name: details.name,
+            description,
+            ...(listingTva === null ? {} : { tvaApplies: listingTva }),
+        });
         setListingSaving(false);
         if (saved) {
             setListingDescription(null);
+            setListingTva(null);
             return true;
         }
         setTab('description');
@@ -3378,6 +3389,23 @@ function RecipeEditor({
                                                         return;
                                                     }
                                                     setListingDescription(next);
+                                                    setAllSaved(false);
+                                                }}
+                                            />
+                                        )}
+                                        {/*
+                                         * What it sells for: the item's TVA switch, written onto every
+                                         * seller by the same Save. Shown once the item has been read.
+                                         */}
+                                        {sellsAs?.listing == null ? null : (
+                                            <TvaSwitch
+                                                fullWidth
+                                                testID="kitchen-recipe-tva"
+                                                checked={listingTva ?? sellsAs.listing.tvaApplies}
+                                                disabled={!editable}
+                                                hint={t('kitchen:tva.itemHint')}
+                                                onChange={(next) => {
+                                                    setListingTva(next);
                                                     setAllSaved(false);
                                                 }}
                                             />

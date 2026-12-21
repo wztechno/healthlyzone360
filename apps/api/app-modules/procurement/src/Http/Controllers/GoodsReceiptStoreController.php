@@ -80,8 +80,8 @@ final class GoodsReceiptStoreController
             ],
             // Amounts are non-negative magnitudes; a discount reduces the
             // invoice through the arithmetic rather than through a sign.
+            // No `tax_amount`: the receipt's TVA is computed from its lines' ticks.
             'discount_amount' => ['nullable', 'numeric', 'min:0'],
-            'tax_amount' => ['nullable', 'numeric', 'min:0'],
             'delivery_amount' => ['nullable', 'numeric', 'min:0'],
             'other_charges_amount' => ['nullable', 'numeric', 'min:0'],
             'invoice_total_amount' => ['nullable', 'numeric', 'min:0'],
@@ -132,6 +132,9 @@ final class GoodsReceiptStoreController
             'lines.*.supplier_lot' => ['nullable', 'string', 'max:20', 'regex:'.Gs1::CSET_82],
             'lines.*.expires_on' => ['nullable', 'date_format:Y-m-d'],
             'lines.*.best_before_on' => ['nullable', 'date_format:Y-m-d'],
+            // The line's TVA tick. Left out, the ingredient's switch decides; a `false`
+            // sent is kept, so a TVA ingredient bought without TVA is recorded as such.
+            'lines.*.tva' => ['nullable', 'boolean'],
         ]);
 
         $receipt = $receipts->post(
@@ -146,7 +149,6 @@ final class GoodsReceiptStoreController
             invoiceDate: $validated['invoice_date'] ?? null,
             charges: array_intersect_key($validated, array_flip([
                 'discount_amount',
-                'tax_amount',
                 'delivery_amount',
                 'other_charges_amount',
                 'invoice_total_amount',

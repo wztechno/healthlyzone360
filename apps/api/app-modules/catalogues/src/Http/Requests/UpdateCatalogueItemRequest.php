@@ -67,6 +67,7 @@ class UpdateCatalogueItemRequest extends FormRequest
             'usage_unit_id' => ['sometimes', 'nullable', 'uuid'],
             'is_market_priced' => ['sometimes', 'boolean'],
             'is_assorted' => ['sometimes', 'boolean'],
+            'tva_applies' => ['sometimes', 'boolean'],
             'image_placeholder_id' => ['sometimes', 'nullable', 'string', 'max:80'],
             ...StoreCatalogueItemRequest::mealTypeRules(),
         ];

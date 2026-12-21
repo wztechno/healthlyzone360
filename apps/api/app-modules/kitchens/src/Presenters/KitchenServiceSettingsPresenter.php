@@ -22,7 +22,8 @@ final class KitchenServiceSettingsPresenter
      *     price_approval_above_percent: int|null,
      *     dish_margin_target_percent: int|null,
      *     orders_per_window: int|null,
-     *     paused_until: string|null
+     *     paused_until: string|null,
+     *     tva_rate_percent: string
      * }
      */
     public function settings(KitchenServiceSettings $settings): array
@@ -38,6 +39,8 @@ final class KitchenServiceSettingsPresenter
             'orders_per_window' => $settings->orders_per_window,
             // A pause that has run out is no pause, whatever the column still holds.
             'paused_until' => $settings->paused_until?->isFuture() === true ? $settings->paused_until->toIso8601String() : null,
+            // A string like every other decimal on the wire: "11.00", never a float.
+            'tva_rate_percent' => (string) $settings->tva_rate_percent,
         ];
     }
 }

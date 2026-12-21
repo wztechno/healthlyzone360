@@ -126,7 +126,7 @@ export function MealReceipt({ order, kitchenName, arriving, testID }: MealReceip
                             <SummaryRow
                                 key={line.code}
                                 testID={`${testID}-price-${line.code}`}
-                                label={priceLineLabel(t, line)}
+                                label={priceLineLabel(t, line, formatter)}
                                 value={formatMoney(formatter, line.amount)}
                             />
                         ))}
@@ -182,7 +182,7 @@ export function PlanReceipt({ planName, preview, testID }: PlanReceiptProps) {
                         <SummaryRow
                             key={line.code}
                             testID={`${testID}-price-${line.code}`}
-                            label={priceLineLabel(t, line)}
+                            label={priceLineLabel(t, line, formatter)}
                             value={formatMoney(formatter, line.amount)}
                         />
                     ))}

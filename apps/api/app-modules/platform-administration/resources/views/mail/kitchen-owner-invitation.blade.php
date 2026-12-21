@@ -13,7 +13,8 @@
 
     ## The look
 
-    Drawn to match the page the button opens (`/invitations/{token}`): the deep
+    Drawn to match the invitation page (`/invitations/{token}`; the button opens
+    Create an account, which returns there): the deep
     forest band with the brand, the "Join …" title, the facts in one soft box
     with the role as a chip, and one big pill for the one thing to do.
 

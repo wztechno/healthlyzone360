@@ -32,7 +32,7 @@ import { DeliverToMenu } from '../../marketplace/discover/deliver-to-menu.tsx';
 import { formatMoney } from '../../marketplace/format.ts';
 import { QueryStates } from '../../marketplace/query-states.tsx';
 import { CartLine } from '../cart-line.tsx';
-import { SummaryRow } from '../checkout-frame.tsx';
+import { SummaryRow, tvaLabel, tvaLine } from '../checkout-frame.tsx';
 import { basketKitchenOf, useBasketAdd } from '../use-basket-add.tsx';
 import { ALLERGEN_CONFLICT_WARNING } from '../warnings.ts';
 import { clashingAllergens, useMyAllergenCodes } from '../my-allergens.tsx';
@@ -57,8 +57,8 @@ import { clashingAllergens, useMyAllergenCodes } from '../my-allergens.tsx';
  * - the promo-code field and **Apply** are drawn and wired to the prototype notice — there is no
  *   promotion operation, and the press says "nothing was changed";
  * - the **discount** row appears only when the preview carries one (the API never does yet);
- * - there is **no tax row** — the contract has no tax figure, and a "Tax —" line would suggest a
- *   charge still to come;
+ * - the **TVA row** appears only when the preview charges some, labelled with the kitchen's rate
+ *   as the preview states it; the total already includes it, exactly as placement will;
  * - the line above the button states how payment works — cash on delivery — instead of a
  *   cancellation promise nothing enforces.
  *
@@ -421,6 +421,16 @@ export function CartScreen() {
                                             : formatMoney(formatter, quotation.deliveryFee)
                                     }
                                 />
+                                {(() => {
+                                    const tva = tvaLine(quotation.lines);
+                                    return tva === undefined ? null : (
+                                        <SummaryRow
+                                            testID="cart-price-tva"
+                                            label={tvaLabel(t, formatter, tva.ratePercent)}
+                                            value={formatMoney(formatter, tva.amount)}
+                                        />
+                                    );
+                                })()}
                                 {quotation.discount === null ? null : (
                                     <SummaryRow
                                         testID="cart-price-discount"

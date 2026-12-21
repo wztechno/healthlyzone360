@@ -92,7 +92,13 @@ final class SubscriptionQuoteController
                 'list_price_minor' => $quote->listPriceMinor,
                 'discount_percent' => $quote->discountPercent,
                 'per_day_minor' => $quote->perDayMinor,
+                // After the discount and before TVA, as it always was.
                 'total_minor' => $quote->perDayMinor * $quote->days,
+                // TVA on one day after the discount, and on the run: what the
+                // generated days will charge on top of `total_minor`.
+                'per_day_tva_minor' => $result['per_day_tva_minor'],
+                'tva_minor' => $result['per_day_tva_minor'] * $quote->days,
+                'tva_rate_percent' => $result['tva_rate_percent'],
                 // The run that was actually resolved, echoed so a configurator
                 // can show the kitchen's own wording for it rather than the day
                 // count it asked with.

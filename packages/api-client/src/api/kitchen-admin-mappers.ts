@@ -724,6 +724,7 @@ export function mapProductAdminFromItem(
         kitchenId: mapKitchenId(wire.organisation_id),
         isMarketPriced: wire.is_market_priced,
         isAssorted: wire.is_assorted,
+        tvaApplies: wire.tva_applies ?? false,
         packVariants: options?.packVariants ?? [],
         // The server's fixed-scale string, passed through: four places survive a
         // round trip that way, and the editor holds the user's own text anyway.
@@ -765,6 +766,7 @@ export function mapMealAdminFromItem(
 
     return {
         id: MealId.unsafe(wire.id),
+        tvaApplies: wire.tva_applies ?? false,
         photoUrl: wire.photo_url ?? null,
         recipePhotoUrl: wire.recipe_photo_url ?? null,
         meta: mapCatalogueItemMeta(wire),
@@ -907,6 +909,7 @@ export function mapPlanAdminFromItem(
         combinations: options?.combinations ?? [],
         changeCutOffHours: profile?.change_cutoff_hours ?? 24,
         deliveryWeekdays: [1, 2, 3, 4, 5],
+        tvaApplies: wire.tva_applies ?? false,
     };
 }
 

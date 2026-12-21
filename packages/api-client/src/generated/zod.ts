@@ -1646,6 +1646,7 @@ export const zAdminCatalogueItem = z.object({
     usage_unit_id: zUuid.nullish(),
     is_market_priced: z.boolean(),
     is_assorted: z.boolean(),
+    tva_applies: z.boolean().optional(),
     meal_types: z.array(zMealTypeCode).optional(),
     status: zCatalogueItemStatus,
     review_reason: z.string().max(200).nullish(),
@@ -1819,6 +1820,7 @@ export const zCreateCatalogueItemRequest = z.object({
     usage_unit_id: zUuid.nullish(),
     is_market_priced: z.boolean().optional(),
     is_assorted: z.boolean().optional(),
+    tva_applies: z.boolean().optional(),
     meal_types: z.array(zMealTypeCode).max(4).optional(),
     image_placeholder_id: z.string().max(80).nullish()
 });
@@ -1851,6 +1853,7 @@ export const zUpdateCatalogueItemRequest = z.object({
     usage_unit_id: zUuid.nullish(),
     is_market_priced: z.boolean().optional(),
     is_assorted: z.boolean().optional(),
+    tva_applies: z.boolean().optional(),
     meal_types: z.array(zMealTypeCode).max(4).optional(),
     image_placeholder_id: z.string().max(80).nullish()
 });
@@ -3631,6 +3634,8 @@ export const zCheckoutPreview = z.object({
     currency_code: z.string().length(3),
     subtotal_minor: z.int(),
     delivery_fee_minor: z.int().nullable(),
+    tva_minor: z.int().gte(0).optional(),
+    tva_rate_percent: z.string().optional(),
     total_minor: z.int(),
     line_count: z.int().gte(0),
     warnings: z.array(z.string()),
@@ -3827,6 +3832,7 @@ export const zCustomerOrderLine = z.object({
     quantity: z.string(),
     unit_price_minor: z.int(),
     line_total_minor: z.int(),
+    tva_minor: z.int().gte(0).optional(),
     currency_code: z.string().length(3),
     allergens: z.array(zOrderLineAllergen),
     pack_summary: z.record(z.string(), z.unknown()).nullable(),
@@ -3904,7 +3910,8 @@ export const zStockItem = z.object({
     catalogue_item_id: zUuid.nullable(),
     backing: z.enum(['ingredient', 'product']),
     is_stocked: z.boolean(),
-    has_history: z.boolean()
+    has_history: z.boolean(),
+    tva_applies: z.boolean()
 });
 
 export const zStockItemCollection = z.object({
@@ -3948,6 +3955,19 @@ export const zLowStockCountEnvelope = z.object({
         count: z.int().gte(0)
     }),
     meta: zMeta
+});
+
+export const zSetStockItemTvaRequest = z.object({
+    ingredient_id: z.uuid(),
+    tva_applies: z.boolean()
+});
+
+export const zStockItemTvaEnvelope = z.object({
+    data: z.object({
+        ingredient_id: z.uuid(),
+        tva_applies: z.boolean(),
+        stock_items: z.int()
+    })
 });
 
 /**
@@ -4761,6 +4781,8 @@ export const zGoodsReceiptLine = z.object({
     price_variance_percent: z.string().nullable(),
     costed_at: z.iso.datetime({ offset: true }).nullable(),
     valuation_pending_fx: z.boolean(),
+    tva_applies: z.boolean(),
+    tva_amount: z.string().nullable(),
     gtin: z.string().regex(/^[0-9]{14}$/).nullable(),
     supplier_lot: z.string().max(20).nullable(),
     expires_on: z.iso.date().nullable(),
@@ -4929,6 +4951,7 @@ export const zGoodsReceipt = z.object({
     receipt_total_amount: z.string().nullable(),
     discount_amount: z.string().nullable(),
     tax_amount: z.string().nullable(),
+    tva_rate_percent: z.string().nullable(),
     delivery_amount: z.string().nullable(),
     other_charges_amount: z.string().nullable(),
     invoice_total_amount: z.string().nullable(),
@@ -5031,7 +5054,8 @@ export const zGoodsReceiptLineInput = z.object({
     gtin: z.string().regex(/^[0-9]{14}$/).nullish(),
     supplier_lot: z.string().max(20).nullish(),
     expires_on: z.iso.date().nullish(),
-    best_before_on: z.iso.date().nullish()
+    best_before_on: z.iso.date().nullish(),
+    tva: z.boolean().nullish()
 });
 
 /**
@@ -5056,7 +5080,6 @@ export const zPostGoodsReceiptRequest = z.object({
     variance_note: z.string().max(255).nullish(),
     purchase_order_id: zUuid.nullish(),
     discount_amount: z.number().gte(0).nullish(),
-    tax_amount: z.number().gte(0).nullish(),
     delivery_amount: z.number().gte(0).nullish(),
     other_charges_amount: z.number().gte(0).nullish(),
     invoice_total_amount: z.number().gte(0).nullish(),
@@ -5347,6 +5370,9 @@ export const zMonthlyCostReportRow = z.object({
     revenue_amount: z.string(),
     refunds_amount: z.string(),
     courier_expense_amount: z.string(),
+    sales_tva_amount: z.string(),
+    purchase_tva_amount: z.string(),
+    net_tva_amount: z.string(),
     gross_margin_amount: z.string().nullable(),
     gross_margin_percent: z.string().nullable(),
     is_margin_withheld: z.boolean(),
@@ -6102,6 +6128,8 @@ export const zCustomerOrder = z.object({
     currency_code: z.string().length(3),
     subtotal_minor: z.int(),
     delivery_fee_minor: z.int().nullable(),
+    tva_minor: z.int().gte(0).optional(),
+    tva_rate_percent: z.string().optional(),
     total_minor: z.int(),
     payment_method: zPaymentMethod,
     fulfilment_type: zFulfilmentType,
@@ -6469,6 +6497,7 @@ export const zOrderDeskQuoteLine = z.object({
     name_ar: z.string().nullable(),
     unit_price_minor: z.int().nullable(),
     line_total_minor: z.int().nullable(),
+    tva_minor: z.int().gte(0).nullish(),
     currency_code: z.string().length(3),
     option_ids: z.array(zUuid).optional(),
     note: z.string().nullish(),
@@ -6490,6 +6519,8 @@ export const zOrderDeskQuote = z.object({
     lines: z.array(zOrderDeskQuoteLine),
     subtotal_minor: z.int().gte(0),
     delivery_fee_minor: z.int().nullable(),
+    tva_minor: z.int().gte(0).optional(),
+    tva_rate_percent: z.string().optional(),
     total_minor: z.int().gte(0),
     currency_code: z.string().length(3),
     refusals: z.array(zOrderDeskQuoteRefusal),
@@ -6655,7 +6686,8 @@ export const zKitchenServiceSettings = z.object({
     price_approval_above_percent: z.int().gte(0).lte(1000).nullish(),
     dish_margin_target_percent: z.int().gte(1).lte(99).nullish(),
     orders_per_window: z.int().gte(1).lte(1000).nullish(),
-    paused_until: z.iso.datetime({ offset: true }).readonly().nullish()
+    paused_until: z.iso.datetime({ offset: true }).readonly().nullish(),
+    tva_rate_percent: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/)
 });
 
 export const zKitchenServiceSettingsEnvelope = z.object({
@@ -7634,6 +7666,8 @@ export const zGuestOrder = z.object({
     currency_code: zCurrencyCode,
     subtotal_minor: z.int().gte(0),
     delivery_fee_minor: z.int().gte(0).nullable(),
+    tva_minor: z.int().gte(0).optional(),
+    tva_rate_percent: z.string().optional(),
     total_minor: z.int().gte(0),
     payment_method: z.enum(['cash_on_delivery']),
     delivery: zGuestOrderDelivery,
@@ -9055,6 +9089,7 @@ export const zQuotationLine = z.object({
     unit_amount_minor: z.int().gte(0).nullable(),
     line_total_minor: z.int().gte(0).nullable(),
     corporate_unit_amount_minor: z.int().gte(0).nullish(),
+    tva_minor: z.int().gte(0).optional(),
     note: z.string().max(255).nullable()
 });
 
@@ -9071,6 +9106,7 @@ export const zQuotation = z.object({
     reference: z.string(),
     status: zQuotationStatus,
     currency_code: zCurrencyCode,
+    tva_rate_percent: z.string().optional(),
     notes: z.string().max(2000).nullable(),
     requested_delivery_date: z.iso.date().nullable(),
     recurring: z.boolean(),
@@ -9864,6 +9900,8 @@ export const zKitchenOrder = z.object({
     currency_code: z.string().length(3),
     subtotal_minor: z.int(),
     delivery_fee_minor: z.int().nullable(),
+    tva_minor: z.int().gte(0).optional(),
+    tva_rate_percent: z.string().optional(),
     total_minor: z.int(),
     payment_method: zPaymentMethod,
     fulfilment_type: zFulfilmentType,
@@ -10305,6 +10343,9 @@ export const zPlanQuote = z.object({
     discount_percent: z.string().nullable(),
     per_day_minor: z.int(),
     total_minor: z.int(),
+    per_day_tva_minor: z.int().gte(0).optional(),
+    tva_minor: z.int().gte(0).optional(),
+    tva_rate_percent: z.string().optional(),
     duration_code: z.string().nullable(),
     duration_kind: z.enum(['one_off', 'fixed_days']).nullable(),
     available_weekdays: z.array(z.int().gte(1).lte(7)),
@@ -11053,7 +11094,8 @@ export const zKitchenServiceSettingsWritable = z.object({
     refund_approval_above_minor: z.int().gte(0),
     price_approval_above_percent: z.int().gte(0).lte(1000).nullish(),
     dish_margin_target_percent: z.int().gte(1).lte(99).nullish(),
-    orders_per_window: z.int().gte(1).lte(1000).nullish()
+    orders_per_window: z.int().gte(1).lte(1000).nullish(),
+    tva_rate_percent: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/)
 });
 
 export const zKitchenServiceSettingsEnvelopeWritable = z.object({
@@ -15004,6 +15046,18 @@ export const zSetStockThresholdHeaders = z.object({
  * The threshold was set and the level returned.
  */
 export const zSetStockThresholdResponse = zStockLevelEnvelope;
+
+export const zSetStockItemTvaBody = zSetStockItemTvaRequest;
+
+export const zSetStockItemTvaHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+/**
+ * The setting was saved on the kitchen's stock items for the ingredient.
+ */
+export const zSetStockItemTvaResponse = zStockItemTvaEnvelope;
 
 export const zRecordStockAdjustmentBody = zStockAdjustmentRequest;
 

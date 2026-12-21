@@ -122,6 +122,7 @@ const SHELF: StockItem = {
     backing: 'ingredient',
     isStocked: true,
     hasHistory: true,
+    tvaApplies: false,
 };
 
 function purchaseOrder(overrides: Partial<PurchaseOrder> = {}): PurchaseOrder {

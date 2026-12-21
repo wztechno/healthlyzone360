@@ -21,6 +21,7 @@ import { useRouter } from 'expo-router';
 
 import { TEST_BRANCH_ID, kitchenManagerSession } from '../../testing/session-fixtures.ts';
 import { renderStubScreen } from '../../testing/stub-screen.tsx';
+import { stockItemLinesToReceiptInputs } from './ops-line-editor.tsx';
 import { PostReceiptScreen } from './screens/post-receipt-screen.tsx';
 
 /**
@@ -152,6 +153,7 @@ function shelf(id: StockItemId, code: string, nameEn: string, unitCode: string):
         backing: 'ingredient',
         isStocked: true,
         hasHistory: true,
+        tvaApplies: false,
     };
 }
 
@@ -261,6 +263,29 @@ const ISSUES = 'kitchen-post-receipt-screen-issues-errors';
  * The market purchase
  * ---------------------------------------------------------------------------------------------- */
 
+describe('post a goods receipt — the payload builder', () => {
+    const tvaOn = (stockItemId: string) => stockItemId === String(CHICKEN);
+
+    it('sends every line its TVA tick, an explicit false included', () => {
+        const inputs = stockItemLinesToReceiptInputs(
+            [
+                { key: 'a', stockItemId: String(CHICKEN), quantity: '2', unitPrice: '3' },
+                { key: 'b', stockItemId: String(CHICKEN), quantity: '1', tva: false },
+                { key: 'c', stockItemId: String(OIL), quantity: '4' },
+                { key: 'd', stockItemId: String(OIL), quantity: '4', tva: true },
+            ],
+            'USD',
+            tvaOn,
+        );
+
+        expect(inputs.map((input) => input.tva)).toEqual([true, false, false, true]);
+        // `false` is a value on the wire, not an absence the server would fill with its default.
+        expect(inputs[1]).toHaveProperty('tva', false);
+        expect(inputs[0]).toMatchObject({ unitPriceAmount: 3, costCurrencyCode: 'USD' });
+        expect(inputs[0]).not.toHaveProperty('taxAmount');
+    });
+});
+
 describe('post a goods receipt — a market purchase', () => {
     it('names what stops the post on press, then posts exactly the rows on screen', async () => {
         const posted: PostGoodsReceiptRequest[] = [];
@@ -312,10 +337,50 @@ describe('post a goods receipt — a market purchase', () => {
                     unitId: KG,
                     unitPriceAmount: 2.1,
                     costCurrencyCode: 'USD',
+                    // The shelf's own switch is off, and the tick is still sent.
+                    tva: false,
                 },
             ],
         });
         expect(posted[0]?.lines[0]).not.toHaveProperty('purchaseOrderLineId');
+    });
+
+    it('totals the check step with the TVA of the ticked lines, at the kitchen’s rate (UAT 2026-12-21)', async () => {
+        const posted: PostGoodsReceiptRequest[] = [];
+        const repositories = world(posted);
+        await renderStubScreen(<PostReceiptScreen />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                ...repositories,
+                staffAlerts: {
+                    getServiceSettings: async () => ({
+                        orderLeadMinutes: 120,
+                        alarmAfterMinutes: 5,
+                        ordersPerWindow: null,
+                        pausedUntil: null,
+                        managerAlertAfterMinutes: 10,
+                        ownerAlertAfterMinutes: 20,
+                        refundApprovalAboveMinor: 5000,
+                        priceApprovalAbovePercent: null,
+                        dishMarginTargetPercent: null,
+                        tvaRatePercent: '11.00',
+                    }),
+                },
+            },
+        });
+
+        await untilVisible(`${LINES}-row-line-first-item`);
+        await choose(`${LINES}-row-line-first-item`, String(CHICKEN));
+        await type(`${LINES}-row-line-first-quantity-input`, '10');
+        await type(`${LINES}-row-line-first-unit-price-input`, '12');
+        await press(`${LINES}-row-line-first-tva-control`);
+
+        // 120.00 of goods and 13.20 of TVA: the supplier is owed both.
+        await waitFor(() => {
+            expect(
+                screen.getByTestId('kitchen-post-receipt-steps-check-caption'),
+            ).toHaveTextContent('133.20 USD');
+        });
     });
 
     it('opens on the short shelf a stock gap sent it to, and goes back there once posted', async () => {

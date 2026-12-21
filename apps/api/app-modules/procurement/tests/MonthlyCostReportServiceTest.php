@@ -184,6 +184,7 @@ function reportReceiptLine(
     ?string $receivedOn = null,
     ?string $costedAt = null,
     bool $valuationPendingFx = false,
+    ?string $taxAmount = null,
 ): void {
     $receipt = GoodsReceipt::query()->create([
         'organisation_id' => $test->orgId,
@@ -191,6 +192,7 @@ function reportReceiptLine(
         'received_at' => $receivedAt,
         'received_on' => $receivedOn ?? substr($receivedAt, 0, 10),
         'cost_status' => $lineTotal === null ? 'unpriced' : 'complete',
+        'tax_amount' => $taxAmount,
     ]);
 
     GoodsReceiptLine::query()->create([
@@ -747,3 +749,75 @@ function reportRecipeVersion(object $test): string
         'organisation_id' => $test->orgId,
     ])->getKey();
 }
+
+/*
+|--------------------------------------------------------------------------
+| TVA owed (TVA slice 5)
+|--------------------------------------------------------------------------
+|
+| Sales TVA rides the revenue's own orders and month; purchase TVA rides the
+| spend's own receipts and month; the net is the one minus the other, before
+| refunds. All three in major units, whatever the currency's minor units.
+|
+*/
+
+/** A sold order carrying TVA on top of its food, so `total = subtotal + tva`. */
+function reportTvaOrder(object $test, OrderStatus $status, int $subtotalMinor, int $tvaMinor, ?string $confirmedAt, string $currency): void
+{
+    reportOrder($test, $status, $subtotalMinor, $confirmedAt, $currency)
+        ->forceFill(['tva_minor' => $tvaMinor, 'total_minor' => $subtotalMinor + $tvaMinor])
+        ->save();
+}
+
+it('reports sales, purchase and net TVA in major units, per currency', function (): void {
+    // USD: two sold orders, and a cancelled and a placed one left out as revenue leaves them out.
+    reportTvaOrder($this, OrderStatus::Confirmed, 10_000, 1_100, '2026-08-10 10:00:00', 'USD');
+    reportTvaOrder($this, OrderStatus::Fulfilled, 5_000, 550, '2026-08-11 10:00:00', 'USD');
+    reportTvaOrder($this, OrderStatus::Cancelled, 9_000, 990, '2026-08-10 10:00:00', 'USD');
+    reportTvaOrder($this, OrderStatus::Placed, 7_000, 770, '2026-08-10 10:00:00', 'USD');
+    reportReceiptLine($this, '100.000000', 'USD', '2026-08-05 09:00:00', taxAmount: '11.000000');
+
+    // LBP: 9,000,000.00 sold with 990,000.00 TVA, bought 4,500,000 with 495,000 TVA.
+    reportTvaOrder($this, OrderStatus::Fulfilled, 900_000_000, 99_000_000, '2026-08-12 10:00:00', 'LBP');
+    reportReceiptLine($this, '4500000.000000', 'LBP', '2026-08-06 09:00:00', taxAmount: '495000.000000');
+
+    // KWD has three minor units: 1,100 fils is 1.100 dinars, not 11.00.
+    reportTvaOrder($this, OrderStatus::Confirmed, 10_000, 1_100, '2026-08-12 10:00:00', 'KWD');
+
+    $rows = $this->service->forOrganisation($this->orgId);
+    $usd = rowFor($rows, '2026-08', 'USD');
+    $lbp = rowFor($rows, '2026-08', 'LBP');
+    $kwd = rowFor($rows, '2026-08', 'KWD');
+
+    // (1,100 + 550) ÷ 100, never the cancelled 990 or the placed 770.
+    expect($usd['sales_tva_amount'])->toBe('16.500000')
+        ->and($usd['purchase_tva_amount'])->toBe('11.000000')
+        ->and($usd['net_tva_amount'])->toBe('5.500000')
+        // The TVA stays out of revenue: the food alone.
+        ->and($usd['revenue_amount'])->toBe('150.000000')
+        ->and($lbp['sales_tva_amount'])->toBe('990000.000000')
+        ->and($lbp['purchase_tva_amount'])->toBe('495000.000000')
+        ->and($lbp['net_tva_amount'])->toBe('495000.000000')
+        ->and($kwd['sales_tva_amount'])->toBe('1.100000')
+        ->and($kwd['net_tva_amount'])->toBe('1.100000');
+});
+
+it('reports a negative net when the month bought more TVA than it sold', function (): void {
+    reportTvaOrder($this, OrderStatus::Fulfilled, 1_000, 110, '2026-08-10 10:00:00', 'USD');
+    reportReceiptLine($this, '50.000000', 'USD', '2026-08-05 09:00:00', taxAmount: '5.500000');
+
+    $row = rowFor($this->service->forOrganisation($this->orgId), '2026-08', 'USD');
+
+    expect($row['net_tva_amount'])->toBe('-4.400000');
+});
+
+it('reports zero TVA when nothing sold or bought carried any', function (): void {
+    reportOrder($this, OrderStatus::Fulfilled, 2_000, '2026-08-10 10:00:00');
+    reportReceiptLine($this, '80.000000', 'USD', '2026-08-03 09:00:00');
+
+    $row = rowFor($this->service->forOrganisation($this->orgId), '2026-08', 'USD');
+
+    expect($row['sales_tva_amount'])->toBe('0.000000')
+        ->and($row['purchase_tva_amount'])->toBe('0.000000')
+        ->and($row['net_tva_amount'])->toBe('0.000000');
+});

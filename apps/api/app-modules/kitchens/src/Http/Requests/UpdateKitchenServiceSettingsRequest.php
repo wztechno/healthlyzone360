@@ -13,7 +13,8 @@ use Illuminate\Foundation\Http\FormRequest;
  * window opens; an alarm at zero minutes would ring for every order placed.
  * Managers hear before the owner, or the escalation is not one. A week is the
  * ceiling: past that, a typing mistake has silenced the alert. A refund limit of
- * nothing sends every refund to the owner.
+ * nothing sends every refund to the owner. The TVA rate is a percentage with two
+ * places; a client that predates it may leave it out.
  */
 class UpdateKitchenServiceSettingsRequest extends FormRequest
 {
@@ -40,6 +41,7 @@ class UpdateKitchenServiceSettingsRequest extends FormRequest
             'price_approval_above_percent' => ['nullable', 'integer', 'min:0', 'max:1000'],
             'dish_margin_target_percent' => ['nullable', 'integer', 'min:1', 'max:99'],
             'orders_per_window' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'tva_rate_percent' => ['sometimes', 'required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
         ];
     }
 }

@@ -92,7 +92,14 @@ final readonly class QuotationOrderPlacer
                 catalogueItemId: (string) $line->catalogue_item_id,
                 catalogueItemVariantId: $line->catalogue_item_variant_id === null ? null : (string) $line->catalogue_item_variant_id,
                 quantity: $this->quantity((string) $line->quantity),
-                price: new PriceOverride((int) $line->unit_amount_minor, $quotation->currency_code, PriceOverride::QUOTATION),
+                // The TVA and rate frozen when the kitchen quoted, not today's.
+                price: new PriceOverride(
+                    (int) $line->unit_amount_minor,
+                    $quotation->currency_code,
+                    PriceOverride::QUOTATION,
+                    tvaMinor: (int) $line->tva_minor,
+                    tvaRatePercent: (string) ($quotation->tva_rate_percent ?? '0.00'),
+                ),
             );
         }
 

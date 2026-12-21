@@ -72,6 +72,7 @@ export function createApiStaffAlertsRepository(transport: Transport): StaffAlert
                         refund_approval_above_minor: settings.refundApprovalAboveMinor,
                         price_approval_above_percent: settings.priceApprovalAbovePercent,
                         dish_margin_target_percent: settings.dishMarginTargetPercent,
+                        tva_rate_percent: settings.tvaRatePercent,
                     },
                 }),
             );
@@ -147,6 +148,7 @@ function mapServiceSettings(wire: WireKitchenServiceSettings): KitchenServiceSet
         refundApprovalAboveMinor: wire.refund_approval_above_minor,
         priceApprovalAbovePercent: wire.price_approval_above_percent ?? null,
         dishMarginTargetPercent: wire.dish_margin_target_percent ?? null,
+        tvaRatePercent: wire.tva_rate_percent,
     };
 }
 

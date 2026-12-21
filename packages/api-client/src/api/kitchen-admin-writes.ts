@@ -1422,6 +1422,9 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                         ...(request.isAssorted === undefined
                             ? {}
                             : { is_assorted: request.isAssorted }),
+                        ...(request.tvaApplies === undefined
+                            ? {}
+                            : { tva_applies: request.tvaApplies }),
                         ...finishedStockWire(request),
                     },
                 },
@@ -1465,6 +1468,7 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
             if (request.isMarketPriced !== undefined)
                 body.is_market_priced = request.isMarketPriced;
             if (request.isAssorted !== undefined) body.is_assorted = request.isAssorted;
+            if (request.tvaApplies !== undefined) body.tva_applies = request.tvaApplies;
             Object.assign(body, finishedStockWire(request));
 
             // One editor save, up to three lock-versioned writes. Each accepted
@@ -1683,6 +1687,7 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
             if (request.portionFactor !== undefined) body.portion_factor = request.portionFactor;
             // The whole list, so `[]` clears it (HA-35).
             if (request.mealTypes !== undefined) body.meal_types = [...request.mealTypes];
+            if (request.tvaApplies !== undefined) body.tva_applies = request.tvaApplies;
             Object.assign(body, finishedStockWire(request));
 
             // The same chain `updateProduct` carries: an accepted `PATCH` bumps the item, so the
@@ -1739,6 +1744,9 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                         ...(request.description.ar === undefined
                             ? {}
                             : { description_ar: request.description.ar }),
+                        ...(request.tvaApplies === undefined
+                            ? {}
+                            : { tva_applies: request.tvaApplies }),
                     },
                 },
             );
@@ -1795,6 +1803,7 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
             }
             if (request.description !== undefined)
                 Object.assign(body, descriptionWire(request.description));
+            if (request.tvaApplies !== undefined) body.tva_applies = request.tvaApplies;
 
             if (Object.keys(body).length > 0) {
                 version = await patchCatalogueItem(id, version, body);

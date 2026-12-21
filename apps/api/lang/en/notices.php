@@ -38,6 +38,19 @@ return [
         ],
     ],
 
+    'subscription' => [
+        'action' => 'See your subscription',
+        'generated_days' => 'Days already prepared for you keep the price they were set at.',
+        'tva_on' => [
+            'heading' => 'Your :plan plan now includes TVA',
+            'body' => ':kitchen now charges TVA at :rate% on :plan. From your next scheduled day, a day costs :total, TVA included.',
+        ],
+        'tva_off' => [
+            'heading' => 'Your :plan plan no longer includes TVA',
+            'body' => ':kitchen no longer charges TVA on :plan. From your next scheduled day, a day costs :total.',
+        ],
+    ],
+
     'quotation' => [
         'submitted' => [
             'heading' => 'New quotation request :reference from :buyer',

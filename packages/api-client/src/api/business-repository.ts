@@ -64,6 +64,7 @@ interface WireQuotationLine {
     readonly quantity: string;
     readonly unit_amount_minor: number | null;
     readonly line_total_minor: number | null;
+    readonly tva_minor?: number;
     readonly note: string | null;
 }
 
@@ -74,6 +75,7 @@ interface WireQuotation {
     readonly reference: string;
     readonly status: string;
     readonly currency_code: string;
+    readonly tva_rate_percent?: string;
     readonly notes: string | null;
     readonly requested_delivery_date?: string | null;
     readonly recurring?: boolean;
@@ -212,6 +214,7 @@ function mapQuotationState(status: string, expiresAt: string | null): QuotationS
 function mapQuotationLine(wire: WireQuotationLine, currency: string): QuotationLine {
     const unit = wire.unit_amount_minor === null ? null : money(wire.unit_amount_minor, currency);
     const total = wire.line_total_minor === null ? null : money(wire.line_total_minor, currency);
+    const tva = wire.line_total_minor === null ? null : money(wire.tva_minor ?? 0, currency);
 
     return {
         catalogueItemId: wire.catalogue_item_id,
@@ -220,26 +223,30 @@ function mapQuotationLine(wire: WireQuotationLine, currency: string): QuotationL
         quantity: Number.parseFloat(wire.quantity) || 0,
         quotedUnitPrice: unit,
         quotedTotal: total,
+        quotedTva: tva,
     };
 }
 
 function mapQuotation(wire: WireQuotation): Quotation {
     const lines = wire.lines.map((line) => mapQuotationLine(line, wire.currency_code));
     const priced = lines.every((line) => line.quotedTotal !== null);
-    const requestedTotal =
+    // Every line is in the quotation's one currency, so the sums are of plain amounts.
+    const sum = (pick: (line: QuotationLine) => Money | null): Money | null =>
         priced && lines.length > 0
-            ? lines.reduce<Money | null>(
-                  (sum, line) => {
-                      if (sum === null || line.quotedTotal === null) return sum;
-                      if (sum.currency !== line.quotedTotal.currency) return null;
-                      return {
-                          amount: sum.amount + line.quotedTotal.amount,
-                          currency: sum.currency,
-                      };
-                  },
-                  { amount: 0, currency: wire.currency_code as Money['currency'] },
-              )
+            ? {
+                  amount: lines.reduce((total, line) => total + (pick(line)?.amount ?? 0), 0),
+                  currency: wire.currency_code as Money['currency'],
+              }
             : null;
+    const requestedTva = sum((line) => line.quotedTva ?? null);
+    const requestedTotal = sum((line) =>
+        line.quotedTotal === null
+            ? null
+            : {
+                  amount: line.quotedTotal.amount + (line.quotedTva?.amount ?? 0),
+                  currency: line.quotedTotal.currency,
+              },
+    );
 
     return {
         id: QuotationId.unsafe(wire.id),
@@ -248,6 +255,8 @@ function mapQuotation(wire: WireQuotation): Quotation {
         reference: wire.reference,
         lines,
         requestedTotal,
+        requestedTva,
+        tvaRatePercent: wire.tva_rate_percent ?? '0.00',
         requestedDeliveryDate: wire.requested_delivery_date ?? null,
         recurring: wire.recurring ?? false,
         note: wire.notes,

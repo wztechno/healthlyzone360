@@ -239,7 +239,8 @@
         "journeyOrder": "Order placed",
         "another": "Another quotation",
         "beforeYouSend": "Before you send",
-        "sentToast": "Request sent to your account manager"
+        "sentToast": "Request sent to your account manager",
+        "valueBeforeTva": "Before TVA. The kitchen adds it when it quotes, on the items that carry it."
     },
     "quotations": {
         "filterLabel": "Show",
@@ -428,6 +429,7 @@
         "noReason": "None given",
         "columnLine": "Line",
         "columnUnitPrice": "Unit price",
-        "columnLineTotal": "Line total"
+        "columnLineTotal": "Line total",
+        "tva": "TVA ({{rate}} %)"
     }
 }

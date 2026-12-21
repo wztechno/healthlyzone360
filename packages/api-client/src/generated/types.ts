@@ -2755,6 +2755,10 @@ export type AdminCatalogueItem = {
      */
     is_assorted: boolean;
     /**
+     * A sale adds the kitchen's TVA rate on top of the pre-TVA price.
+     */
+    tva_applies?: boolean;
+    /**
      * When in the day the item is eaten. Empty when none is stated.
      */
     meal_types?: Array<MealTypeCode>;
@@ -3075,6 +3079,10 @@ export type CreateCatalogueItemRequest = {
     is_market_priced?: boolean;
     is_assorted?: boolean;
     /**
+     * A sale adds the kitchen's TVA rate on top of the pre-TVA price.
+     */
+    tva_applies?: boolean;
+    /**
      * The whole list; `[]` clears it.
      */
     meal_types?: Array<MealTypeCode>;
@@ -3135,6 +3143,10 @@ export type UpdateCatalogueItemRequest = {
     usage_unit_id?: Uuid | null;
     is_market_priced?: boolean;
     is_assorted?: boolean;
+    /**
+     * A sale adds the kitchen's TVA rate on top of the pre-TVA price.
+     */
+    tva_applies?: boolean;
     /**
      * The whole list; `[]` clears it.
      */
@@ -5700,7 +5712,15 @@ export type CheckoutPreview = {
      */
     delivery_fee_minor: number | null;
     /**
-     * The subtotal plus the delivery fee — or the subtotal alone, when the fee is null.
+     * TVA on the priced lines at the kitchen's rate, exactly as placement will charge it. Never on the delivery fee. Included in `total_minor`.
+     */
+    tva_minor?: number;
+    /**
+     * The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
+     */
+    tva_rate_percent?: string;
+    /**
+     * The subtotal plus the delivery fee and `tva_minor` — or without the fee, when the fee is null.
      */
     total_minor: number;
     line_count: number;
@@ -5826,6 +5846,10 @@ export type CustomerOrderLine = {
      *
      */
     line_total_minor: number;
+    /**
+     * The line's TVA, on top of `line_total_minor`; 0 when the article carries none.
+     */
+    tva_minor?: number;
     currency_code: string;
     allergens: Array<OrderLineAllergen>;
     /**
@@ -5987,6 +6011,12 @@ export type StockItem = {
      * It has moved at least once — received, adjusted, wasted or consumed.
      */
     has_history: boolean;
+    /**
+     * A receipt line's default TVA tick: the kitchen's own setting on this
+     * shelf (`PATCH /catalogue/inventory/tva`). A receipt line may override it.
+     *
+     */
+    tva_applies: boolean;
 };
 
 export type StockItemCollection = {
@@ -6045,6 +6075,22 @@ export type LowStockCountEnvelope = {
         count: number;
     };
     meta: Meta;
+};
+
+export type SetStockItemTvaRequest = {
+    ingredient_id: string;
+    tva_applies: boolean;
+};
+
+export type StockItemTvaEnvelope = {
+    data: {
+        ingredient_id: string;
+        tva_applies: boolean;
+        /**
+         * How many of the kitchen's stock items took the setting.
+         */
+        stock_items: number;
+    };
 };
 
 /**
@@ -7234,6 +7280,21 @@ export type GoodsReceiptLine = {
      */
     valuation_pending_fx: boolean;
     /**
+     * The supplier charged TVA on this line. Stored whether or not the line
+     * is priced, so late pricing reads the tick ticked at receiving. Never
+     * redacted.
+     *
+     */
+    tva_applies: boolean;
+    /**
+     * This line's TVA in major units: the line total less its share of the
+     * header discount, times the receipt's `tva_rate_percent`, rounded to
+     * the currency's minor units. 0 until priced; null when redacted. Never
+     * part of the line's cost — the kitchen reclaims it.
+     *
+     */
+    tva_amount: string | null;
+    /**
      * The product scanned at receiving, GTIN-14 normal form (ingredient
      * barcodes). Several brands can map to one shelf, so it is kept per line.
      *
@@ -7328,7 +7389,19 @@ export type GoodsReceipt = {
      */
     receipt_total_amount: string | null;
     discount_amount: string | null;
+    /**
+     * The receipt's TVA: Σ the lines' `tva_amount`, or null when no priced
+     * line carries TVA. A receipt posted before TVA per line keeps the
+     * figure that was typed.
+     *
+     */
     tax_amount: string | null;
+    /**
+     * The kitchen's TVA rate when the receipt was posted, which late
+     * pricing uses. Null when redacted, and on a receipt posted before TVA.
+     *
+     */
+    tva_rate_percent: string | null;
     delivery_amount: string | null;
     other_charges_amount: string | null;
     /**
@@ -7549,6 +7622,13 @@ export type GoodsReceiptLineInput = {
     supplier_lot?: string | null;
     expires_on?: string | null;
     best_before_on?: string | null;
+    /**
+     * The supplier charged TVA on this line. Omitted or null, the stock
+     * item decides (`StockItem.tva_applies`); an explicit
+     * `false` is kept.
+     *
+     */
+    tva?: boolean | null;
 };
 
 /**
@@ -7605,12 +7685,13 @@ export type PostGoodsReceiptRequest = {
      */
     purchase_order_id?: Uuid | null;
     discount_amount?: number | null;
-    tax_amount?: number | null;
     delivery_amount?: number | null;
     other_charges_amount?: number | null;
     /**
-     * When present it must equal `Σ line totals − discount + tax + delivery
-     * + other charges` (§3.6), else `422` naming the difference.
+     * When present it must equal `Σ line totals − discount + TVA + delivery
+     * + other charges` (§3.6), else `422` naming the difference and the
+     * TVA used. The TVA is computed from the lines' ticks, never sent; one
+     * minor unit per TVA line is allowed for the supplier's rounding.
      *
      */
     invoice_total_amount?: number | null;
@@ -8075,6 +8156,18 @@ export type MonthlyCostReportRow = {
      * Couriers' fees on prepaid runs that the kitchen paid, by the month the hand-in was recorded, major units. An operating cost outside COGS; the gross margin does not deduct it.
      */
     courier_expense_amount: string;
+    /**
+     * Sales TVA — Σ order TVA over the same confirmed/fulfilled orders and `confirmed_at` month as revenue, converted from minor to major units. Refunds are not taken off.
+     */
+    sales_tva_amount: string;
+    /**
+     * Purchase TVA — Σ goods-receipt TVA (`tax_amount`) over the same `received_on` month as `spend_amount`, major units.
+     */
+    purchase_tva_amount: string;
+    /**
+     * Net TVA before refunds — `sales_tva_amount` minus `purchase_tva_amount`, major units. Negative when the month's purchases carried more TVA than its sales.
+     */
+    net_tva_amount: string;
     /**
      * Revenue minus COGS, major units; null when `is_margin_withheld`.
      */
@@ -9185,6 +9278,14 @@ export type CustomerOrder = {
      * Null when no zone charged one — which is not the same as zero.
      */
     delivery_fee_minor: number | null;
+    /**
+     * TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+     */
+    tva_minor?: number;
+    /**
+     * The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
+     */
+    tva_rate_percent?: string;
     total_minor: number;
     payment_method: PaymentMethod;
     fulfilment_type: FulfilmentType;
@@ -9269,6 +9370,14 @@ export type KitchenOrder = {
     currency_code: string;
     subtotal_minor: number;
     delivery_fee_minor: number | null;
+    /**
+     * TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+     */
+    tva_minor?: number;
+    /**
+     * The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
+     */
+    tva_rate_percent?: string;
     total_minor: number;
     payment_method: PaymentMethod;
     fulfilment_type: FulfilmentType;
@@ -10096,6 +10205,10 @@ export type OrderDeskQuoteLine = {
      */
     line_total_minor: number | null;
     /**
+     * The TVA this line adds; null when the line was refused.
+     */
+    tva_minor?: number | null;
+    /**
      * The price's currency where there is one, and the counter's own tariff currency where there is not.
      */
     currency_code: string;
@@ -10141,6 +10254,14 @@ export type OrderDeskQuote = {
      *
      */
     delivery_fee_minor: number | null;
+    /**
+     * TVA on the refusal-free lines, exactly as placement will charge it. Never on the delivery fee. Included in `total_minor`.
+     */
+    tva_minor?: number;
+    /**
+     * The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
+     */
+    tva_rate_percent?: string;
     /**
      * `subtotal_minor` plus the fee where there is one. No discount slot exists anywhere in this schema.
      */
@@ -10330,6 +10451,13 @@ export type KitchenServiceSettings = {
      * New customer orders are refused until then. Set through `kitchen-pause`.
      */
     readonly paused_until?: string | null;
+    /**
+     * The TVA rate charged on items that carry TVA and reclaimed on supplier
+     * lines that do, as a two-place decimal string from 0 to 100. Defaults to
+     * 11.
+     *
+     */
+    tva_rate_percent: string;
 };
 
 export type KitchenDisplayEnvelope = {
@@ -11829,6 +11957,14 @@ export type GuestOrder = {
      *
      */
     delivery_fee_minor: number | null;
+    /**
+     * TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+     */
+    tva_minor?: number;
+    /**
+     * The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
+     */
+    tva_rate_percent?: string;
     total_minor: number;
     /**
      * One case **on this surface**, narrower than the platform's
@@ -13786,6 +13922,10 @@ export type QuotationLine = {
      *
      */
     corporate_unit_amount_minor?: number | null;
+    /**
+     * The TVA frozen on this line when the kitchen quoted, at the quotation's `tva_rate_percent`; 0 until quoted or when the article carries none. An acceptance charges exactly this.
+     */
+    tva_minor?: number;
     note: string | null;
 };
 
@@ -13823,6 +13963,10 @@ export type Quotation = {
      *
      */
     currency_code: CurrencyCode;
+    /**
+     * The kitchen's TVA rate when it quoted ("11.00"); "0.00" before it is quoted or when no line carries TVA.
+     */
+    tva_rate_percent?: string;
     notes: string | null;
     /**
      * The first delivery the buyer would like. Accepting schedules against it.
@@ -15367,6 +15511,18 @@ export type PlanQuote = {
     per_day_minor: number;
     total_minor: number;
     /**
+     * TVA on one delivery day after the discount, which every generated day charges on top of `per_day_minor`.
+     */
+    per_day_tva_minor?: number;
+    /**
+     * TVA on the whole run, `per_day_tva_minor × days`. Not in `total_minor`, which stays after the discount and before TVA.
+     */
+    tva_minor?: number;
+    /**
+     * The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
+     */
+    tva_rate_percent?: string;
+    /**
      * The kitchen's own code for the run that was resolved, echoed so a
      * configurator can show its wording rather than the day count it asked
      * with.
@@ -16372,6 +16528,13 @@ export type KitchenServiceSettingsWritable = {
      * The most orders one window takes on one day. Null means no limit.
      */
     orders_per_window?: number | null;
+    /**
+     * The TVA rate charged on items that carry TVA and reclaimed on supplier
+     * lines that do, as a two-place decimal string from 0 to 100. Defaults to
+     * 11.
+     *
+     */
+    tva_rate_percent: string;
 };
 
 export type KitchenServiceSettingsEnvelopeWritable = {
@@ -30512,6 +30675,61 @@ export type SetStockThresholdResponses = {
 };
 
 export type SetStockThresholdResponse = SetStockThresholdResponses[keyof SetStockThresholdResponses];
+
+export type SetStockItemTvaData = {
+    body: SetStockItemTvaRequest;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/catalogue/inventory/tva';
+};
+
+export type SetStockItemTvaErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type SetStockItemTvaError = SetStockItemTvaErrors[keyof SetStockItemTvaErrors];
+
+export type SetStockItemTvaResponses = {
+    /**
+     * The setting was saved on the kitchen's stock items for the ingredient.
+     */
+    200: StockItemTvaEnvelope;
+};
+
+export type SetStockItemTvaResponse = SetStockItemTvaResponses[keyof SetStockItemTvaResponses];
 
 export type RecordStockAdjustmentData = {
     body: StockAdjustmentRequest;

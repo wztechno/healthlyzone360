@@ -502,21 +502,22 @@ it('stores no reason when a delivery flagged short turns out to complete the ord
 
 /* ── invoice arithmetic and the single currency ──────────────────────────── */
 
-it('refuses an invoice total that does not match the lines and charges', function (): void {
+it('refuses an invoice total that does not match the lines, charges and computed TVA', function (): void {
     $world = receivingWorld('invoice-maths@kitchen.test');
 
+    // The line's TVA tick, at the kitchen's default 11 %.
     $line = [
         'stock_item_id' => $world->itemId,
         'quantity' => '10',
         'unit_id' => $world->kgId,
         'unit_price_amount' => '2.00',
         'cost_currency_code' => 'USD',
+        'tva' => true,
     ];
 
-    // 20 subtotal − 1 discount + 2 tax + 3 delivery = 24, not 30.
+    // 20 subtotal − 1 discount + 2.09 TVA (11 % of 19) + 3 delivery = 24.09, not 30.
     $post = fn () => receive($world, null, [$line], ['charges' => [
         'discount_amount' => '1.00',
-        'tax_amount' => '2.00',
         'delivery_amount' => '3.00',
         'invoice_total_amount' => '30.00',
     ]]);
@@ -525,14 +526,14 @@ it('refuses an invoice total that does not match the lines and charges', functio
 
     receive($world, null, [$line], ['charges' => [
         'discount_amount' => '1.00',
-        'tax_amount' => '2.00',
         'delivery_amount' => '3.00',
-        'invoice_total_amount' => '24.00',
+        'invoice_total_amount' => '24.09',
     ]]);
 
     $receipt = GoodsReceipt::withoutTenancy()->sole();
 
-    expect((string) $receipt->invoice_total_amount)->toBe('24.000000')
+    expect((string) $receipt->invoice_total_amount)->toBe('24.090000')
+        ->and((string) $receipt->tax_amount)->toBe('2.090000')
         ->and((string) $receipt->delivery_amount)->toBe('3.000000');
 });
 

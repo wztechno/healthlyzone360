@@ -8,6 +8,8 @@ use Healthy360\Kitchens\Models\KitchenServiceSettings;
 use Healthy360\Kitchens\Tests\Fixtures\KitchenWorld;
 use Healthy360\Organisations\Database\Seeders\OrganisationTypeSeeder;
 use Healthy360\ReferenceData\Database\Seeders\ReferenceDataSeeder;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 /*
 |--------------------------------------------------------------------------
@@ -163,4 +165,48 @@ it('lets whoever holds the approvals move the limits, and audits both ends', fun
         ->and($metadata['now_refund_approval_above_minor'])->toEqual(7500)
         ->and($metadata['was_price_approval_above_percent'])->toBeNull()
         ->and($metadata['now_price_approval_above_percent'])->toEqual(15);
+});
+
+it('starts every kitchen at the 11% TVA rate', function (): void {
+    settingsCaller($this, 'manage@kitchen.test', ['catalogue.manage_organisation']);
+
+    $this->getJson('/api/v1/catalogue/kitchen-service-settings', $this->headers)
+        ->assertOk()
+        ->assertJsonPath('data.tva_rate_percent', '11.00');
+});
+
+it('saves a TVA rate with two places, and keeps it when a form leaves it out', function (): void {
+    settingsCaller($this, 'manage@kitchen.test', ['catalogue.manage_organisation']);
+
+    $this->putJson('/api/v1/catalogue/kitchen-service-settings', [...SERVICE_SETTINGS, 'tva_rate_percent' => '12.5'], $this->headers)
+        ->assertOk()
+        ->assertJsonPath('data.tva_rate_percent', '12.50');
+
+    $this->putJson('/api/v1/catalogue/kitchen-service-settings', SERVICE_SETTINGS, $this->headers)
+        ->assertOk()
+        ->assertJsonPath('data.tva_rate_percent', '12.50');
+});
+
+it('refuses a TVA rate outside 0 to 100', function (mixed $rate): void {
+    settingsCaller($this, 'manage@kitchen.test', ['catalogue.manage_organisation']);
+
+    $this->putJson('/api/v1/catalogue/kitchen-service-settings', [...SERVICE_SETTINGS, 'tva_rate_percent' => $rate], $this->headers)
+        ->assertUnprocessable()
+        ->assertJsonStructure(['error' => ['details' => ['fields' => ['tva_rate_percent']]]]);
+})->with([
+    'negative' => [-1],
+    'above a hundred' => [100.01],
+    'three places' => ['11.125'],
+    'not a number' => ['eleven'],
+    'empty' => [null],
+]);
+
+it('holds the TVA rate CHECK below the request rules', function (): void {
+    $kitchen = settingsCaller($this, 'manage@kitchen.test', ['catalogue.manage_organisation']);
+    $this->getJson('/api/v1/catalogue/kitchen-service-settings', $this->headers)->assertOk();
+
+    expect(fn () => DB::table('kitchen_service_settings')
+        ->where('organisation_id', $kitchen->organisation->getKey())
+        ->update(['tva_rate_percent' => 101]))
+        ->toThrow(QueryException::class);
 });

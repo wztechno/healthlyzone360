@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $quantity
  * @property int|null $unit_amount_minor
  * @property int|null $line_total_minor
+ * @property int $tva_minor the TVA frozen when the kitchen quoted; 0 when the article carries none
  * @property string|null $note
  * @property string|null $created_by
  * @property CarbonImmutable|null $created_at
@@ -50,6 +51,7 @@ class QuotationLine extends BaseModel implements OrganisationScoped
             'quantity' => 'decimal:4',
             'unit_amount_minor' => 'integer',
             'line_total_minor' => 'integer',
+            'tva_minor' => 'integer',
         ];
     }
 

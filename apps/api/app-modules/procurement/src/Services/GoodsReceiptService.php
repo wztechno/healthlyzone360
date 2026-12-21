@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Healthy360\Audit\Services\AuditRecorder;
 use Healthy360\Inventory\Models\StockItem;
 use Healthy360\Inventory\Services\InventoryService;
+use Healthy360\Kitchens\Services\KitchenServiceSettingsLookup;
 use Healthy360\Organisations\Models\OrganisationBranch;
 use Healthy360\Procurement\Enums\PurchaseOrderStatus;
 use Healthy360\Procurement\Models\GoodsReceipt;
@@ -94,7 +95,8 @@ use RuntimeException;
  *     gtin: string|null,
  *     supplier_lot: string|null,
  *     expires_on: string|null,
- *     best_before_on: string|null
+ *     best_before_on: string|null,
+ *     tva_applies: bool
  * }
  */
 final readonly class GoodsReceiptService
@@ -105,10 +107,12 @@ final readonly class GoodsReceiptService
     /** bcmath scale for money, matching `decimal(18,6)` (§4.4). */
     private const int MONEY_SCALE = 6;
 
-    /** The receipt-level charge columns, in the order the invoice arithmetic reads them. */
+    /**
+     * The receipt-level charge columns a caller may send. `tax_amount` is not one: it is
+     * the sum of the lines' TVA, computed here ({@see ReceiptTva}), never typed.
+     */
     private const array CHARGE_KEYS = [
         'discount_amount',
-        'tax_amount',
         'delivery_amount',
         'other_charges_amount',
         'invoice_total_amount',
@@ -122,6 +126,8 @@ final readonly class GoodsReceiptService
         private AuditRecorder $audit,
         private TenantContext $context,
         private ReceiptPriceControl $priceControl,
+        private ReceiptTva $tva,
+        private KitchenServiceSettingsLookup $settings,
     ) {}
 
     /**
@@ -131,8 +137,12 @@ final readonly class GoodsReceiptService
      * caller keeps working; everything slice 5 adds is optional and is best
      * passed by name.
      *
-     * @param  list<array{stock_item_id: string, quantity: float|string, unit_id?: string|null, unit_price_amount?: float|string|null, cost_currency_code?: string|null, purchase_order_line_id?: string|null}>  $lines
-     * @param  array{discount_amount?: float|string|null, tax_amount?: float|string|null, delivery_amount?: float|string|null, other_charges_amount?: float|string|null, invoice_total_amount?: float|string|null}  $charges
+     * Each line's TVA tick is `tva` when sent — an explicit `false` included — and
+     * otherwise its stock item's `tva_applies`. The header `tax_amount` is the sum
+     * of the lines' TVA at the kitchen's current rate, which the receipt keeps.
+     *
+     * @param  list<array{stock_item_id: string, quantity: float|string, unit_id?: string|null, unit_price_amount?: float|string|null, cost_currency_code?: string|null, purchase_order_line_id?: string|null, tva?: bool|null}>  $lines
+     * @param  array{discount_amount?: float|string|null, delivery_amount?: float|string|null, other_charges_amount?: float|string|null, invoice_total_amount?: float|string|null}  $charges
      *
      * @throws ApiException
      */
@@ -202,7 +212,24 @@ final readonly class GoodsReceiptService
             $prepared = $this->prepareLines($lines, $order);
 
             $this->guardOneCurrency($prepared, $chargeAmounts);
-            $this->guardInvoiceTotal($prepared, $chargeAmounts);
+
+            // The rate the receipt keeps: late pricing reads it, never the kitchen's rate then.
+            $rate = (string) $this->settings->for($organisationId)->tva_rate_percent;
+            $tva = $this->tva->compute(
+                array_map(static fn (array $line): array => [
+                    'line_total_amount' => $line['line_total_amount'],
+                    'tva_applies' => $line['tva_applies'],
+                ], $prepared),
+                $chargeAmounts['discount_amount'] ?? '0',
+                $rate,
+                $this->lineCurrency($prepared),
+            );
+
+            if ($tva['tax_amount'] !== null) {
+                $chargeAmounts['tax_amount'] = $tva['tax_amount'];
+            }
+
+            $this->guardInvoiceTotal($prepared, $chargeAmounts, $tva);
             $this->guardVariance($order, $prepared, $overReceiptConfirmed, $varianceNote);
 
             $receipt = GoodsReceipt::query()->create([
@@ -216,6 +243,7 @@ final readonly class GoodsReceiptService
                 'purchase_order_id' => $order?->getKey(),
                 'received_at' => $dates['received_at'],
                 'received_on' => $dates['received_on'],
+                'tva_rate_percent' => $rate,
                 // Rewritten from the lines below, once they exist. A receipt is
                 // never briefly claimed complete.
                 'cost_status' => 'unpriced',
@@ -225,7 +253,7 @@ final readonly class GoodsReceiptService
             $pendingCount = 0;
             $settledLineCount = 0;
 
-            foreach ($prepared as $line) {
+            foreach ($prepared as $position => $line) {
                 /** @var StockItem $stockItem */
                 $stockItem = $line['stock_item'];
 
@@ -242,6 +270,8 @@ final readonly class GoodsReceiptService
                     'supplier_lot' => $line['supplier_lot'],
                     'expires_on' => $line['expires_on'],
                     'best_before_on' => $line['best_before_on'],
+                    'tva_applies' => $line['tva_applies'],
+                    'tva_amount' => $tva['lines'][$position],
                 ]);
 
                 $this->inventory->recordMovement(
@@ -502,6 +532,8 @@ final readonly class GoodsReceiptService
                 'supplier_lot' => isset($line['supplier_lot']) ? (string) $line['supplier_lot'] : null,
                 'expires_on' => isset($line['expires_on']) ? (string) $line['expires_on'] : null,
                 'best_before_on' => isset($line['best_before_on']) ? (string) $line['best_before_on'] : null,
+                // Sent, an explicit false included, or the ingredient's own switch.
+                'tva_applies' => isset($line['tva']) ? (bool) $line['tva'] : $this->tvaDefault($stockItem),
             ];
         }
 
@@ -688,12 +720,16 @@ final readonly class GoodsReceiptService
      * supplier's paper in their hand, and the gap is what tells them which line
      * they mistyped.
      *
+     * The tax is the computed TVA, and a supplier may round it its own way: one
+     * minor unit per TVA line is allowed, and the refusal names the TVA it used.
+     *
      * @param  list<PreparedLine>  $prepared
      * @param  array<string, numeric-string>  $charges
+     * @param  array{taxed_line_count: int, minor_units: int}  $tva
      *
      * @throws ApiException
      */
-    private function guardInvoiceTotal(array $prepared, array $charges): void
+    private function guardInvoiceTotal(array $prepared, array $charges, array $tva): void
     {
         if (! isset($charges['invoice_total_amount'])) {
             return;
@@ -718,8 +754,9 @@ final readonly class GoodsReceiptService
         );
 
         $difference = bcsub($charges['invoice_total_amount'], $expected, self::MONEY_SCALE);
+        $tolerance = bcdiv((string) $tva['taxed_line_count'], bcpow('10', (string) $tva['minor_units'], 0), self::MONEY_SCALE);
 
-        if (bccomp($difference, '0', self::MONEY_SCALE) !== 0) {
+        if (bccomp(ltrim($difference, '-'), $tolerance, self::MONEY_SCALE) > 0) {
             throw new ApiException(
                 ErrorCode::ValidationFailed,
                 'The invoice total does not match the lines and charges on this receipt.',
@@ -727,9 +764,36 @@ final readonly class GoodsReceiptService
                     'parameter' => 'invoice_total_amount',
                     'expected_total_amount' => $expected,
                     'difference_amount' => $difference,
+                    'tva_amount' => $charges['tax_amount'] ?? '0.000000',
                 ],
             );
         }
+    }
+
+    /**
+     * The one currency the priced lines carry, or null when none is priced.
+     * {@see guardOneCurrency()} has already refused two.
+     *
+     * @param  list<PreparedLine>  $prepared
+     */
+    private function lineCurrency(array $prepared): ?string
+    {
+        foreach ($prepared as $line) {
+            if ($line['cost_currency_code'] !== null) {
+                return (string) $line['cost_currency_code'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A line's TVA tick when the request leaves it out: the kitchen's own setting
+     * on the shelf.
+     */
+    private function tvaDefault(StockItem $stockItem): bool
+    {
+        return (bool) $stockItem->tva_applies;
     }
 
     /**

@@ -91,6 +91,7 @@ import {
     packsIssuesFromRefusal,
 } from './packs-prices-section.tsx';
 import { serverFieldErrors } from './server-field-errors.ts';
+import { TvaSwitch } from './tva-switch.tsx';
 import { useNudgeOnRefusal } from './tray-nudge.ts';
 import { useOptimisticConcurrency } from './use-optimistic-concurrency.ts';
 import { useUnsavedGuard } from './use-unsaved-guard.ts';
@@ -216,6 +217,8 @@ interface DetailsDraft {
     readonly netContentQuantity: string;
     readonly netContentUnitId: string | null;
     readonly mealTypes: readonly MealType[];
+    /** A sale adds the kitchen's TVA on top of the (pre-TVA) price. */
+    readonly tvaApplies: boolean;
 }
 
 const EMPTY_DETAILS: DetailsDraft = {
@@ -228,6 +231,7 @@ const EMPTY_DETAILS: DetailsDraft = {
     netContentQuantity: '',
     netContentUnitId: null,
     mealTypes: [],
+    tvaApplies: false,
 };
 
 function detailsFrom(meal: MealAdmin): DetailsDraft {
@@ -241,6 +245,7 @@ function detailsFrom(meal: MealAdmin): DetailsDraft {
         netContentQuantity: meal.netContentQuantity ?? '',
         netContentUnitId: meal.netContentUnitId,
         mealTypes: meal.mealTypes,
+        tvaApplies: meal.tvaApplies ?? false,
     };
 }
 
@@ -642,6 +647,7 @@ function MealListingEditor({ meal, onDirtyChange, onRegisterSave, returnHref }: 
         // No recipe: the page is the recipe, and the writer sends only what it is given.
         portionFactor,
         mealTypes: details.mealTypes,
+        tvaApplies: details.tvaApplies,
         // Echoed back so a save here cannot clear a classification set elsewhere — see the note on
         // DetailsDraft — less a free-from tag the label contradicts, which the server refuses.
         dietClassifications: tagsTheLabelAllows(saved, choiceAllergens),
@@ -1255,6 +1261,16 @@ function MealListingEditor({ meal, onDirtyChange, onRegisterSave, returnHref }: 
                             }}
                         />
                     </FormGrid>
+                    <TvaSwitch
+                        testID="kitchen-meal-tva"
+                        checked={details.tvaApplies}
+                        disabled={!canManage}
+                        hint={t('kitchen:tva.itemHint')}
+                        onChange={(next) => {
+                            setDetails({ ...details, tvaApplies: next });
+                            markDetailsDirty();
+                        }}
+                    />
                 </FormSection>
                 {/* ── production and finished stock ────────────────────────────────────────── */}
                 {/*

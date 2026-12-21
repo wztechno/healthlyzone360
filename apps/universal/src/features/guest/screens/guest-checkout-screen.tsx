@@ -721,7 +721,7 @@ export function GuestCheckoutScreen() {
                                     <SummaryRow
                                         key={line.code}
                                         testID={`${TEST_ID}-summary-${line.code}`}
-                                        label={priceLineLabel(t, line)}
+                                        label={priceLineLabel(t, line, formatter)}
                                         value={formatMoney(formatter, line.amount)}
                                     />
                                 ))}

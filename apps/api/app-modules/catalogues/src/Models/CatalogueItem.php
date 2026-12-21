@@ -63,6 +63,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string|null $usage_unit_id
  * @property bool $is_market_priced
  * @property bool $is_assorted
+ * @property bool $tva_applies a sale adds the kitchen's TVA rate on top of the pre-TVA price
  * @property list<string> $meal_types breakfast, lunch, dinner, snack — when in the day it is eaten
  * @property CatalogueItemStatus $status
  * @property string|null $review_reason
@@ -113,6 +114,8 @@ class CatalogueItem extends BaseModel implements OrganisationScoped
         'portion_factor' => '1',
         // The column's `[]` default, for the same reason.
         'meal_types' => '[]',
+        // The column's `false` default, for the same reason.
+        'tva_applies' => false,
     ];
 
     /**
@@ -126,6 +129,7 @@ class CatalogueItem extends BaseModel implements OrganisationScoped
             'status' => CatalogueItemStatus::class,
             'is_market_priced' => 'boolean',
             'is_assorted' => 'boolean',
+            'tva_applies' => 'boolean',
             'sells_from_finished_stock' => 'boolean',
             'net_content_quantity' => 'decimal:4',
             'portion_factor' => 'decimal:3',

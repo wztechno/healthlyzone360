@@ -104,6 +104,8 @@ export interface QuotationLine {
     /** `null` until the account manager has priced the line. */
     readonly quotedUnitPrice: Money | null;
     readonly quotedTotal: Money | null;
+    /** The TVA frozen on the line when the kitchen quoted. `null` until priced. */
+    readonly quotedTva?: Money | null | undefined;
 }
 
 export interface Quotation {
@@ -112,7 +114,12 @@ export interface Quotation {
     readonly state: QuotationState;
     readonly reference: string;
     readonly lines: readonly QuotationLine[];
+    /** What accepting would charge: the priced lines **and** their TVA. `null` until all are priced. */
     readonly requestedTotal: Money | null;
+    /** The TVA inside {@link requestedTotal}, at {@link tvaRatePercent}. `null` until all are priced. */
+    readonly requestedTva?: Money | null | undefined;
+    /** The kitchen's TVA rate when it quoted (`"11.00"`); `"0.00"` before then, or with no TVA. */
+    readonly tvaRatePercent?: string | undefined;
     readonly requestedDeliveryDate: string | null;
     readonly recurring: boolean;
     readonly note: string | null;

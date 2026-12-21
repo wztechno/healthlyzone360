@@ -51,9 +51,15 @@ final readonly class PriceOverride
     /** Food replacing what the kitchen got wrong, at no charge. */
     public const string REMAKE = 'remake';
 
+    /**
+     * @param  int|null  $tvaMinor  the line's TVA when it was agreed earlier (a quotation's); null computes it at placement through `SalesTva`
+     * @param  string|null  $tvaRatePercent  the rate that agreed TVA was computed at ("11.00"), recorded on the order
+     */
     public function __construct(
         public int $unitPriceMinor,
         public string $currencyCode,
         public string $source = self::SUBSCRIPTION_CAPTURE,
+        public ?int $tvaMinor = null,
+        public ?string $tvaRatePercent = null,
     ) {}
 }

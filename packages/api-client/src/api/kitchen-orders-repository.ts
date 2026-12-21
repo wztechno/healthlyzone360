@@ -171,6 +171,8 @@ export function mapKitchenOrder(wire: WireKitchenOrder): KitchenOrder {
         currencyCode: currencyOf(wire.currency_code),
         subtotalMinor: wire.subtotal_minor,
         deliveryFeeMinor: wire.delivery_fee_minor,
+        tvaMinor: wire.tva_minor ?? 0,
+        tvaRatePercent: wire.tva_rate_percent ?? '0.00',
         totalMinor: wire.total_minor,
         paymentMethod: wire.payment_method,
         // Read literally rather than defaulted to `'delivery'`: the column's *database* default is

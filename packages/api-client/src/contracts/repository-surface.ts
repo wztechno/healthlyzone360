@@ -374,6 +374,7 @@ export const REPOSITORY_SURFACE = {
         'retryConsumptionException',
         'scanIngredientBarcode',
         'setStockThreshold',
+        'setSupplierTva',
         'startProductionOrder',
         'updatePurchaseOrder',
         'updateSupplier',

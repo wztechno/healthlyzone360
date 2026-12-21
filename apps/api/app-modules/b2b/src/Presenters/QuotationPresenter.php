@@ -53,6 +53,7 @@ final class QuotationPresenter
      *     reference: string,
      *     status: string,
      *     currency_code: string,
+     *     tva_rate_percent: string,
      *     notes: string|null,
      *     requested_delivery_date: string|null,
      *     recurring: bool,
@@ -89,6 +90,8 @@ final class QuotationPresenter
             'reference' => $quotation->reference,
             'status' => $quotation->status->value,
             'currency_code' => $quotation->currency_code,
+            // The rate the lines' `tva_minor` was frozen at; "0.00" when none carries TVA.
+            'tva_rate_percent' => (string) ($quotation->tva_rate_percent ?? '0.00'),
             'notes' => $quotation->notes,
             'requested_delivery_date' => $quotation->requested_delivery_date?->toDateString(),
             'recurring' => (bool) $quotation->recurring,
@@ -133,6 +136,7 @@ final class QuotationPresenter
      *     quantity: string,
      *     unit_amount_minor: int|null,
      *     line_total_minor: int|null,
+     *     tva_minor: int,
      *     note: string|null
      * }
      */
@@ -148,6 +152,8 @@ final class QuotationPresenter
             'quantity' => (string) $line->quantity,
             'unit_amount_minor' => $line->unit_amount_minor,
             'line_total_minor' => $line->line_total_minor,
+            // Frozen when the kitchen quoted, so the order charges exactly this.
+            'tva_minor' => (int) $line->tva_minor,
             'note' => $line->note,
         ];
     }

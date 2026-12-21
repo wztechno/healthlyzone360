@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11163 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11182 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -1398,6 +1398,7 @@ export interface NamespaceKeys {
     | 'builder.successBody'
     | 'builder.successTitle'
     | 'builder.title'
+    | 'builder.valueBeforeTva'
     | 'builder.valueMixedNote'
     | 'builder.valueNone'
     | 'builder.valueNote'
@@ -1680,6 +1681,7 @@ export interface NamespaceKeys {
     | 'sheet.stepDecision'
     | 'sheet.stepPriced'
     | 'sheet.stepPricing'
+    | 'sheet.tva'
     | 'sheet.whyDeclined'
     | 'stepper.fewer'
     | 'stepper.more'
@@ -2359,6 +2361,7 @@ export interface NamespaceKeys {
     | 'cart.title'
     | 'cart.total'
     | 'cart.totalWithCount'
+    | 'cart.tva'
     | 'cart.updateFailedTitle'
     | 'cart.viewMeal'
     | 'checkout.addAddress'
@@ -5466,11 +5469,14 @@ export interface NamespaceKeys {
     | 'ops.costReport.columnMargin'
     | 'ops.costReport.columnMarginPercent'
     | 'ops.costReport.columnMonth'
+    | 'ops.costReport.columnNetTva'
     | 'ops.costReport.columnProductionConsumption'
     | 'ops.costReport.columnProductionWaste'
     | 'ops.costReport.columnProductionYield'
+    | 'ops.costReport.columnPurchaseTva'
     | 'ops.costReport.columnRefunds'
     | 'ops.costReport.columnRevenue'
+    | 'ops.costReport.columnSalesTva'
     | 'ops.costReport.columnSpend'
     | 'ops.costReport.currencyLabel'
     | 'ops.costReport.dataQualityBody'
@@ -6560,7 +6566,6 @@ export interface NamespaceKeys {
     | 'ops.receiving.fieldOtherCharges'
     | 'ops.receiving.fieldReceivedOn'
     | 'ops.receiving.fieldReceivedOnHint'
-    | 'ops.receiving.fieldTax'
     | 'ops.receiving.fieldVarianceNote'
     | 'ops.receiving.findOrderLabel'
     | 'ops.receiving.findOrderPlaceholder'
@@ -8374,6 +8379,8 @@ export interface NamespaceKeys {
     | 'serviceTimings.savedToast'
     | 'serviceTimings.scopeKitchen'
     | 'serviceTimings.title'
+    | 'serviceTimings.tvaRateHint'
+    | 'serviceTimings.tvaRateLabel'
     | 'serviceTimings.unit'
     | 'setup.allSet'
     | 'setup.goLive'
@@ -8661,6 +8668,18 @@ export interface NamespaceKeys {
     | 'tray.readyToPublish'
     | 'tray.referenceUnconfirmed'
     | 'tray.title'
+    | 'tva.chargeLabel'
+    | 'tva.chargeLabelNoRate'
+    | 'tva.column'
+    | 'tva.itemHint'
+    | 'tva.lineLabel'
+    | 'tva.off'
+    | 'tva.on'
+    | 'tva.planHint'
+    | 'tva.row'
+    | 'tva.supplierHint'
+    | 'tva.supplierLabel'
+    | 'tva.supplierNotSaved'
     | 'units.bag'
     | 'units.bottle'
     | 'units.can'
@@ -12587,6 +12606,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'business:builder.successBody',
   'business:builder.successTitle',
   'business:builder.title',
+  'business:builder.valueBeforeTva',
   'business:builder.valueMixedNote',
   'business:builder.valueNone',
   'business:builder.valueNote',
@@ -12869,6 +12889,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'business:sheet.stepDecision',
   'business:sheet.stepPriced',
   'business:sheet.stepPricing',
+  'business:sheet.tva',
   'business:sheet.whyDeclined',
   'business:stepper.fewer',
   'business:stepper.more',
@@ -13546,6 +13567,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'commerce:cart.title',
   'commerce:cart.total',
   'commerce:cart.totalWithCount',
+  'commerce:cart.tva',
   'commerce:cart.updateFailedTitle',
   'commerce:cart.viewMeal',
   'commerce:checkout.addAddress',
@@ -16647,11 +16669,14 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.costReport.columnMargin',
   'kitchen:ops.costReport.columnMarginPercent',
   'kitchen:ops.costReport.columnMonth',
+  'kitchen:ops.costReport.columnNetTva',
   'kitchen:ops.costReport.columnProductionConsumption',
   'kitchen:ops.costReport.columnProductionWaste',
   'kitchen:ops.costReport.columnProductionYield',
+  'kitchen:ops.costReport.columnPurchaseTva',
   'kitchen:ops.costReport.columnRefunds',
   'kitchen:ops.costReport.columnRevenue',
+  'kitchen:ops.costReport.columnSalesTva',
   'kitchen:ops.costReport.columnSpend',
   'kitchen:ops.costReport.currencyLabel',
   'kitchen:ops.costReport.dataQualityBody',
@@ -17741,7 +17766,6 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.receiving.fieldOtherCharges',
   'kitchen:ops.receiving.fieldReceivedOn',
   'kitchen:ops.receiving.fieldReceivedOnHint',
-  'kitchen:ops.receiving.fieldTax',
   'kitchen:ops.receiving.fieldVarianceNote',
   'kitchen:ops.receiving.findOrderLabel',
   'kitchen:ops.receiving.findOrderPlaceholder',
@@ -19555,6 +19579,8 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:serviceTimings.savedToast',
   'kitchen:serviceTimings.scopeKitchen',
   'kitchen:serviceTimings.title',
+  'kitchen:serviceTimings.tvaRateHint',
+  'kitchen:serviceTimings.tvaRateLabel',
   'kitchen:serviceTimings.unit',
   'kitchen:setup.allSet',
   'kitchen:setup.goLive',
@@ -19842,6 +19868,18 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:tray.readyToPublish',
   'kitchen:tray.referenceUnconfirmed',
   'kitchen:tray.title',
+  'kitchen:tva.chargeLabel',
+  'kitchen:tva.chargeLabelNoRate',
+  'kitchen:tva.column',
+  'kitchen:tva.itemHint',
+  'kitchen:tva.lineLabel',
+  'kitchen:tva.off',
+  'kitchen:tva.on',
+  'kitchen:tva.planHint',
+  'kitchen:tva.row',
+  'kitchen:tva.supplierHint',
+  'kitchen:tva.supplierLabel',
+  'kitchen:tva.supplierNotSaved',
   'kitchen:units.bag',
   'kitchen:units.bottle',
   'kitchen:units.can',

@@ -14,6 +14,7 @@ use Healthy360\B2b\Models\QuotationLine;
 use Healthy360\B2b\Models\QuotationOrder;
 use Healthy360\Catalogues\Models\CatalogueItem;
 use Healthy360\Catalogues\Models\CatalogueItemVariant;
+use Healthy360\Orders\Services\SalesTva;
 use Healthy360\Pricing\Models\PriceList;
 use Healthy360\Support\Api\ErrorCode;
 use Healthy360\Support\Api\Exceptions\ApiException;
@@ -43,6 +44,7 @@ final readonly class QuotationService
         private AuditRecorder $audit,
         private IdentifierService $identifiers,
         private QuotationNotices $notices,
+        private SalesTva $tva,
     ) {}
 
     /**
@@ -241,19 +243,42 @@ final readonly class QuotationService
 
         $now = CarbonImmutable::now();
 
-        return DB::transaction(function () use ($quotation, $actor, $lines, $submitted, $expectedLockVersion, $now): Quotation {
-            foreach ($submitted as $lineId => $unitAmountMinor) {
-                $line = $lines->get($lineId);
-                $lineTotal = (int) round(((float) $line->quantity) * $unitAmountMinor);
+        $totals = [];
 
+        foreach ($submitted as $lineId => $unitAmountMinor) {
+            $totals[$lineId] = (int) round(((float) $lines->get($lineId)->quantity) * $unitAmountMinor);
+        }
+
+        // TVA is frozen here, at the kitchen's rate and switches as they stand
+        // now, so an acceptance charges what the buyer was quoted. The seller is
+        // the programme's kitchen: the quotation's own organisation is the buyer.
+        $kitchenId = (string) CorporateProgramme::withoutTenancy()
+            ->whereKey($quotation->corporate_programme_id)
+            ->value('kitchen_organisation_id');
+
+        $tva = $this->tva->for($kitchenId, array_map(
+            static fn (string $lineId, int $total): array => [
+                'catalogue_item_id' => (string) $lines->get($lineId)->catalogue_item_id,
+                'line_total_minor' => $total,
+            ],
+            array_keys($totals),
+            array_values($totals),
+        ));
+
+        $lineTva = array_combine(array_keys($totals), $tva['lines']);
+
+        return DB::transaction(function () use ($quotation, $actor, $lines, $submitted, $totals, $lineTva, $tva, $expectedLockVersion, $now): Quotation {
+            foreach ($submitted as $lineId => $unitAmountMinor) {
                 QuotationLine::withoutTenancy()->whereKey($lineId)->update([
                     'unit_amount_minor' => $unitAmountMinor,
-                    'line_total_minor' => $lineTotal,
+                    'line_total_minor' => $totals[$lineId],
+                    'tva_minor' => $lineTva[$lineId],
                     'updated_at' => $now,
                 ]);
             }
 
             $quoted = $this->transition($quotation, QuotationStatus::Quoted, $actor, [
+                'tva_rate_percent' => $tva['tva_minor'] > 0 ? $tva['rate_percent'] : '0.00',
                 'quoted_at' => $now,
                 'quoted_by' => (string) $actor->getKey(),
                 'expires_at' => $now->addDays(7),

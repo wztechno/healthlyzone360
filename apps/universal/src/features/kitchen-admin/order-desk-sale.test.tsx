@@ -1565,6 +1565,37 @@ describe('sale — the menu turns pages, and the ticket says only what applies',
         );
         expect(screen.getByTestId('kitchen-order-desk-sale-total')).toHaveTextContent('AED 37.00');
     });
+
+    it('draws the TVA row with the rate the quote carries, and the subtotal above it', async () => {
+        await renderSale({
+            quoteSale: async (request) => {
+                const quote = quoteFor(request);
+                return request.fulfilmentType === 'pickup'
+                    ? {
+                          ...quote,
+                          tvaMinor: 160,
+                          tvaRatePercent: '5.00',
+                          totalMinor: quote.subtotalMinor + 160,
+                      }
+                    : quote;
+            },
+        });
+        await tapMeal();
+        await untilVisible('kitchen-order-desk-sale-totals');
+        // No TVA on the quote: no row, and nothing for a subtotal to differ from.
+        expect(screen.queryByTestId('kitchen-order-desk-sale-tva')).toBeNull();
+        expect(screen.queryByTestId('kitchen-order-desk-sale-subtotal')).toBeNull();
+
+        await chooseKind('pickup');
+        await untilVisible('kitchen-order-desk-sale-tva');
+        expect(screen.getByTestId('kitchen-order-desk-sale-tva')).toHaveTextContent('AED 1.60');
+        // The rate is the quote's, never a number of the screen's own.
+        expect(screen.getByText('TVA (5 %)')).toBeTruthy();
+        expect(screen.getByTestId('kitchen-order-desk-sale-subtotal')).toHaveTextContent(
+            'AED 32.00',
+        );
+        expect(screen.getByTestId('kitchen-order-desk-sale-total')).toHaveTextContent('AED 33.60');
+    });
 });
 
 describe('sale — the slots the address zone offers', () => {

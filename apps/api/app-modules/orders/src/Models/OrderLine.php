@@ -38,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $quantity
  * @property int $unit_price_minor
  * @property int $line_total_minor
+ * @property int $tva_minor on top of `line_total_minor`, which is before TVA
  * @property string $currency_code
  * @property list<array{allergen_code: string, containment: string}> $allergens
  * @property array<string, mixed>|null $pack_summary
@@ -52,11 +53,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read Order|null $order
  */
 #[Classified(DataClassification::Public, 'name_en', 'name_ar', 'variant_label', 'quantity', 'allergens', 'pack_summary', 'selected_options')]
-#[Classified(DataClassification::Internal, 'unit_price_minor', 'line_total_minor', 'price_list_id', 'price_list_item_id', 'price_source', 'note')]
+#[Classified(DataClassification::Internal, 'unit_price_minor', 'line_total_minor', 'tva_minor', 'price_list_id', 'price_list_item_id', 'price_source', 'note')]
 class OrderLine extends BaseModel
 {
     /** @use HasFactory<OrderLineFactory> */
     use HasFactory;
+
+    /**
+     * The column default, restated so a line written in memory reads it too.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'tva_minor' => 0,
+    ];
 
     /**
      * @return array<string, string>
@@ -67,6 +77,7 @@ class OrderLine extends BaseModel
             'quantity' => 'decimal:4',
             'unit_price_minor' => 'integer',
             'line_total_minor' => 'integer',
+            'tva_minor' => 'integer',
             'allergens' => 'array',
             'pack_summary' => 'array',
             'selected_options' => 'array',
