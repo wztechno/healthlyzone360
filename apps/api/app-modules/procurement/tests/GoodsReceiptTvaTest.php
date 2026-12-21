@@ -254,6 +254,19 @@ it('owes the charges when no invoice total was typed, and today\'s figure with T
         ->and($owed[(string) $taxed->getKey()])->toBe('24.090000');
 });
 
+it('keeps a receipt posted before TVA at the goods alone', function (): void {
+    $old = tvaReceipt($this, [receiptTvaLine($this, $this->rice, '10', '2.00')], [
+        'discount_amount' => '1.00',
+        'delivery_amount' => '3.00',
+    ]);
+    // What the migration leaves on every receipt that existed before it.
+    GoodsReceipt::withoutTenancy()->whereKey($old->getKey())->update(['tva_rate_percent' => null]);
+
+    $owed = collect(app(Payables::class)->list($this->orgId)['unpaid'])->pluck('amount', 'id');
+
+    expect($owed[(string) $old->getKey()])->toBe('20.000000');
+});
+
 it('shows the tick and hides the TVA amounts without the cost permission', function (): void {
     $receipt = tvaReceipt($this, [receiptTvaLine($this, $this->butter, '10', '2.00')]);
     $receipt = GoodsReceipt::query()->with(['lines', 'supplier'])->findOrFail($receipt->getKey());

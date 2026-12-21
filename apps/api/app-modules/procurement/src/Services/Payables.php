@@ -186,6 +186,12 @@ final readonly class Payables
             $total = bcadd($total, $line->line_total_amount ?? '0', self::MONEY_SCALE);
         }
 
+        // A receipt posted before TVA keeps the figure it always showed: the goods alone
+        // (owner, 2026-12-21).
+        if ($receipt->tva_rate_percent === null) {
+            return $total;
+        }
+
         // No invoice typed: what the invoice check would have expected — the goods less the
         // discount, plus TVA, delivery and other charges. With none of them it is the goods.
         $total = bcsub($total, $receipt->discount_amount ?? '0', self::MONEY_SCALE);

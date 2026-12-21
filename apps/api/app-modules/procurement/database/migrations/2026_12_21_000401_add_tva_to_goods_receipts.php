@@ -14,9 +14,11 @@ use Illuminate\Support\Facades\Schema;
  * - `goods_receipt_lines.tva_amount` is that line's TVA in the receipt currency's
  *   major units, 0 until the line is priced.
  * - `goods_receipts.tva_rate_percent` is the kitchen's rate when the receipt was
- *   posted, so late pricing never reads today's rate.
+ *   posted, so late pricing never reads today's rate. It is null on every receipt
+ *   posted before TVA, which is how the amount owed keeps their old lines-only figure
+ *   (owner, 2026-12-21).
  *
- * Every existing row gets false / 0 and keeps its typed `tax_amount`.
+ * Every existing row gets false / 0 / null and keeps its typed `tax_amount`.
  */
 return new class extends Migration
 {
@@ -28,7 +30,7 @@ return new class extends Migration
         });
 
         Schema::table('goods_receipts', function (Blueprint $table): void {
-            $table->decimal('tva_rate_percent', 5, 2)->default(0)->comment('the kitchen\'s TVA rate when the receipt was posted');
+            $table->decimal('tva_rate_percent', 5, 2)->nullable()->comment('the kitchen\'s TVA rate when the receipt was posted; null before TVA');
         });
     }
 

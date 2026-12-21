@@ -7396,7 +7396,7 @@ export type GoodsReceipt = {
     tax_amount: string | null;
     /**
      * The kitchen's TVA rate when the receipt was posted, which late
-     * pricing uses. Null when redacted.
+     * pricing uses. Null when redacted, and on a receipt posted before TVA.
      *
      */
     tva_rate_percent: string | null;

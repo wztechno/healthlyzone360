@@ -324,7 +324,7 @@ final readonly class ReceiptPriceCompletionService
                 'tva_applies' => $line->tva_applies,
             ])->all(),
             $receipt->discount_amount ?? '0',
-            (string) $receipt->tva_rate_percent,
+            (string) ($receipt->tva_rate_percent ?? '0'),
             $currency,
         );
 

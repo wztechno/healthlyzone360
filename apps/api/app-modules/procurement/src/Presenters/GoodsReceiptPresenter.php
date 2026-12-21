@@ -74,7 +74,7 @@ final class GoodsReceiptPresenter
             // The receipt's TVA: the sum of its lines' TVA, or a typed figure on a receipt
             // posted before TVA was computed per line.
             'tax_amount' => $this->money($receipt->tax_amount, $showCosts),
-            'tva_rate_percent' => $this->money((string) $receipt->tva_rate_percent, $showCosts),
+            'tva_rate_percent' => $this->money($receipt->tva_rate_percent === null ? null : (string) $receipt->tva_rate_percent, $showCosts),
             'delivery_amount' => $this->money($receipt->delivery_amount, $showCosts),
             'other_charges_amount' => $this->money($receipt->other_charges_amount, $showCosts),
             'invoice_total_amount' => $this->money($receipt->invoice_total_amount, $showCosts),
