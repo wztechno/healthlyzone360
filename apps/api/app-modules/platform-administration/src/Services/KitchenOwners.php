@@ -207,7 +207,7 @@ final readonly class KitchenOwners
             Mail::to($email)->send(new KitchenOwnerInvitationMessage(
                 kitchenName: $kitchen->name,
                 recipientName: $name === null || trim($name) === '' ? null : trim($name),
-                acceptUrl: $this->acceptUrl($token),
+                acceptUrl: self::acceptUrl($token),
                 message: $message === null || trim($message) === '' ? null : trim($message),
                 locale: $kitchen->default_language_code,
             ));
@@ -219,17 +219,20 @@ final readonly class KitchenOwners
     }
 
     /**
-     * The link in the email.
+     * The link in the email: the app's Create an account, returning to `/invitations/{token}`.
      *
-     * It points at the universal app, not the API. The person clicking it has
-     * to be signed in for acceptance to attribute to anybody, so the landing
-     * has to be a screen that can sign them in first and then `POST` the
-     * token — which is exactly what `/invitations/{token}` in the app does.
+     * An invited owner almost never has an account yet, so the button opens registration
+     * directly (owner, 2026-12-21). `?returnTo=` carries the invitation through email
+     * confirmation and back, where Accept attributes it; registration's Sign in tab keeps the
+     * same return for somebody who already has an account, and a signed-in visitor is sent
+     * straight on to it. The return is encoded twice, as the app's `withReturnTo` writes it:
+     * expo-router decodes a query value twice (`navigation/return-to.ts`).
      */
-    private function acceptUrl(string $token): string
+    public static function acceptUrl(string $token): string
     {
         $base = rtrim((string) config('app.frontend_url'), '/');
+        $invitation = '/invitations/'.rawurlencode($token);
 
-        return $base.'/invitations/'.rawurlencode($token);
+        return $base.'/register?'.http_build_query(['returnTo' => rawurlencode($invitation)]);
     }
 }
