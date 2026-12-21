@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Healthy360\AccessControl\Database\Seeders\AccessControlSeeder;
+use Healthy360\Catalogues\Models\CatalogueItem;
+use Healthy360\Orders\Models\Order;
 use Healthy360\Orders\Models\OrderLine;
 use Healthy360\Orders\Services\PriceOverride;
 use Healthy360\Organisations\Database\Seeders\OrganisationTypeSeeder;
@@ -76,6 +78,26 @@ it('charges the captured per-day price after the kitchen raises the tariff', fun
         // Without this flag the line above is indistinguishable from a pricing
         // fault: it disagrees with every standing row in the tariff.
         ->and($planLine->price_source)->toBe(PriceOverride::SUBSCRIPTION_CAPTURE);
+
+    CarbonImmutable::setTestNow();
+});
+
+it('adds TVA on the captured price of a day when the plan carries it', function (): void {
+    CatalogueItem::withoutTenancy()->whereKey($this->world->plan->getKey())->update(['tva_applies' => true]);
+    $this->subscriptions->create(SubscriptionWorld::request($this->world));
+
+    CarbonImmutable::setTestNow(CarbonImmutable::now()->addDay());
+
+    expect($this->generation->tick()['generated'])->toBe(1);
+
+    $planLine = OrderLine::query()->where('catalogue_item_id', $this->world->plan->getKey())->firstOrFail();
+    $order = Order::query()->whereKey($planLine->order_id)->sole();
+
+    // 11% of the captured 18.00; the dishes listed at zero carry none.
+    expect($planLine->tva_minor)->toBe(198)
+        ->and($order->tva_minor)->toBe(198)
+        ->and($order->tva_rate_percent)->toBe('11.00')
+        ->and($order->total_minor)->toBe($order->subtotal_minor + ($order->delivery_fee_minor ?? 0) + 198);
 
     CarbonImmutable::setTestNow();
 });

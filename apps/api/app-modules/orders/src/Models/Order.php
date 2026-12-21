@@ -65,7 +65,9 @@ use Illuminate\Support\Facades\DB;
  * @property string $currency_code
  * @property int $subtotal_minor
  * @property int|null $delivery_fee_minor
- * @property int $total_minor
+ * @property int $tva_minor the sum of the lines' TVA; never on the delivery fee
+ * @property string $tva_rate_percent the kitchen's rate when TVA was charged ("11.00"); "0.00" when none was
+ * @property int $total_minor subtotal + fee + TVA
  * @property FulfilmentType $fulfilment_type
  * @property string|null $delivery_label
  * @property string|null $delivery_line_one
@@ -107,7 +109,7 @@ use Illuminate\Support\Facades\DB;
  * @property-read CustomerAccount|null $customerAccount
  */
 #[Classified(DataClassification::Confidential, 'delivery_label', 'delivery_line_one', 'delivery_line_two', 'delivery_city', 'delivery_building', 'delivery_floor', 'delivery_apartment', 'delivery_directions')]
-#[Classified(DataClassification::Internal, 'order_number', 'subtotal_minor', 'delivery_fee_minor', 'total_minor', 'status', 'fulfilment_type', 'delivery_window_code', 'requested_delivery_date', 'portions_counted')]
+#[Classified(DataClassification::Internal, 'order_number', 'subtotal_minor', 'delivery_fee_minor', 'tva_minor', 'tva_rate_percent', 'total_minor', 'status', 'fulfilment_type', 'delivery_window_code', 'requested_delivery_date', 'portions_counted')]
 #[Classified(DataClassification::Public, 'delivery_area_name_en', 'delivery_area_name_ar')]
 #[Classified(DataClassification::SpecialCategory, 'allergy_snapshot', 'allergy_note', 'allergy_acknowledged_at', 'allergy_acknowledged_by')]
 class Order extends BaseModel
@@ -133,6 +135,8 @@ class Order extends BaseModel
      */
     protected $attributes = [
         'fulfilment_type' => 'delivery',
+        'tva_minor' => 0,
+        'tva_rate_percent' => '0.00',
     ];
 
     /**
@@ -148,6 +152,8 @@ class Order extends BaseModel
             'cancellation_disposition' => CancellationDisposition::class,
             'subtotal_minor' => 'integer',
             'delivery_fee_minor' => 'integer',
+            'tva_minor' => 'integer',
+            'tva_rate_percent' => 'decimal:2',
             'total_minor' => 'integer',
             'requested_delivery_date' => 'immutable_date',
             'placed_at' => 'immutable_datetime',

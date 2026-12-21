@@ -211,6 +211,7 @@ final readonly class OrderPlacementService
         private CalendarPortions $portions,
         private DishOptions $dishOptions,
         private DeliveryPhone $phones,
+        private SalesTva $tva,
     ) {}
 
     /**
@@ -787,10 +788,12 @@ final readonly class OrderPlacementService
      * no destination, and `orders_fulfilment_shape_check` refuses either of them
      * carrying a `delivery_line_one`. When `$address` is null every `delivery_*`
      * column is simply never written and stays null — including the fee, which
-     * keeps `orders_total_check` (`total = subtotal + COALESCE(fee, 0)`)
-     * satisfied without a special case. What is *still* written on that branch
-     * is `delivery_window_code` and `requested_delivery_date`: a pickup has a
-     * promised slot, and the promise is not about travel.
+     * keeps `orders_total_check` (`total = subtotal + COALESCE(fee, 0) + tva`)
+     * satisfied without a special case. The TVA is the sum of the lines' own,
+     * which `withTva()` put on the snapshots; it is never charged on the fee.
+     * What is *still* written on that branch is `delivery_window_code` and
+     * `requested_delivery_date`: a pickup has a promised slot, and the promise
+     * is not about travel.
      *
      * **And when there is an address, the whole of it is copied now.** The
      * building, the floor, the apartment, the directions and the contact point
@@ -840,6 +843,7 @@ final readonly class OrderPlacementService
         bool $waivesDeliveryFee = false,
     ): Order {
         $subtotal = array_sum(array_map(static fn (array $line): int => $line['line_total_minor'], $snapshots));
+        [$tva, $tvaRate] = self::orderTva($snapshots);
         $fee = $zone instanceof DeliveryZone ? $zone->delivery_fee_minor : null;
 
         if ($waivesDeliveryFee && $fee !== null) {
@@ -848,7 +852,7 @@ final readonly class OrderPlacementService
 
         return DB::transaction(function () use (
             $account, $address, $organisationId, $salesChannelId, $branchId, $currencyCode,
-            $snapshots, $zone, $fee, $subtotal, $deliveryWindowCode, $effectiveDate, $now, $within,
+            $snapshots, $zone, $fee, $subtotal, $tva, $tvaRate, $deliveryWindowCode, $effectiveDate, $now, $within,
             $b2bAgreementId, $priceListId, $fulfilmentType, $paymentMethod, $placedOnBehalfBy,
             $allergyNote, $allergenConflictsAcknowledged, $alertsManagers, $countsPortions,
         ): Order {
@@ -862,7 +866,9 @@ final readonly class OrderPlacementService
             $order->currency_code = $currencyCode;
             $order->subtotal_minor = $subtotal;
             $order->delivery_fee_minor = $fee;
-            $order->total_minor = $subtotal + ($fee ?? 0);
+            $order->tva_minor = $tva;
+            $order->tva_rate_percent = $tvaRate;
+            $order->total_minor = $subtotal + ($fee ?? 0) + $tva;
             $order->fulfilment_type = $fulfilmentType;
 
             if ($address !== null) {
@@ -1055,6 +1061,7 @@ final readonly class OrderPlacementService
         $line->quantity = $snapshot['quantity'];
         $line->unit_price_minor = $snapshot['unit_price_minor'];
         $line->line_total_minor = $snapshot['line_total_minor'];
+        $line->tva_minor = $snapshot['tva_minor'];
         $line->currency_code = $snapshot['currency_code'];
         $line->allergens = $snapshot['allergens'];
         $line->pack_summary = $snapshot['pack_summary'];
@@ -1251,8 +1258,9 @@ final readonly class OrderPlacementService
         $reasons = [...$reasons, ...$lineReasons];
 
         $subtotal = array_sum(array_map(static fn (array $line): int => $line['line_total_minor'], $snapshots));
+        [$tva, $tvaRate] = self::orderTva($snapshots);
         $fee = $address !== null ? $zone?->delivery_fee_minor : $locked->delivery_fee_minor;
-        $total = $subtotal + ($fee ?? 0);
+        $total = $subtotal + ($fee ?? 0) + $tva;
 
         // Both read the new subtotal, so neither is asked about a basket that
         // is already refused line by line — the same guard `composeNow()` has.
@@ -1327,6 +1335,7 @@ final readonly class OrderPlacementService
             // deduction already read to know how much one sold unit took.
             $line->unit_price_minor = $snapshot['unit_price_minor'];
             $line->line_total_minor = $snapshot['line_total_minor'];
+            $line->tva_minor = $snapshot['tva_minor'];
             $line->currency_code = $snapshot['currency_code'];
             $line->price_list_id = $snapshot['price_list_id'];
             $line->price_list_item_id = $snapshot['price_list_item_id'];
@@ -1347,6 +1356,8 @@ final readonly class OrderPlacementService
 
         $locked->subtotal_minor = $subtotal;
         $locked->delivery_fee_minor = $fee;
+        $locked->tva_minor = $tva;
+        $locked->tva_rate_percent = $tvaRate;
         $locked->total_minor = $total;
         $locked->payment_method = $placement->paymentMethod;
         $locked->requested_delivery_date = $effectiveDate;
@@ -1590,10 +1601,12 @@ final readonly class OrderPlacementService
                 'price_list_id' => $result->price?->priceListId,
                 'price_list_item_id' => $result->price?->priceListItemId,
                 'price_source' => $override?->source,
+                // Agreed earlier (a quotation's) and kept; null is computed below.
+                'tva_minor' => $override?->tvaMinor,
             ];
         }
 
-        return [$snapshots, $refusals];
+        return [$this->withTva($placement->organisationId, $snapshots), $refusals];
     }
 
     /**
@@ -1677,7 +1690,49 @@ final readonly class OrderPlacementService
             ];
         }
 
-        return [$snapshots, $refusals];
+        return [$this->withTva($cart->organisation_id, $snapshots), $refusals];
+    }
+
+    /**
+     * TVA enters the snapshots here, once, for every line that does not already
+     * carry it (a quotation's was agreed when it was quoted). Each line also carries
+     * the rate it was computed at, so the order can record it.
+     *
+     * @param  list<array<string, mixed>>  $snapshots
+     * @return list<array<string, mixed>>
+     */
+    private function withTva(string $sellerOrganisationId, array $snapshots): array
+    {
+        if ($snapshots === []) {
+            return [];
+        }
+
+        $pending = array_filter($snapshots, static fn (array $line): bool => ($line['tva_minor'] ?? null) === null);
+
+        $tva = $this->tva->for($sellerOrganisationId, array_values(array_map(static fn (array $line): array => [
+            'catalogue_item_id' => $line['catalogue_item_id'],
+            'line_total_minor' => $line['line_total_minor'],
+        ], $pending)));
+
+        foreach (array_keys($pending) as $position => $index) {
+            $snapshots[$index]['tva_minor'] = $tva['lines'][$position];
+        }
+
+        return array_map(static fn (array $line): array => $line + ['tva_rate_percent' => $tva['rate_percent']], $snapshots);
+    }
+
+    /**
+     * The order's TVA and the rate it was charged at. No TVA records a rate of 0,
+     * so an order with every switch off is exactly what it was before TVA.
+     *
+     * @param  list<array<string, mixed>>  $snapshots
+     * @return array{0: int, 1: string}
+     */
+    private static function orderTva(array $snapshots): array
+    {
+        $tva = array_sum(array_map(static fn (array $line): int => $line['tva_minor'], $snapshots));
+
+        return [$tva, $tva > 0 ? $snapshots[0]['tva_rate_percent'] : '0.00'];
     }
 
     /**

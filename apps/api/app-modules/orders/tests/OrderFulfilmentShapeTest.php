@@ -230,7 +230,8 @@ it('made every order placed before the column existed a delivery', function (): 
 
 it('builds a legal row from every factory state', function (): void {
     // The states move several columns at once because two constraints make them
-    // move together — the shape CHECK and `orders_total_check` — so a state that
+    // move together — the shape CHECK and `orders_total_check` (total = subtotal
+    // + fee + tva; the factory leaves TVA at its default 0) — so a state that
     // dropped the address and left the delivery fee behind would fail at the
     // database rather than in an assertion, which is the sort of failure that
     // gets read as a broken fixture.

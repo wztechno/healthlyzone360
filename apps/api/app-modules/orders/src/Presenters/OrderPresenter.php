@@ -316,6 +316,7 @@ final class OrderPresenter
             ...$ticket,
             'subtotal_minor' => 0,
             'delivery_fee_minor' => 0,
+            'tva_minor' => 0,
             'total_minor' => 0,
             'delivery' => [
                 ...$delivery,
@@ -331,6 +332,7 @@ final class OrderPresenter
                 ...$line,
                 'unit_price_minor' => 0,
                 'line_total_minor' => 0,
+                'tva_minor' => 0,
                 'price_list_id' => null,
                 'price_list_item_id' => null,
             ], $lines),
