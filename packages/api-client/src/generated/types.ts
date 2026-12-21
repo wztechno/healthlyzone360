@@ -606,12 +606,6 @@ export type AdminIngredient = {
      */
     is_sellable?: boolean;
     /**
-     * The supplier charges TVA on it: a receipt line's default tick, which
-     * the receipt may override. Always false on a platform-library row.
-     *
-     */
-    tva_applies?: boolean;
-    /**
      * Decimal with four places, as a string so no client rounds it.
      */
     yield_factor: string;
@@ -1052,10 +1046,6 @@ export type CreateIngredientRequest = {
      * Offered for sale as-is, outside recipes.
      */
     is_sellable?: boolean;
-    /**
-     * The supplier charges TVA on it. Ignored on a platform-library row.
-     */
-    tva_applies?: boolean;
     yield_factor?: number;
     availability_tier?: AvailabilityTier;
     notes?: string | null;
@@ -1134,10 +1124,6 @@ export type UpdateIngredientRequest = {
      * Offered for sale as-is, outside recipes.
      */
     is_sellable?: boolean;
-    /**
-     * The supplier charges TVA on it. Ignored on a platform-library row.
-     */
-    tva_applies?: boolean;
     yield_factor?: number;
     availability_tier?: AvailabilityTier;
     notes?: string | null;
@@ -6026,8 +6012,8 @@ export type StockItem = {
      */
     has_history: boolean;
     /**
-     * A receipt line's default TVA tick: the ingredient's own switch, false
-     * for a shelf with no ingredient. A receipt line may override it.
+     * A receipt line's default TVA tick: the kitchen's own setting on this
+     * shelf (`PATCH /catalogue/inventory/tva`). A receipt line may override it.
      *
      */
     tva_applies: boolean;
@@ -6089,6 +6075,22 @@ export type LowStockCountEnvelope = {
         count: number;
     };
     meta: Meta;
+};
+
+export type SetStockItemTvaRequest = {
+    ingredient_id: string;
+    tva_applies: boolean;
+};
+
+export type StockItemTvaEnvelope = {
+    data: {
+        ingredient_id: string;
+        tva_applies: boolean;
+        /**
+         * How many of the kitchen's stock items took the setting.
+         */
+        stock_items: number;
+    };
 };
 
 /**
@@ -7622,7 +7624,7 @@ export type GoodsReceiptLineInput = {
     best_before_on?: string | null;
     /**
      * The supplier charged TVA on this line. Omitted or null, the stock
-     * item's ingredient decides (`StockItem.tva_applies`); an explicit
+     * item decides (`StockItem.tva_applies`); an explicit
      * `false` is kept.
      *
      */
@@ -30673,6 +30675,61 @@ export type SetStockThresholdResponses = {
 };
 
 export type SetStockThresholdResponse = SetStockThresholdResponses[keyof SetStockThresholdResponses];
+
+export type SetStockItemTvaData = {
+    body: SetStockItemTvaRequest;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/catalogue/inventory/tva';
+};
+
+export type SetStockItemTvaErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type SetStockItemTvaError = SetStockItemTvaErrors[keyof SetStockItemTvaErrors];
+
+export type SetStockItemTvaResponses = {
+    /**
+     * The setting was saved on the kitchen's stock items for the ingredient.
+     */
+    200: StockItemTvaEnvelope;
+};
+
+export type SetStockItemTvaResponse = SetStockItemTvaResponses[keyof SetStockItemTvaResponses];
 
 export type RecordStockAdjustmentData = {
     body: StockAdjustmentRequest;

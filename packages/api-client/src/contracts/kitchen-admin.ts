@@ -621,11 +621,6 @@ export interface IngredientAdmin {
      * rather than null when nothing has been decided.
      */
     readonly isSellable: boolean;
-    /**
-     * The supplier charges TVA on it: a receipt line's default tick. Always false on a
-     * platform-library row, whose receipt lines are ticked one by one. Absent reads as off.
-     */
-    readonly tvaApplies?: boolean | undefined;
     /** Per-100 g reference facts, when the ingredient has any. Never fabricated to fill the field. */
     readonly per100g: NutritionFacts | null;
     /**
@@ -866,7 +861,6 @@ export interface CreateIngredientRequest {
     readonly wastePercent?: number | undefined;
     readonly capacity?: { readonly quantity: number; readonly unit: MeasureUnit } | undefined;
     readonly isSellable?: boolean | undefined;
-    readonly tvaApplies?: boolean | undefined;
     readonly reference?: string | undefined;
     readonly costPer100g?: CostAmount | undefined;
     readonly dietClassifications?: readonly DietClassification[] | undefined;
@@ -902,8 +896,6 @@ export interface UpdateIngredientRequest extends LockedRequest {
         { readonly quantity: number; readonly unit: MeasureUnit } | null | undefined;
     /** No null state: the column defaults to false, so omit the field to leave it alone. */
     readonly isSellable?: boolean | undefined;
-    /** Ignored on a platform-library row. */
-    readonly tvaApplies?: boolean | undefined;
     readonly reference?: string | null | undefined;
     readonly costPer100g?: CostAmount | null | undefined;
     readonly dietClassifications?: readonly DietClassification[] | undefined;

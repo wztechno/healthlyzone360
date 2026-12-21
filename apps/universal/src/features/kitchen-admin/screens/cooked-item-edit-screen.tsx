@@ -408,6 +408,7 @@ function RecipeBookEditor({
                                   : {
                                         description: sellerRecord.description,
                                         diets: sellerRecord.dietClassifications,
+                                        tvaApplies: sellerRecord.tvaApplies ?? false,
                                     },
                           write: (text) => listingSync.write(soldAs, text),
                           publish: () => listingSync.publish(soldAs),
@@ -650,7 +651,11 @@ function CookedItemEditor({
                 linkToItem(created);
             }}
             sellsAs={{
-                listing: { description: item.description, diets: item.dietClassifications },
+                listing: {
+                    description: item.description,
+                    diets: item.dietClassifications,
+                    tvaApplies: item.tvaApplies ?? false,
+                },
                 write: (text) =>
                     listingSync.write(
                         [

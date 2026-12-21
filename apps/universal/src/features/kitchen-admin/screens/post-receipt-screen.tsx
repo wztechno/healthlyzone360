@@ -907,6 +907,8 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
                   0,
                   Number(tvaRate),
               ).total;
+    // What the supplier is owed: the goods plus the TVA above them.
+    const payableTotal = receiptTotal + (tvaTotal ?? 0);
     const branchName = useMemo(() => {
         if (access.branch === undefined) return null;
         for (const membership of me?.memberships ?? []) {
@@ -999,7 +1001,7 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
             value: 'check',
             testID: 'kitchen-post-receipt-steps-check',
             label: t('kitchen:ops.receiving.stepCheck'),
-            detail: canViewCosts ? `${formatAmount(receiptTotal)} ${RECEIPT_CURRENCY}` : postLabel,
+            detail: canViewCosts ? `${formatAmount(payableTotal)} ${RECEIPT_CURRENCY}` : postLabel,
         },
     ];
 
@@ -1712,7 +1714,7 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
                                                           label: t(
                                                               'kitchen:ops.procurement.receiptTotal',
                                                           ),
-                                                          value: `${formatAmount(receiptTotal)} ${RECEIPT_CURRENCY}`,
+                                                          value: `${formatAmount(payableTotal)} ${RECEIPT_CURRENCY}`,
                                                       }
                                                     : null
                                             }

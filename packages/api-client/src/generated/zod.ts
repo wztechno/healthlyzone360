@@ -595,7 +595,6 @@ export const zAdminIngredient = z.object({
     unit_price_amount: z.string().nullish(),
     price_currency_code: z.string().length(3).nullish(),
     is_sellable: z.boolean().optional(),
-    tva_applies: z.boolean().optional(),
     yield_factor: z.string(),
     forked_from_ingredient_id: zUuid.nullish(),
     availability_tier: zAvailabilityTier.optional(),
@@ -702,7 +701,6 @@ export const zCreateIngredientRequest = z.object({
     capacity_quantity: z.number().gte(0.0001).lte(99999999.9999).nullish(),
     capacity_unit_id: zUuid.nullish(),
     is_sellable: z.boolean().optional(),
-    tva_applies: z.boolean().optional(),
     yield_factor: z.number().gt(0).lte(99.9999).optional(),
     availability_tier: zAvailabilityTier.optional(),
     notes: z.string().max(2000).nullish(),
@@ -738,7 +736,6 @@ export const zUpdateIngredientRequest = z.object({
     capacity_quantity: z.number().gte(0.0001).lte(99999999.9999).nullish(),
     capacity_unit_id: zUuid.nullish(),
     is_sellable: z.boolean().optional(),
-    tva_applies: z.boolean().optional(),
     yield_factor: z.number().gt(0).lte(99.9999).optional(),
     availability_tier: zAvailabilityTier.optional(),
     notes: z.string().max(2000).nullish(),
@@ -3958,6 +3955,19 @@ export const zLowStockCountEnvelope = z.object({
         count: z.int().gte(0)
     }),
     meta: zMeta
+});
+
+export const zSetStockItemTvaRequest = z.object({
+    ingredient_id: z.uuid(),
+    tva_applies: z.boolean()
+});
+
+export const zStockItemTvaEnvelope = z.object({
+    data: z.object({
+        ingredient_id: z.uuid(),
+        tva_applies: z.boolean(),
+        stock_items: z.int()
+    })
 });
 
 /**
@@ -15036,6 +15046,18 @@ export const zSetStockThresholdHeaders = z.object({
  * The threshold was set and the level returned.
  */
 export const zSetStockThresholdResponse = zStockLevelEnvelope;
+
+export const zSetStockItemTvaBody = zSetStockItemTvaRequest;
+
+export const zSetStockItemTvaHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+/**
+ * The setting was saved on the kitchen's stock items for the ingredient.
+ */
+export const zSetStockItemTvaResponse = zStockItemTvaEnvelope;
 
 export const zRecordStockAdjustmentBody = zStockAdjustmentRequest;
 

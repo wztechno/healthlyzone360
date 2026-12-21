@@ -26,10 +26,17 @@ export interface ListingSeller {
 export interface ListingText {
     readonly name: LocalisedText;
     readonly description: LocalisedText;
+    /** The item's "Charge TVA" switch, when it was changed on the recipe; absent leaves it alone. */
+    readonly tvaApplies?: boolean | undefined;
 }
 
 function sameText(a: LocalisedText, b: LocalisedText) {
     return a.en.trim() === b.en.trim() && (a.ar ?? '').trim() === (b.ar ?? '').trim();
+}
+
+/** An unchanged switch (`undefined`) always matches. */
+function sameTva(current: boolean | undefined, wanted: boolean | undefined) {
+    return wanted === undefined || (current ?? false) === wanted;
 }
 
 /**
@@ -60,7 +67,8 @@ export function useRecipeListingSync() {
                         const fresh = await repositories.kitchenAdmin.getMeal(mealId);
                         if (
                             sameText(fresh.name, text.name) &&
-                            sameText(fresh.description, text.description)
+                            sameText(fresh.description, text.description) &&
+                            sameTva(fresh.tvaApplies, text.tvaApplies)
                         ) {
                             continue;
                         }
@@ -70,6 +78,9 @@ export function useRecipeListingSync() {
                                 lockVersion: fresh.meta.lockVersion,
                                 name: text.name,
                                 description: text.description,
+                                ...(text.tvaApplies === undefined
+                                    ? {}
+                                    : { tvaApplies: text.tvaApplies }),
                             },
                         });
                     } else {
@@ -77,7 +88,8 @@ export function useRecipeListingSync() {
                         const fresh = await repositories.kitchenAdmin.getProduct(productId);
                         if (
                             sameText(fresh.name, text.name) &&
-                            sameText(fresh.description, text.description)
+                            sameText(fresh.description, text.description) &&
+                            sameTva(fresh.tvaApplies, text.tvaApplies)
                         ) {
                             continue;
                         }
@@ -87,6 +99,9 @@ export function useRecipeListingSync() {
                                 lockVersion: fresh.meta.lockVersion,
                                 name: text.name,
                                 description: text.description,
+                                ...(text.tvaApplies === undefined
+                                    ? {}
+                                    : { tvaApplies: text.tvaApplies }),
                             },
                         });
                     }

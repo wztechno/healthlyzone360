@@ -8672,7 +8672,6 @@ export interface NamespaceKeys {
     | 'tva.chargeLabelNoRate'
     | 'tva.column'
     | 'tva.itemHint'
-    | 'tva.libraryHint'
     | 'tva.lineLabel'
     | 'tva.off'
     | 'tva.on'
@@ -8680,6 +8679,7 @@ export interface NamespaceKeys {
     | 'tva.row'
     | 'tva.supplierHint'
     | 'tva.supplierLabel'
+    | 'tva.supplierNotSaved'
     | 'units.bag'
     | 'units.bottle'
     | 'units.can'
@@ -19872,7 +19872,6 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:tva.chargeLabelNoRate',
   'kitchen:tva.column',
   'kitchen:tva.itemHint',
-  'kitchen:tva.libraryHint',
   'kitchen:tva.lineLabel',
   'kitchen:tva.off',
   'kitchen:tva.on',
@@ -19880,6 +19879,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:tva.row',
   'kitchen:tva.supplierHint',
   'kitchen:tva.supplierLabel',
+  'kitchen:tva.supplierNotSaved',
   'kitchen:units.bag',
   'kitchen:units.bottle',
   'kitchen:units.can',

@@ -345,6 +345,44 @@ describe('post a goods receipt — a market purchase', () => {
         expect(posted[0]?.lines[0]).not.toHaveProperty('purchaseOrderLineId');
     });
 
+    it('totals the check step with the TVA of the ticked lines, at the kitchen’s rate (UAT 2026-12-21)', async () => {
+        const posted: PostGoodsReceiptRequest[] = [];
+        const repositories = world(posted);
+        await renderStubScreen(<PostReceiptScreen />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                ...repositories,
+                staffAlerts: {
+                    getServiceSettings: async () => ({
+                        orderLeadMinutes: 120,
+                        alarmAfterMinutes: 5,
+                        ordersPerWindow: null,
+                        pausedUntil: null,
+                        managerAlertAfterMinutes: 10,
+                        ownerAlertAfterMinutes: 20,
+                        refundApprovalAboveMinor: 5000,
+                        priceApprovalAbovePercent: null,
+                        dishMarginTargetPercent: null,
+                        tvaRatePercent: '11.00',
+                    }),
+                },
+            },
+        });
+
+        await untilVisible(`${LINES}-row-line-first-item`);
+        await choose(`${LINES}-row-line-first-item`, String(CHICKEN));
+        await type(`${LINES}-row-line-first-quantity-input`, '10');
+        await type(`${LINES}-row-line-first-unit-price-input`, '12');
+        await press(`${LINES}-row-line-first-tva-control`);
+
+        // 120.00 of goods and 13.20 of TVA: the supplier is owed both.
+        await waitFor(() => {
+            expect(
+                screen.getByTestId('kitchen-post-receipt-steps-check-caption'),
+            ).toHaveTextContent('133.20 USD');
+        });
+    });
+
     it('opens on the short shelf a stock gap sent it to, and goes back there once posted', async () => {
         const posted: PostGoodsReceiptRequest[] = [];
         const QUINOA_INGREDIENT = IngredientId.unsafe('01935f6d-0000-7000-8000-0000000000f2');

@@ -6,7 +6,6 @@ namespace Healthy360\Procurement\Services;
 
 use Carbon\CarbonImmutable;
 use Healthy360\Audit\Services\AuditRecorder;
-use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Inventory\Models\StockItem;
 use Healthy360\Inventory\Services\InventoryService;
 use Healthy360\Kitchens\Services\KitchenServiceSettingsLookup;
@@ -139,7 +138,7 @@ final readonly class GoodsReceiptService
      * passed by name.
      *
      * Each line's TVA tick is `tva` when sent — an explicit `false` included — and
-     * otherwise its ingredient's `tva_applies`. The header `tax_amount` is the sum
+     * otherwise its stock item's `tva_applies`. The header `tax_amount` is the sum
      * of the lines' TVA at the kitchen's current rate, which the receipt keeps.
      *
      * @param  list<array{stock_item_id: string, quantity: float|string, unit_id?: string|null, unit_price_amount?: float|string|null, cost_currency_code?: string|null, purchase_order_line_id?: string|null, tva?: bool|null}>  $lines
@@ -789,16 +788,12 @@ final readonly class GoodsReceiptService
     }
 
     /**
-     * A line's TVA tick when the request leaves it out: its ingredient's switch,
-     * and off for a shelf with no ingredient behind it.
+     * A line's TVA tick when the request leaves it out: the kitchen's own setting
+     * on the shelf.
      */
     private function tvaDefault(StockItem $stockItem): bool
     {
-        if ($stockItem->ingredient_id === null) {
-            return false;
-        }
-
-        return (bool) Ingredient::query()->whereKey($stockItem->ingredient_id)->value('tva_applies');
+        return (bool) $stockItem->tva_applies;
     }
 
     /**

@@ -965,9 +965,6 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                     ...(request.isSellable === undefined
                         ? {}
                         : { is_sellable: request.isSellable }),
-                    ...(request.tvaApplies === undefined
-                        ? {}
-                        : { tva_applies: request.tvaApplies }),
                     ...(request.notes === undefined ? {} : { notes: request.notes }),
                     ...(request.dietClassifications === undefined
                         ? {}
@@ -1041,7 +1038,6 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                 ),
             );
             if (request.isSellable !== undefined) body.is_sellable = request.isSellable;
-            if (request.tvaApplies !== undefined) body.tva_applies = request.tvaApplies;
             Object.assign(body, referenceFields(request.nutritionReference));
             if (request.notes !== undefined) body.notes = request.notes;
             if (request.dietClassifications !== undefined) {

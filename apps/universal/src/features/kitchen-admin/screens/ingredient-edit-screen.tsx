@@ -300,8 +300,6 @@ interface DetailsDraft {
     readonly b2bPrice: string;
     readonly b2cPrice: string;
     readonly isSellable: boolean;
-    /** The supplier charges TVA: the default tick on this ingredient's receipt lines. */
-    readonly tvaApplies: boolean;
     /**
      * `boolean`, though the contract's field has three states.
      *
@@ -390,7 +388,6 @@ const EMPTY_DETAILS: DetailsDraft = {
     b2bPrice: '',
     b2cPrice: '',
     isSellable: false,
-    tvaApplies: false,
     nutritionEstimated: false,
     nutritionNote: '',
     diets: null,
@@ -412,7 +409,6 @@ function detailsFrom(ingredient: IngredientAdmin): DetailsDraft {
         b2bPrice: amountToInput(ingredient.b2bPrice),
         b2cPrice: amountToInput(ingredient.b2cPrice),
         isSellable: ingredient.isSellable,
-        tvaApplies: ingredient.tvaApplies ?? false,
         // `?? false`: the row's null is "nobody has said", and an unticked box is what that looks
         // like. Saving resolves it, which is the same answer the server reaches on its own.
         nutritionEstimated: ingredient.nutritionEstimated ?? false,
@@ -1948,7 +1944,6 @@ function IngredientEditor({
                         ? {}
                         : { dietClassifications: details.diets }),
                     isSellable: details.isSellable,
-                    tvaApplies: details.tvaApplies,
                 },
                 {
                     onSuccess: (created) => {
@@ -2072,7 +2067,6 @@ function IngredientEditor({
                         ? {}
                         : { dietClassifications: details.diets }),
                     isSellable: details.isSellable,
-                    tvaApplies: details.tvaApplies,
                 },
             },
             {
@@ -3395,17 +3389,12 @@ function IngredientEditor({
                             {gramsField}
                         </FormGrid>
                         {/*
-                         * Purchase side: kept out of cost, because the kitchen reclaims it. A
-                         * library row is every kitchen's, so its receipts are ticked line by line.
+                         * Purchase side: kept out of cost, because the kitchen reclaims it. The
+                         * kitchen's own setting, library rows included; it saves where it stands.
                          */}
-                        <TvaSupplierSwitch
-                            checked={details.tvaApplies}
-                            library={data?.organisationId === null}
-                            disabled={!editable}
-                            onChange={(next) => {
-                                edit({ tvaApplies: next });
-                            }}
-                        />
+                        {isCreating || data === undefined ? null : (
+                            <TvaSupplierSwitch ingredientId={data.id} disabled={!canManage} />
+                        )}
                     </FormSection>
 
                     {/* ── cost (packaging) ─────────────────────────────────────────────────────── */}

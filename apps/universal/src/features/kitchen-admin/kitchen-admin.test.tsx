@@ -26,6 +26,7 @@ import {
     KitchenBranchId,
     RecipeVersionId,
     RoleId,
+    StockItemId,
 } from '@healthy360/domain-types';
 import type { NutritionFacts } from '@healthy360/nutrition';
 import type { AccessState } from '@healthy360/permissions';
@@ -1510,6 +1511,52 @@ describe('the ingredient editor', () => {
         );
         expect(repositories.kitchenAdmin.forkIngredient).toHaveBeenCalledTimes(1);
         expect(repositories.kitchenAdmin.forkIngredient).toHaveBeenCalledWith(record.id);
+    });
+
+    it('switches the supplier TVA on a platform-library record for this kitchen alone', async () => {
+        const record = platformIngredient(5, { meta: meta({ status: 'published' }) });
+        const shelf = {
+            id: StockItemId.unsafe('01935f6d-0000-7000-8000-0000000000f5'),
+            code: 'ING-005',
+            nameEn: record.name.en,
+            unitCode: 'kg',
+            ingredientId: record.id,
+            catalogueItemId: null,
+            backing: 'ingredient' as const,
+            isStocked: false,
+            hasHistory: false,
+            tvaApplies: false,
+        };
+
+        const { repositories } = await renderStubScreen(
+            <IngredientEditScreen ingredient={String(record.id)} />,
+            {
+                session: kitchenManagerSession(),
+                repositories: {
+                    kitchenAdmin: {
+                        ...editorReads(() => [record]),
+                        getIngredient: async () => record,
+                    },
+                    kitchenOps: {
+                        listStockItems: async () => [shelf],
+                        setSupplierTva: async () => undefined,
+                    },
+                },
+            },
+        );
+
+        await withDeskWidth(async () => {
+            await untilVisible('kitchen-ingredient-tva');
+            await act(async () => {
+                fireEvent.press(screen.getByTestId('kitchen-ingredient-tva-control'));
+            });
+        });
+
+        // Saved where it stands, on the kitchen's own shelf — the library row is never written.
+        await waitFor(() => {
+            expect(repositories.kitchenOps.setSupplierTva).toHaveBeenCalledWith(record.id, true);
+        });
+        expect(repositories.kitchenAdmin.updateIngredient).not.toHaveBeenCalled();
     });
 
     it('keeps a platform-library record read-only when the fork fails, and offers it again', async () => {

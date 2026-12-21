@@ -10814,6 +10814,47 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /catalogue/inventory/tva:
+    patch:
+      operationId: setStockItemTva
+      tags: [Kitchen inventory & production]
+      summary: Set whether the supplier charges TVA on an ingredient
+      description: |
+        Sets, for this kitchen, whether the supplier charges TVA on one
+        ingredient: the default tick of its receipt lines. It is written on
+        the kitchen's own stock items for the ingredient, so it works on a
+        shared library ingredient as on the kitchen's own, and never reaches
+        another kitchen. A receipt line can still change the tick.
+
+        Requires `inventory.manage_organisation`.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - $ref: '#/components/parameters/XClientRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetStockItemTvaRequest'
+      responses:
+        '200':
+          description: The setting was saved on the kitchen's stock items for the ingredient.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockItemTvaEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /catalogue/inventory/adjustments:
     post:
       operationId: recordStockAdjustment
@@ -29319,11 +29360,6 @@ components:
             `availability_tier`, which describes how hard the ingredient is to
             source rather than whether it is on sale. Defaults to false: an
             ingredient is a raw material until somebody says otherwise.
-        tva_applies:
-          type: boolean
-          description: |
-            The supplier charges TVA on it: a receipt line's default tick, which
-            the receipt may override. Always false on a platform-library row.
         yield_factor:
           type: string
           description: Decimal with four places, as a string so no client rounds it.
@@ -30038,9 +30074,6 @@ components:
         is_sellable:
           type: boolean
           description: Offered for sale as-is, outside recipes.
-        tva_applies:
-          type: boolean
-          description: The supplier charges TVA on it. Ignored on a platform-library row.
         yield_factor:
           type: number
           exclusiveMinimum: 0
@@ -30167,9 +30200,6 @@ components:
         is_sellable:
           type: boolean
           description: Offered for sale as-is, outside recipes.
-        tva_applies:
-          type: boolean
-          description: The supplier charges TVA on it. Ignored on a platform-library row.
         yield_factor:
           type: number
           exclusiveMinimum: 0
@@ -37264,8 +37294,8 @@ components:
         tva_applies:
           type: boolean
           description: |
-            A receipt line's default TVA tick: the ingredient's own switch, false
-            for a shelf with no ingredient. A receipt line may override it.
+            A receipt line's default TVA tick: the kitchen's own setting on this
+            shelf (`PATCH /catalogue/inventory/tva`). A receipt line may override it.
       additionalProperties: false
 
     StockItemCollection:
@@ -37356,6 +37386,36 @@ components:
               description: How many levels in scope are low right now.
         meta:
           $ref: '#/components/schemas/Meta'
+
+    SetStockItemTvaRequest:
+      type: object
+      required: [ingredient_id, tva_applies]
+      properties:
+        ingredient_id:
+          type: string
+          format: uuid
+        tva_applies:
+          type: boolean
+      additionalProperties: false
+
+    StockItemTvaEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [ingredient_id, tva_applies, stock_items]
+          properties:
+            ingredient_id:
+              type: string
+              format: uuid
+            tva_applies:
+              type: boolean
+            stock_items:
+              type: integer
+              description: How many of the kitchen's stock items took the setting.
+          additionalProperties: false
+      additionalProperties: false
 
     SetStockThresholdRequest:
       type: object
@@ -39530,7 +39590,7 @@ components:
           type: ['boolean', 'null']
           description: |
             The supplier charged TVA on this line. Omitted or null, the stock
-            item's ingredient decides (`StockItem.tva_applies`); an explicit
+            item decides (`StockItem.tva_applies`); an explicit
             `false` is kept.
       additionalProperties: false
 

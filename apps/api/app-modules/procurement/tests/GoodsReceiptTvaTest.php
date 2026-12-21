@@ -27,7 +27,7 @@ use Healthy360\Tenancy\TenantContext;
 | TVA per supplier receipt line (owner decision, 2026-12-21)
 |--------------------------------------------------------------------------
 |
-| A line's tick starts from its ingredient's switch and may be overridden; the
+| A line's tick starts from its stock item's setting (the kitchen's own) and may be overridden; the
 | header TVA is computed from the ticked priced lines at the kitchen's rate,
 | which the receipt keeps for late pricing. TVA is reclaimed, so no cost moves.
 |
@@ -76,7 +76,6 @@ function tvaShelf(object $test, string $code, bool $tva): StockItem
     $ingredient = Ingredient::factory()->create([
         'organisation_id' => $test->orgId,
         'default_unit_id' => (string) $test->kg->getKey(),
-        'tva_applies' => $tva,
     ]);
 
     return StockItem::query()->create([
@@ -86,6 +85,7 @@ function tvaShelf(object $test, string $code, bool $tva): StockItem
         'unit_code' => 'kg',
         'unit_id' => (string) $test->kg->getKey(),
         'ingredient_id' => (string) $ingredient->getKey(),
+        'tva_applies' => $tva,
     ]);
 }
 
@@ -216,7 +216,7 @@ it('keeps the ticks of an unpriced receipt and prices it later at the stored tic
 
     // A week later the kitchen's rate and the butter's switch have both changed.
     kitchenTvaRate($this, '5.00');
-    Ingredient::query()->whereKey(StockItem::query()->findOrFail($this->butter->getKey())->ingredient_id)->update(['tva_applies' => false]);
+    StockItem::query()->whereKey($this->butter->getKey())->update(['tva_applies' => false]);
 
     app(ReceiptPriceCompletionService::class)->complete($receipt->fresh() ?? $receipt, [
         ['goods_receipt_line_id' => (string) $butterLine->getKey(), 'unit_price_amount' => '2.00', 'cost_currency_code' => 'USD'],

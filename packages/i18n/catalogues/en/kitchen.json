@@ -6163,8 +6163,8 @@
         "itemHint": "The price you type is before TVA. With this on, the customer pays the price plus TVA.",
         "planHint": "The day price is before TVA. Running subscriptions follow from their next scheduled day, and each subscriber is told by email. Days already prepared keep their price.",
         "supplierLabel": "Supplier charges TVA",
-        "supplierHint": "Ticks TVA on this ingredient’s receipt lines. A receipt can still change it line by line. TVA stays out of the cost.",
-        "libraryHint": "A shared library ingredient: tick TVA on each receipt line instead.",
+        "supplierHint": "This kitchen’s setting: ticks TVA on this ingredient’s receipt lines. A receipt can still change it line by line. TVA stays out of the cost.",
+        "supplierNotSaved": "The TVA setting was not saved. Try again.",
         "row": "TVA ({{rate}} %)",
         "column": "TVA",
         "lineLabel": "TVA on {{item}}"

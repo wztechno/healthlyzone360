@@ -93,8 +93,8 @@ export interface StockItem {
     /** It has moved at least once — received, adjusted, wasted or consumed. */
     readonly hasHistory: boolean;
     /**
-     * A receipt line's default TVA tick: the ingredient's "Supplier charges TVA" switch, `false`
-     * for a shelf with no ingredient. A receipt line may override it.
+     * A receipt line's default TVA tick: this kitchen's "Supplier charges TVA" setting on the
+     * shelf ({@link KitchenOpsRepository.setSupplierTva}). A receipt line may override it.
      */
     readonly tvaApplies: boolean;
 }
@@ -2461,6 +2461,12 @@ export interface KitchenOpsRepository {
     recordStockCount(request: StockCountRequest): Promise<StockMovement>;
     /** Sets or clears a level's reorder threshold; returns the updated level with its computed `isLow`. */
     setStockThreshold(request: SetStockThresholdRequest): Promise<StockLevel>;
+    /**
+     * Whether the supplier charges TVA on one ingredient, for this kitchen: the default tick of its
+     * receipt lines. Saved on the kitchen's own stock items, so a shared library ingredient takes it
+     * too without reaching another kitchen.
+     */
+    setSupplierTva(ingredientId: IngredientId, tvaApplies: boolean): Promise<void>;
     /**
      * How many levels are low right now, scoped to the active branch context (`X-Branch-Id`) or the
      * whole organisation when none is set — the count the hub badge reads without opening the list.

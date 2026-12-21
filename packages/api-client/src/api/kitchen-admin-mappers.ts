@@ -366,7 +366,6 @@ export function mapIngredientAdmin(
         // The column defaults to false and the presenter always sends it; `undefined` here means an
         // older payload, and "not on sale" is the safe reading of one.
         isSellable: wire.is_sellable ?? false,
-        tvaApplies: wire.tva_applies ?? false,
         costPer100g: null,
         per100g: mapIngredientPer100g(wire),
         // Set only on a sub-recipe's output, where the facts beside it are derived from the

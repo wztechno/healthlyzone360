@@ -1471,6 +1471,14 @@ export function createApiKitchenOpsRepository(transport: Transport): KitchenOpsR
             return mapStockLevel(envelope.data.level);
         },
 
+        async setSupplierTva(ingredientId: IngredientId, tvaApplies: boolean): Promise<void> {
+            await transport.requestEnvelope<{ readonly tva_applies: boolean }>({
+                method: 'PATCH',
+                path: '/catalogue/inventory/tva',
+                body: { ingredient_id: String(ingredientId), tva_applies: tvaApplies },
+            });
+        },
+
         async countLowStockLevels(): Promise<number> {
             const envelope = await transport.requestEnvelope<{
                 readonly count: number;

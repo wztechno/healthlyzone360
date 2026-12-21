@@ -309,6 +309,22 @@ export function useSetStockThresholdMutation(): UseMutationResult<
     });
 }
 
+/** Sets whether the supplier charges TVA on an ingredient, then re-reads the ops lists. */
+export function useSetSupplierTvaMutation(): UseMutationResult<
+    void,
+    unknown,
+    { readonly ingredientId: IngredientId; readonly tvaApplies: boolean }
+> {
+    const repositories = useRepositories();
+    const onWritten = useKitchenOpsWriteEffects();
+
+    return useMutation({
+        mutationFn: ({ ingredientId, tvaApplies }) =>
+            repositories.kitchenOps.setSupplierTva(ingredientId, tvaApplies),
+        onSuccess: onWritten,
+    });
+}
+
 /* ── procurement (O2) — receipts-only ────────────────────────────────────────────────────────── */
 
 /**

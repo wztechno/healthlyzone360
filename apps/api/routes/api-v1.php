@@ -222,6 +222,7 @@ use Healthy360\Inventory\Http\Controllers\StockAdjustController;
 use Healthy360\Inventory\Http\Controllers\StockCountController;
 use Healthy360\Inventory\Http\Controllers\StockCountImportController;
 use Healthy360\Inventory\Http\Controllers\StockItemIndexController;
+use Healthy360\Inventory\Http\Controllers\StockItemTvaController;
 use Healthy360\Inventory\Http\Controllers\StockLevelExportController;
 use Healthy360\Inventory\Http\Controllers\StockLevelIndexController;
 use Healthy360\Inventory\Http\Controllers\StockLowStockCountController;
@@ -1815,6 +1816,7 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
                     ->middleware('org.trading')
                     ->name('catalogue.inventory.ingredient-barcodes.store');
                 Route::patch('/inventory/threshold', StockThresholdController::class)->name('catalogue.inventory.threshold.update');
+                Route::patch('/inventory/tva', StockItemTvaController::class)->name('catalogue.inventory.tva.update');
                 Route::post('/inventory/consumption-exceptions/{exception}/resolve', ConsumptionExceptionResolveController::class)->name('catalogue.inventory.consumption-exceptions.resolve');
                 Route::post('/inventory/consumption-exceptions/{exception}/retry', ConsumptionExceptionRetryController::class)->name('catalogue.inventory.consumption-exceptions.retry');
                 Route::post('/procurement/suppliers', SupplierStoreController::class)->name('catalogue.procurement.suppliers.store');

@@ -1,7 +1,10 @@
-import { Stack, Switch, Text } from '@healthy360/design-system';
+import { Stack, Switch, Text, useToast } from '@healthy360/design-system';
+import type { GridSpanProps } from '@healthy360/design-system';
+import type { IngredientId } from '@healthy360/domain-types';
 import { useFormatter } from '@healthy360/i18n';
 import { useTranslation } from 'react-i18next';
 
+import { useSetSupplierTvaMutation, useStockItemsQuery } from '../../data/kitchen-ops-hooks.ts';
 import { useKitchenServiceSettingsQuery } from '../../data/staff-alerts-hooks.ts';
 
 /**
@@ -18,7 +21,7 @@ export function TvaSwitch({
     disabled,
     hint,
     onChange,
-}: {
+}: GridSpanProps & {
     readonly testID: string;
     readonly checked: boolean;
     readonly disabled: boolean;
@@ -56,23 +59,27 @@ export function TvaSwitch({
 
 /**
  * The purchase TVA switch on an ingredient: "Supplier charges TVA", the default tick on its
- * receipt lines. TVA paid is reclaimed, so it never reaches the ingredient's cost. A shared
- * library row carries no switch of its own — it would be every kitchen's default — so the
- * switch is off and fixed there, and its receipt lines are ticked one by one.
+ * receipt lines, for this kitchen. It is the kitchen's own setting on its stock items, so a shared
+ * library ingredient takes it as well without reaching any other kitchen. TVA paid is reclaimed, so
+ * it never reaches the ingredient's cost. A setting that applies where it stands: it saves at once.
  */
 export function TvaSupplierSwitch({
-    checked,
-    library,
+    ingredientId,
     disabled,
-    onChange,
 }: {
-    readonly checked: boolean;
-    readonly library: boolean;
+    readonly ingredientId: IngredientId;
     readonly disabled: boolean;
-    readonly onChange: (next: boolean) => void;
 }) {
     const { t } = useTranslation();
-    const on = checked && !library;
+    const toast = useToast();
+    const stockItems = useStockItemsQuery();
+    const save = useSetSupplierTvaMutation();
+    const shelves = (stockItems.data ?? []).filter(
+        (item) => String(item.ingredientId) === String(ingredientId),
+    );
+    const checked = save.isPending
+        ? save.variables.tvaApplies
+        : shelves.some((item) => item.tvaApplies);
 
     return (
         <Stack space="xs">
@@ -80,13 +87,26 @@ export function TvaSupplierSwitch({
                 testID="kitchen-ingredient-tva"
                 id="kitchen-ingredient-tva"
                 label={t('kitchen:tva.supplierLabel')}
-                stateLabel={on ? t('kitchen:tva.on') : t('kitchen:tva.off')}
-                checked={on}
-                disabled={disabled || library}
-                onChange={onChange}
+                stateLabel={checked ? t('kitchen:tva.on') : t('kitchen:tva.off')}
+                checked={checked}
+                disabled={disabled || shelves.length === 0 || save.isPending}
+                onChange={(next) => {
+                    save.mutate(
+                        { ingredientId, tvaApplies: next },
+                        {
+                            onError: () => {
+                                toast.show({
+                                    testID: 'kitchen-ingredient-tva-failed-toast',
+                                    tone: 'warning',
+                                    message: t('kitchen:tva.supplierNotSaved'),
+                                });
+                            },
+                        },
+                    );
+                }}
             />
             <Text variant="caption" tone="secondary" testID="kitchen-ingredient-tva-hint">
-                {library ? t('kitchen:tva.libraryHint') : t('kitchen:tva.supplierHint')}
+                {t('kitchen:tva.supplierHint')}
             </Text>
         </Stack>
     );
