@@ -232,6 +232,7 @@ function mapStockItem(wire: WireStockItem): StockItem {
         backing: wire.backing,
         isStocked: wire.is_stocked,
         hasHistory: wire.has_history,
+        tvaApplies: wire.tva_applies,
     };
 }
 
@@ -660,6 +661,8 @@ function mapGoodsReceiptLine(line: WireGoodsReceiptLine): GoodsReceiptLine {
         // somebody's attention is not the same question as what it cost.
         costedAt: line.costed_at,
         valuationPendingFx: line.valuation_pending_fx,
+        tvaApplies: line.tva_applies,
+        tvaAmount: line.tva_amount,
         gtin: line.gtin,
         supplierLot: line.supplier_lot,
         expiresOn: line.expires_on,
@@ -743,6 +746,7 @@ function mapGoodsReceipt(wire: WireGoodsReceipt): GoodsReceipt {
         receiptTotalAmount: wire.receipt_total_amount,
         discountAmount: wire.discount_amount,
         taxAmount: wire.tax_amount,
+        tvaRatePercent: wire.tva_rate_percent,
         deliveryAmount: wire.delivery_amount,
         otherChargesAmount: wire.other_charges_amount,
         invoiceTotalAmount: wire.invoice_total_amount,
@@ -1862,7 +1866,6 @@ export function createApiKitchenOpsRepository(transport: Transport): KitchenOpsR
                     ...(request.discountAmount === undefined
                         ? {}
                         : { discount_amount: request.discountAmount }),
-                    ...(request.taxAmount === undefined ? {} : { tax_amount: request.taxAmount }),
                     ...(request.deliveryAmount === undefined
                         ? {}
                         : { delivery_amount: request.deliveryAmount }),
@@ -1909,6 +1912,8 @@ export function createApiKitchenOpsRepository(transport: Transport): KitchenOpsR
                         ...(line.bestBeforeOn === undefined || line.bestBeforeOn === null
                             ? {}
                             : { best_before_on: line.bestBeforeOn }),
+                        // Always a boolean: an explicit `false` is a line bought without TVA.
+                        tva: line.tva,
                     })),
                 },
             });

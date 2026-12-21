@@ -1615,6 +1615,7 @@ describe('the last purchase on a resale item', () => {
             backing: 'product' as const,
             isStocked: true,
             hasHistory: true,
+            tvaApplies: false,
         };
     }
 

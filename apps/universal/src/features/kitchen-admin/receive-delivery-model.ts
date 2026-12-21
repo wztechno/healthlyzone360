@@ -282,6 +282,8 @@ export interface ReceiveLineDraft extends ScannableDraft {
     readonly quantity: string;
     /** Major-unit price per {@link unitCode}. Blank means the invoice has not arrived. */
     readonly unitPrice: string;
+    /** The line's TVA tick; left unset it follows the stock item ({@link lineTva}). */
+    readonly tva?: boolean | undefined;
 }
 
 /** The two explicit confirmations §3.5 requires, plus the notes they carry. */
@@ -299,7 +301,6 @@ export interface ReceiveHeaderDraft {
     readonly supplierInvoiceRef: string;
     readonly invoiceDate: string;
     readonly discountAmount: string;
-    readonly taxAmount: string;
     readonly deliveryAmount: string;
     readonly otherChargesAmount: string;
     readonly invoiceTotalAmount: string;
@@ -458,6 +459,8 @@ export interface ReceivePayloadContext {
     readonly currencyCode: string;
     readonly header: ReceiveHeaderDraft;
     readonly confirmations: ReceiveConfirmations;
+    /** A stock item's own TVA tick — what a line nobody ticked by hand sends. */
+    readonly tvaDefault: (stockItemId: string) => boolean;
 }
 
 /**
@@ -493,6 +496,8 @@ export function toReceiptPayload(
                 ? {}
                 : { unitPriceAmount: price, costCurrencyCode: context.currencyCode }),
             ...traceInput(line),
+            // Always sent: an explicit `false` on a TVA ingredient must reach the server.
+            tva: lineTva(line, context.tvaDefault),
         });
     }
 
@@ -513,9 +518,6 @@ export function toReceiptPayload(
         ...(readAmount(header.discountAmount) === null
             ? {}
             : { discountAmount: readAmount(header.discountAmount) as number }),
-        ...(readAmount(header.taxAmount) === null
-            ? {}
-            : { taxAmount: readAmount(header.taxAmount) as number }),
         ...(readAmount(header.deliveryAmount) === null
             ? {}
             : { deliveryAmount: readAmount(header.deliveryAmount) as number }),
@@ -529,6 +531,60 @@ export function toReceiptPayload(
         closeShort: confirmations.closeShort,
         closeShortReason: trimmedOr(confirmations.closeShortReason),
         lines: payloadLines,
+    };
+}
+
+/**
+ * A line's TVA tick: what somebody ticked on this receipt, else the stock item's own switch (its
+ * ingredient's "Supplier charges TVA"). A row with no item yet has none.
+ */
+export function lineTva(
+    line: { readonly stockItemId: string | null; readonly tva?: boolean | undefined },
+    tvaDefault: (stockItemId: string) => boolean,
+): boolean {
+    if (line.tva !== undefined) return line.tva;
+    return line.stockItemId !== null && tvaDefault(line.stockItemId);
+}
+
+/** One line as the TVA rule reads it: its total (`null` while unpriced) and its tick. */
+export interface TvaLine {
+    readonly lineTotal: number | null;
+    readonly tva: boolean;
+}
+
+/** Half-up at `places` decimals; the six-place `toFixed` drops a binary-fraction tail first. */
+function roundHalfUp(value: number, places: number): number {
+    const scale = 10 ** places;
+    return Math.round(Number((value * scale).toFixed(6))) / scale;
+}
+
+/**
+ * The receipt's TVA, for the read-only figure on both receive screens — the server's one rule
+ * (`ReceiptTva`), copied here and nowhere else.
+ *
+ * Per priced, ticked line: the line total less its share of the discount (shared by line totals),
+ * times the rate, rounded half-up to the currency's minor units. The server's figure is the one
+ * stored; it allows the invoice one minor unit per TVA line for a supplier's own rounding.
+ */
+export function receiptTva(
+    lines: readonly TvaLine[],
+    discount: number,
+    ratePercent: number,
+    minorUnits = 2,
+): { readonly lines: readonly number[]; readonly total: number } {
+    const subtotal = lines.reduce((sum, line) => sum + (line.lineTotal ?? 0), 0);
+    const net = Math.max(0, subtotal - discount);
+    const perLine = lines.map((line) => {
+        if (line.lineTotal === null || !line.tva) return 0;
+        const base = subtotal > 0 ? (line.lineTotal * net) / subtotal : line.lineTotal;
+        return roundHalfUp((base * ratePercent) / 100, minorUnits);
+    });
+    return {
+        lines: perLine,
+        total: roundHalfUp(
+            perLine.reduce((sum, amount) => sum + amount, 0),
+            minorUnits,
+        ),
     };
 }
 

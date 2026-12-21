@@ -316,17 +316,17 @@ it('aggregates the receipt charges once each and keeps them out of item spend', 
         $world,
         SPEND_MONDAY,
         [
-            spendLine($world, $world->flourId, '5', '3.00'),
-            spendLine($world, $world->packagingId, '5', '3.00'),
+            // TVA on the flour only: 11 % of 15 less its half of the discount = 1.54.
+            spendLine($world, $world->flourId, '5', '3.00') + ['tva' => true],
+            spendLine($world, $world->packagingId, '5', '3.00') + ['tva' => false],
         ],
         [
             'charges' => [
                 'discount_amount' => '2',
-                'tax_amount' => '1.5',
                 'delivery_amount' => '5',
                 'other_charges_amount' => '0.5',
-                // 30 − 2 + 1.5 + 5 + 0.5
-                'invoice_total_amount' => '35',
+                // 30 − 2 + 1.54 + 5 + 0.5
+                'invoice_total_amount' => '35.04',
             ],
         ],
     );
@@ -339,10 +339,10 @@ it('aggregates the receipt charges once each and keeps them out of item spend', 
         // Item spend is the goods and nothing else — tax is not a purchase price.
         ->and($usd['item_subtotal'])->toBe('30.000000')
         ->and($usd['discount_total'])->toBe('2.000000')
-        ->and($usd['tax_total'])->toBe('1.500000')
+        ->and($usd['tax_total'])->toBe('1.540000')
         ->and($usd['delivery_total'])->toBe('5.000000')
         ->and($usd['other_charges_total'])->toBe('0.500000')
-        ->and($usd['invoice_total'])->toBe('35.000000')
+        ->and($usd['invoice_total'])->toBe('35.040000')
         ->and($usd['invoiced_receipt_count'])->toBe(1);
 });
 

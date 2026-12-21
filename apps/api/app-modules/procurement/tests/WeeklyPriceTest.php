@@ -175,22 +175,24 @@ it('normalises a mixed-unit week into the ingredient unit before averaging', fun
         ->and((string) $price->average_unit_amount)->toBe('2.166667');
 });
 
-it('keeps header tax, discount and delivery out of the unit price', function (): void {
+it('keeps line TVA, discount and delivery out of the unit price', function (): void {
     [$ingredient, $item] = weeklyIngredient('FLR', $this->kg);
 
+    // A TVA line: 11 % of 19 = 2.09 of reclaimable TVA, which is not what flour costs.
     weeklyReceipt(
-        [['stock_item_id' => (string) $item->getKey(), 'quantity' => '10', 'unit_id' => (string) $this->kg->getKey(), 'unit_price_amount' => '2.00', 'cost_currency_code' => 'USD']],
+        [['stock_item_id' => (string) $item->getKey(), 'quantity' => '10', 'unit_id' => (string) $this->kg->getKey(), 'unit_price_amount' => '2.00', 'cost_currency_code' => 'USD', 'tva' => true]],
         '2026-09-01',
-        ['discount_amount' => '1.00', 'tax_amount' => '3.00', 'delivery_amount' => '5.00'],
+        ['discount_amount' => '1.00', 'delivery_amount' => '5.00'],
     );
 
     $this->publisher->publishWeek((string) $this->organisation->getKey(), $this->weekStart);
 
-    // 20.00 ÷ 10 kg. Not 27.00, and not 19.00: a delivery fee is not what a
-    // kilogram of flour costs, and the charges are reported by the spend summary
-    // in their own named columns.
+    // 20.00 ÷ 10 kg. Not 26.09, and not 19.00: neither a delivery fee nor TVA the
+    // kitchen reclaims is what a kilogram of flour costs, and the charges are
+    // reported by the spend summary in their own named columns.
     expect((string) IngredientWeeklyPrice::withoutTenancy()->where('ingredient_id', $ingredient->getKey())->sole()->average_unit_amount)
-        ->toBe('2.000000');
+        ->toBe('2.000000')
+        ->and((string) GoodsReceipt::withoutTenancy()->sole()->tax_amount)->toBe('2.090000');
 });
 
 it('averages the priced lines only, and flags the week as provisional', function (): void {

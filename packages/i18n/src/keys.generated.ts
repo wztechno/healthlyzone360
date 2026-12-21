@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11178 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11179 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -6563,7 +6563,6 @@ export interface NamespaceKeys {
     | 'ops.receiving.fieldOtherCharges'
     | 'ops.receiving.fieldReceivedOn'
     | 'ops.receiving.fieldReceivedOnHint'
-    | 'ops.receiving.fieldTax'
     | 'ops.receiving.fieldVarianceNote'
     | 'ops.receiving.findOrderLabel'
     | 'ops.receiving.findOrderPlaceholder'
@@ -8668,8 +8667,10 @@ export interface NamespaceKeys {
     | 'tray.title'
     | 'tva.chargeLabel'
     | 'tva.chargeLabelNoRate'
+    | 'tva.column'
     | 'tva.itemHint'
     | 'tva.libraryHint'
+    | 'tva.lineLabel'
     | 'tva.off'
     | 'tva.on'
     | 'tva.planHint'
@@ -17759,7 +17760,6 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.receiving.fieldOtherCharges',
   'kitchen:ops.receiving.fieldReceivedOn',
   'kitchen:ops.receiving.fieldReceivedOnHint',
-  'kitchen:ops.receiving.fieldTax',
   'kitchen:ops.receiving.fieldVarianceNote',
   'kitchen:ops.receiving.findOrderLabel',
   'kitchen:ops.receiving.findOrderPlaceholder',
@@ -19864,8 +19864,10 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:tray.title',
   'kitchen:tva.chargeLabel',
   'kitchen:tva.chargeLabelNoRate',
+  'kitchen:tva.column',
   'kitchen:tva.itemHint',
   'kitchen:tva.libraryHint',
+  'kitchen:tva.lineLabel',
   'kitchen:tva.off',
   'kitchen:tva.on',
   'kitchen:tva.planHint',

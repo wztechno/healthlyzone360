@@ -50,6 +50,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property numeric-string|null $delivery_amount
  * @property numeric-string|null $other_charges_amount
  * @property numeric-string|null $invoice_total_amount
+ * @property numeric-string $tva_rate_percent the kitchen's TVA rate when this receipt was posted; late pricing reads this
  * @property CarbonImmutable|null $due_on
  * @property string $payment_status unpaid|paid|not_tracked
  * @property CarbonImmutable|null $paid_at
@@ -85,6 +86,7 @@ class GoodsReceipt extends BaseModel implements OrganisationScoped
             'delivery_amount' => 'decimal:6',
             'other_charges_amount' => 'decimal:6',
             'invoice_total_amount' => 'decimal:6',
+            'tva_rate_percent' => 'decimal:2',
         ];
     }
 

@@ -186,6 +186,14 @@ final readonly class Payables
             $total = bcadd($total, $line->line_total_amount ?? '0', self::MONEY_SCALE);
         }
 
+        // No invoice typed: what the invoice check would have expected — the goods less the
+        // discount, plus TVA, delivery and other charges. With none of them it is the goods.
+        $total = bcsub($total, $receipt->discount_amount ?? '0', self::MONEY_SCALE);
+
+        foreach ([$receipt->tax_amount, $receipt->delivery_amount, $receipt->other_charges_amount] as $charge) {
+            $total = bcadd($total, $charge ?? '0', self::MONEY_SCALE);
+        }
+
         return $total;
     }
 

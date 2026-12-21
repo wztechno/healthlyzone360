@@ -1115,7 +1115,6 @@
             "showCharges": "Add invoice charges",
             "hideCharges": "Hide invoice charges",
             "fieldDiscount": "Discount ({{currency}})",
-            "fieldTax": "Tax ({{currency}})",
             "fieldDelivery": "Delivery ({{currency}})",
             "fieldOtherCharges": "Other charges ({{currency}})",
             "fieldInvoiceTotal": "Invoice total ({{currency}})",
@@ -6163,6 +6162,8 @@
         "supplierLabel": "Supplier charges TVA",
         "supplierHint": "Ticks TVA on this ingredient’s receipt lines. A receipt can still change it line by line. TVA stays out of the cost.",
         "libraryHint": "A shared library ingredient: tick TVA on each receipt line instead.",
-        "row": "TVA ({{rate}} %)"
+        "row": "TVA ({{rate}} %)",
+        "column": "TVA",
+        "lineLabel": "TVA on {{item}}"
     }
 }

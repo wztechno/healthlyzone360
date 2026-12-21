@@ -66,6 +66,7 @@ const SHELVES: readonly StockItem[] = [
         backing: 'ingredient',
         isStocked: true,
         hasHistory: true,
+        tvaApplies: false,
     },
 ];
 

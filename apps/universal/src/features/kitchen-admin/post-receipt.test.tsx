@@ -21,6 +21,7 @@ import { useRouter } from 'expo-router';
 
 import { TEST_BRANCH_ID, kitchenManagerSession } from '../../testing/session-fixtures.ts';
 import { renderStubScreen } from '../../testing/stub-screen.tsx';
+import { stockItemLinesToReceiptInputs } from './ops-line-editor.tsx';
 import { PostReceiptScreen } from './screens/post-receipt-screen.tsx';
 
 /**
@@ -152,6 +153,7 @@ function shelf(id: StockItemId, code: string, nameEn: string, unitCode: string):
         backing: 'ingredient',
         isStocked: true,
         hasHistory: true,
+        tvaApplies: false,
     };
 }
 
@@ -261,6 +263,29 @@ const ISSUES = 'kitchen-post-receipt-screen-issues-errors';
  * The market purchase
  * ---------------------------------------------------------------------------------------------- */
 
+describe('post a goods receipt — the payload builder', () => {
+    const tvaOn = (stockItemId: string) => stockItemId === String(CHICKEN);
+
+    it('sends every line its TVA tick, an explicit false included', () => {
+        const inputs = stockItemLinesToReceiptInputs(
+            [
+                { key: 'a', stockItemId: String(CHICKEN), quantity: '2', unitPrice: '3' },
+                { key: 'b', stockItemId: String(CHICKEN), quantity: '1', tva: false },
+                { key: 'c', stockItemId: String(OIL), quantity: '4' },
+                { key: 'd', stockItemId: String(OIL), quantity: '4', tva: true },
+            ],
+            'USD',
+            tvaOn,
+        );
+
+        expect(inputs.map((input) => input.tva)).toEqual([true, false, false, true]);
+        // `false` is a value on the wire, not an absence the server would fill with its default.
+        expect(inputs[1]).toHaveProperty('tva', false);
+        expect(inputs[0]).toMatchObject({ unitPriceAmount: 3, costCurrencyCode: 'USD' });
+        expect(inputs[0]).not.toHaveProperty('taxAmount');
+    });
+});
+
 describe('post a goods receipt — a market purchase', () => {
     it('names what stops the post on press, then posts exactly the rows on screen', async () => {
         const posted: PostGoodsReceiptRequest[] = [];
@@ -312,6 +337,8 @@ describe('post a goods receipt — a market purchase', () => {
                     unitId: KG,
                     unitPriceAmount: 2.1,
                     costCurrencyCode: 'USD',
+                    // The shelf's own switch is off, and the tick is still sent.
+                    tva: false,
                 },
             ],
         });

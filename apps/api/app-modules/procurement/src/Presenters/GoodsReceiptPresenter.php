@@ -71,7 +71,10 @@ final class GoodsReceiptPresenter
             'currency_code' => $showCosts ? $currency : null,
             'receipt_total_amount' => $total,
             'discount_amount' => $this->money($receipt->discount_amount, $showCosts),
+            // The receipt's TVA: the sum of its lines' TVA, or a typed figure on a receipt
+            // posted before TVA was computed per line.
             'tax_amount' => $this->money($receipt->tax_amount, $showCosts),
+            'tva_rate_percent' => $this->money((string) $receipt->tva_rate_percent, $showCosts),
             'delivery_amount' => $this->money($receipt->delivery_amount, $showCosts),
             'other_charges_amount' => $this->money($receipt->other_charges_amount, $showCosts),
             'invoice_total_amount' => $this->money($receipt->invoice_total_amount, $showCosts),
@@ -212,6 +215,9 @@ final class GoodsReceiptPresenter
             // somebody's attention is not the same question as what it cost.
             'costed_at' => $line->costed_at?->toIso8601String(),
             'valuation_pending_fx' => $line->valuation_pending_fx,
+            // The tick is what the paper says, not what it cost: never redacted. Its amount is.
+            'tva_applies' => $line->tva_applies,
+            'tva_amount' => $this->money((string) $line->tva_amount, $showCosts),
         ] + $this->traceability($line);
     }
 

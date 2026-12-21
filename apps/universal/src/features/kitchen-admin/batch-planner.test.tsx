@@ -401,6 +401,7 @@ const BURGHUL_SHELF: StockItem = {
     backing: 'ingredient',
     isStocked: true,
     hasHistory: true,
+    tvaApplies: false,
 };
 
 const BURGHUL_LEVEL: StockLevel = {

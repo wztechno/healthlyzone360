@@ -6025,6 +6025,12 @@ export type StockItem = {
      * It has moved at least once — received, adjusted, wasted or consumed.
      */
     has_history: boolean;
+    /**
+     * A receipt line's default TVA tick: the ingredient's own switch, false
+     * for a shelf with no ingredient. A receipt line may override it.
+     *
+     */
+    tva_applies: boolean;
 };
 
 export type StockItemCollection = {
@@ -7272,6 +7278,21 @@ export type GoodsReceiptLine = {
      */
     valuation_pending_fx: boolean;
     /**
+     * The supplier charged TVA on this line. Stored whether or not the line
+     * is priced, so late pricing reads the tick ticked at receiving. Never
+     * redacted.
+     *
+     */
+    tva_applies: boolean;
+    /**
+     * This line's TVA in major units: the line total less its share of the
+     * header discount, times the receipt's `tva_rate_percent`, rounded to
+     * the currency's minor units. 0 until priced; null when redacted. Never
+     * part of the line's cost — the kitchen reclaims it.
+     *
+     */
+    tva_amount: string | null;
+    /**
      * The product scanned at receiving, GTIN-14 normal form (ingredient
      * barcodes). Several brands can map to one shelf, so it is kept per line.
      *
@@ -7366,7 +7387,19 @@ export type GoodsReceipt = {
      */
     receipt_total_amount: string | null;
     discount_amount: string | null;
+    /**
+     * The receipt's TVA: Σ the lines' `tva_amount`, or null when no priced
+     * line carries TVA. A receipt posted before TVA per line keeps the
+     * figure that was typed.
+     *
+     */
     tax_amount: string | null;
+    /**
+     * The kitchen's TVA rate when the receipt was posted, which late
+     * pricing uses. Null when redacted.
+     *
+     */
+    tva_rate_percent: string | null;
     delivery_amount: string | null;
     other_charges_amount: string | null;
     /**
@@ -7587,6 +7620,13 @@ export type GoodsReceiptLineInput = {
     supplier_lot?: string | null;
     expires_on?: string | null;
     best_before_on?: string | null;
+    /**
+     * The supplier charged TVA on this line. Omitted or null, the stock
+     * item's ingredient decides (`StockItem.tva_applies`); an explicit
+     * `false` is kept.
+     *
+     */
+    tva?: boolean | null;
 };
 
 /**
@@ -7643,12 +7683,13 @@ export type PostGoodsReceiptRequest = {
      */
     purchase_order_id?: Uuid | null;
     discount_amount?: number | null;
-    tax_amount?: number | null;
     delivery_amount?: number | null;
     other_charges_amount?: number | null;
     /**
-     * When present it must equal `Σ line totals − discount + tax + delivery
-     * + other charges` (§3.6), else `422` naming the difference.
+     * When present it must equal `Σ line totals − discount + TVA + delivery
+     * + other charges` (§3.6), else `422` naming the difference and the
+     * TVA used. The TVA is computed from the lines' ticks, never sent; one
+     * minor unit per TVA line is allowed for the supplier's rounding.
      *
      */
     invoice_total_amount?: number | null;

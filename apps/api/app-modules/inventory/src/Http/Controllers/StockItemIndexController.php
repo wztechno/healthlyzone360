@@ -30,6 +30,9 @@ use Illuminate\Http\JsonResponse;
  * and `has_history` are published too, so a client can mark the difference rather
  * than relying on position alone.
  *
+ * **`tva_applies` is a receipt line's default TVA tick**: the ingredient's own
+ * switch, false for a shelf with no ingredient. A receipt line may override it.
+ *
  * Both flags are correlated subqueries rather than joins: a join to `stock_levels`
  * multiplies a row by its branches, and this list is per organisation, not per
  * branch — "does anything, anywhere, hold this" is the question a picker asks.
@@ -44,6 +47,7 @@ final class StockItemIndexController
             ->whereNull('merged_into_stock_item_id')
             ->selectRaw('exists (select 1 from stock_levels sl where sl.stock_item_id = stock_items.id and sl.quantity <> 0) as is_stocked')
             ->selectRaw('exists (select 1 from stock_movements sm where sm.stock_item_id = stock_items.id) as has_history')
+            ->selectRaw('coalesce((select i.tva_applies from ingredients i where i.id = stock_items.ingredient_id), false) as tva_applies')
             ->orderByRaw('is_stocked desc, has_history desc, name_en asc')
             ->get()
             ->map(fn (StockItem $item): array => [
@@ -56,6 +60,7 @@ final class StockItemIndexController
                 'backing' => $item->catalogue_item_id === null ? 'ingredient' : 'product',
                 'is_stocked' => (bool) $item->getAttribute('is_stocked'),
                 'has_history' => (bool) $item->getAttribute('has_history'),
+                'tva_applies' => (bool) $item->getAttribute('tva_applies'),
             ]);
 
         return ApiResponse::data(['stock_items' => $items]);

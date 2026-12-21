@@ -92,6 +92,11 @@ export interface StockItem {
     readonly isStocked: boolean;
     /** It has moved at least once — received, adjusted, wasted or consumed. */
     readonly hasHistory: boolean;
+    /**
+     * A receipt line's default TVA tick: the ingredient's "Supplier charges TVA" switch, `false`
+     * for a shelf with no ingredient. A receipt line may override it.
+     */
+    readonly tvaApplies: boolean;
 }
 
 /** One stock item's on-hand quantity at one branch, denormalised so a levels row needs no join. */
@@ -1114,6 +1119,13 @@ export interface GoodsReceiptLine extends ReceiptLineTraceability {
      * line is honestly incomplete rather than quietly wrong.
      */
     readonly valuationPendingFx: boolean;
+    /**
+     * The supplier charged TVA on this line — ticked at receiving and stored priced or not, so late
+     * pricing reads the same tick. Not money, never redacted.
+     */
+    readonly tvaApplies: boolean;
+    /** This line's TVA, major units; `'0.000000'` until priced, `null` when redacted. */
+    readonly tvaAmount: string | null;
 }
 
 /**
@@ -1170,7 +1182,13 @@ export interface GoodsReceipt {
     readonly receiptTotalAmount: string | null;
     /** Sent positive and subtracted by the arithmetic; the sign convention lives server-side. */
     readonly discountAmount: string | null;
+    /**
+     * The receipt's TVA — Σ the lines' {@link GoodsReceiptLine.tvaAmount}, computed by the server
+     * (a receipt posted before TVA per line keeps the figure that was typed). `null` with none.
+     */
     readonly taxAmount: string | null;
+    /** The kitchen's TVA rate when the receipt was posted, e.g. `'11.00'`; `null` when redacted. */
+    readonly tvaRatePercent: string | null;
     readonly deliveryAmount: string | null;
     readonly otherChargesAmount: string | null;
     /** What the supplier invoiced in total, when it is known. */
@@ -1329,6 +1347,12 @@ export interface GoodsReceiptLineInput {
     readonly supplierLot?: string | null | undefined;
     readonly expiresOn?: string | null | undefined;
     readonly bestBeforeOn?: string | null | undefined;
+    /**
+     * The supplier charged TVA on this line. Always sent — the stock item's
+     * {@link StockItem.tvaApplies} when nobody changed the tick — so an explicit `false` on a TVA
+     * ingredient is never lost to the server's default.
+     */
+    readonly tva: boolean;
 }
 
 export interface PostGoodsReceiptRequest {
@@ -1361,12 +1385,12 @@ export interface PostGoodsReceiptRequest {
     readonly purchaseOrderId?: PurchaseOrderId | null | undefined;
     /** Sent **positive** and subtracted by the arithmetic — the sign convention lives server-side. */
     readonly discountAmount?: number | null | undefined;
-    readonly taxAmount?: number | null | undefined;
     readonly deliveryAmount?: number | null | undefined;
     readonly otherChargesAmount?: number | null | undefined;
     /**
-     * When sent it must equal `Σ line totals − discount + tax + delivery + other charges`, else the
-     * post is refused with the difference named.
+     * When sent it must equal `Σ line totals − discount + TVA + delivery + other charges`, else the
+     * post is refused with the difference named. The TVA is the server's, from the lines' ticks —
+     * there is no tax field to send — and one minor unit per TVA line is allowed for rounding.
      */
     readonly invoiceTotalAmount?: number | null | undefined;
     /**

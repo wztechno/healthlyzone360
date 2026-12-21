@@ -30,8 +30,10 @@ use RuntimeException;
  * procurement plan already states in §3.6 — "header charges are reported separately
  * from item spend and do not change an item's last unit price unless a future
  * landed-cost allocation feature explicitly distributes them". This is not that
- * feature. Folding tax into an ingredient's cost would also be wrong wherever input
- * VAT is recoverable, and nothing in this system records whether it is.
+ * feature. TVA stays out on purpose: the kitchen is TVA-registered and reclaims the
+ * TVA it pays suppliers (owner decision, 2026-12-21), so it is not part of what an
+ * ingredient costs. It is recorded per receipt line (`tva_amount`) and summed into
+ * the header `tax_amount`, never into `line_total_amount`.
  *
  * ## The business date, not the instant
  *

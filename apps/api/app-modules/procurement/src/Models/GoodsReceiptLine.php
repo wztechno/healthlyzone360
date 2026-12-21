@@ -41,6 +41,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property numeric-string|null $price_variance_percent this price against it; null when they cannot be compared
  * @property CarbonImmutable|null $costed_at null means the costing path has not run for this line (§3.6)
  * @property bool $valuation_pending_fx
+ * @property bool $tva_applies the supplier charged TVA on this line; stored priced or not
+ * @property numeric-string $tva_amount this line's TVA, major units; 0 until the line is priced
  * @property string|null $gtin the product scanned at receiving, fourteen digits
  * @property string|null $supplier_lot GS1 AI (10)
  * @property CarbonImmutable|null $expires_on GS1 AI (17)
@@ -61,6 +63,8 @@ class GoodsReceiptLine extends BaseModel
             'price_variance_percent' => 'decimal:2',
             'costed_at' => 'immutable_datetime',
             'valuation_pending_fx' => 'boolean',
+            'tva_applies' => 'boolean',
+            'tva_amount' => 'decimal:6',
             'expires_on' => 'immutable_date',
             'best_before_on' => 'immutable_date',
         ];

@@ -49,6 +49,7 @@ function stockItem(ordinal: number, overrides: Partial<StockItem> = {}): StockIt
         backing: 'ingredient',
         isStocked: false,
         hasHistory: false,
+        tvaApplies: false,
         ...overrides,
     };
 }

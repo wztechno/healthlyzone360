@@ -11,10 +11,12 @@ import {
     exceedsOutstanding,
     fallsShort,
     initialLines,
+    lineTva,
     lotIsReadable,
     readAmount,
     readQuantity,
     readiness,
+    receiptTva,
     toReceiptPayload,
     todayIsoDate,
 } from './receive-delivery-model.ts';
@@ -98,7 +100,6 @@ const HEADER: ReceiveHeaderDraft = {
     supplierInvoiceRef: '',
     invoiceDate: '',
     discountAmount: '',
-    taxAmount: '',
     deliveryAmount: '',
     otherChargesAmount: '',
     invoiceTotalAmount: '',
@@ -267,6 +268,7 @@ describe('toReceiptPayload', () => {
             currencyCode: 'USD',
             header: HEADER,
             confirmations: NO_CONFIRMATIONS,
+            tvaDefault: () => false,
         });
 
         expect(payload.lines).toHaveLength(1);
@@ -289,6 +291,7 @@ describe('toReceiptPayload', () => {
             currencyCode: 'USD',
             header: { ...HEADER, deliveryAmount: '3', invoiceTotalAmount: '18' },
             confirmations: { ...NO_CONFIRMATIONS, closeShort: true, closeShortReason: 'Done.' },
+            tvaDefault: () => false,
         });
 
         expect(payload.lines[0]?.unitPriceAmount).toBe(2.5);
@@ -296,10 +299,73 @@ describe('toReceiptPayload', () => {
         expect(payload.deliveryAmount).toBe(3);
         expect(payload.invoiceTotalAmount).toBe(18);
         // Absent rather than an empty string: the server treats presence as meaning.
-        expect(payload.taxAmount).toBeUndefined();
         expect(payload.supplierInvoiceRef).toBeNull();
+        // There is no tax to type: the server works the TVA out from the lines' ticks.
+        expect(payload).not.toHaveProperty('taxAmount');
         expect(payload.closeShort).toBe(true);
         expect(payload.closeShortReason).toBe('Done.');
+    });
+});
+
+describe('TVA', () => {
+    const tvaContext = (tvaDefault: (stockItemId: string) => boolean) => ({
+        branchId: BRANCH,
+        supplierId: String(SUPPLIER),
+        purchaseOrderId: String(ORDER),
+        currencyCode: 'USD',
+        header: HEADER,
+        confirmations: NO_CONFIRMATIONS,
+        tvaDefault,
+    });
+
+    it("sends every line its tick — the stock item's, or an explicit false over it", () => {
+        const [line] = initialLines(order());
+        const followed = toReceiptPayload(
+            [{ ...line!, quantity: '6' }],
+            tvaContext(() => true),
+        );
+        const unticked = toReceiptPayload(
+            [{ ...line!, quantity: '6', tva: false }],
+            tvaContext(() => true),
+        );
+
+        expect(followed.lines[0]?.tva).toBe(true);
+        // Present and false, never dropped: absent would let the server tick it again.
+        expect(unticked.lines[0]).toHaveProperty('tva', false);
+    });
+
+    it('follows the item until somebody ticks, and a row with no item has none', () => {
+        expect(lineTva({ stockItemId: 'a' }, () => true)).toBe(true);
+        expect(lineTva({ stockItemId: 'a', tva: false }, () => true)).toBe(false);
+        expect(lineTva({ stockItemId: null }, () => true)).toBe(false);
+    });
+
+    it('takes TVA on ticked priced lines at the rate, after the discount shared by line totals', () => {
+        // 45 of goods less 4.5 keeps 90 % of each line: 9 and 27 at 11 % → 0.99 and 2.97.
+        const shared = receiptTva(
+            [
+                { lineTotal: 10, tva: true },
+                { lineTotal: 30, tva: true },
+                { lineTotal: 5, tva: false },
+                { lineTotal: null, tva: true },
+            ],
+            4.5,
+            11,
+        );
+        // The unticked line takes its share of the discount too; the unpriced one has no total.
+        expect(shared.lines).toEqual([0.99, 2.97, 0, 0]);
+        expect(shared.total).toBe(3.96);
+    });
+
+    it('rounds half up to the currency, as the server does', () => {
+        // 2.05 × 10 % = 0.205 → 0.21 (a float reads it 0.20499…).
+        expect(receiptTva([{ lineTotal: 2.05, tva: true }], 0, 10).total).toBe(0.21);
+        expect(receiptTva([{ lineTotal: 20, tva: true }], 0, 11).total).toBe(2.2);
+        // A whole-unit currency rounds to the unit.
+        expect(receiptTva([{ lineTotal: 150_000, tva: true }], 0, 11, 0).total).toBe(16_500);
+        // No rate, no TVA; a discount past the goods leaves nothing to tax.
+        expect(receiptTva([{ lineTotal: 20, tva: true }], 0, 0).total).toBe(0);
+        expect(receiptTva([{ lineTotal: 20, tva: true }], 25, 11).total).toBe(0);
     });
 });
 
@@ -524,6 +590,7 @@ describe('scanning a delivery (ingredient barcodes)', () => {
             currencyCode: 'USD',
             header: HEADER,
             confirmations: NO_CONFIRMATIONS,
+            tvaDefault: () => false,
         });
 
         expect(payload.lines[0]).toMatchObject({

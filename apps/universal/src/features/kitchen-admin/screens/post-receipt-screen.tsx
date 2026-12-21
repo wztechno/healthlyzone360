@@ -52,11 +52,14 @@ import {
     useStockItemsQuery,
     useSuppliersQuery,
 } from '../../../data/kitchen-ops-hooks.ts';
+import { useKitchenServiceSettingsQuery } from '../../../data/staff-alerts-hooks.ts';
 import {
     applyScan,
     exceedsOutstanding,
+    lineTva,
     lotCheckPending,
     lotIsReadable,
+    receiptTva,
 } from '../receive-delivery-model.ts';
 import type { ScannedPack } from '../receive-delivery-model.ts';
 import { ReceiveLineTrace } from '../receive-line-trace.tsx';
@@ -78,6 +81,7 @@ import {
     emptyStockItemLine,
     stockItemLineFieldId,
     stockItemLineWellFormed,
+    stockItemLineTotal,
     stockItemLinesToReceiptInputs,
     stockItemLinesTotal,
 } from '../ops-line-editor.tsx';
@@ -281,6 +285,8 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
     const suppliers = useSuppliersQuery();
     const stockItems = useStockItemsQuery();
     const reference = useProcurementReferenceQuery();
+    // The kitchen's TVA rate, for the receipt's TVA figure — never a number of our own.
+    const tvaRate = useKitchenServiceSettingsQuery().data?.tvaRatePercent;
     const orders = useReceivableOrdersQuery(branchId);
     const postReceipt = usePostGoodsReceiptMutation();
     const guard = useUnsavedGuard({ message: t('kitchen:unsaved.browserPrompt') });
@@ -421,12 +427,23 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
     }, [referenceData]);
 
     const itemById = useMemo(() => {
-        const map = new Map<string, { readonly unitCode: string; readonly name: string }>();
+        const map = new Map<
+            string,
+            { readonly unitCode: string; readonly name: string; readonly tvaApplies: boolean }
+        >();
         for (const item of stockItems.data ?? []) {
-            map.set(String(item.id), { unitCode: item.unitCode, name: item.nameEn });
+            map.set(String(item.id), {
+                unitCode: item.unitCode,
+                name: item.nameEn,
+                tvaApplies: item.tvaApplies,
+            });
         }
         return map;
     }, [stockItems.data]);
+
+    /** A line's TVA tick until somebody changes it: its ingredient's own switch. */
+    const tvaDefault = (stockItemId: string): boolean =>
+        itemById.get(stockItemId)?.tvaApplies ?? false;
 
     function itemOwnUnitCode(stockItemId: string | null): string | null {
         if (stockItemId === null) return null;
@@ -878,6 +895,18 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
         ? risingLines.filter((line) => readAmount(line.unitPrice ?? '') === null).length
         : 0;
     const receiptTotal = stockItemLinesTotal(lines);
+    // No discount on this page: the TVA is each ticked priced line's own, at the kitchen's rate.
+    const tvaTotal =
+        tvaRate === undefined
+            ? null
+            : receiptTva(
+                  lines.map((line) => ({
+                      lineTotal: stockItemLineTotal(line),
+                      tva: lineTva(line, tvaDefault),
+                  })),
+                  0,
+                  Number(tvaRate),
+              ).total;
     const branchName = useMemo(() => {
         if (access.branch === undefined) return null;
         for (const membership of me?.memberships ?? []) {
@@ -1014,25 +1043,32 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
                           varianceNote: needsVarianceNote ? trimmedOrNull(varianceNote) : null,
                       }
                     : {}),
-                lines: stockItemLinesToReceiptInputs(lines, currencyCode).map((line) => ({
-                    stockItemId: StockItemId.unsafe(line.stockItemId),
-                    quantity: line.quantity,
-                    ...(line.unitId === undefined ? {} : { unitId: line.unitId }),
-                    ...(line.purchaseOrderLineId === undefined
-                        ? {}
-                        : { purchaseOrderLineId: line.purchaseOrderLineId }),
-                    ...(line.unitPriceAmount === undefined
-                        ? {}
-                        : {
-                              unitPriceAmount: line.unitPriceAmount,
-                              costCurrencyCode: line.costCurrencyCode,
-                          }),
-                    // What was scanned or typed off the pack, each only when set.
-                    ...(line.gtin === undefined ? {} : { gtin: line.gtin }),
-                    ...(line.supplierLot === undefined ? {} : { supplierLot: line.supplierLot }),
-                    ...(line.expiresOn === undefined ? {} : { expiresOn: line.expiresOn }),
-                    ...(line.bestBeforeOn === undefined ? {} : { bestBeforeOn: line.bestBeforeOn }),
-                })),
+                lines: stockItemLinesToReceiptInputs(lines, currencyCode, tvaDefault).map(
+                    (line) => ({
+                        stockItemId: StockItemId.unsafe(line.stockItemId),
+                        quantity: line.quantity,
+                        ...(line.unitId === undefined ? {} : { unitId: line.unitId }),
+                        ...(line.purchaseOrderLineId === undefined
+                            ? {}
+                            : { purchaseOrderLineId: line.purchaseOrderLineId }),
+                        ...(line.unitPriceAmount === undefined
+                            ? {}
+                            : {
+                                  unitPriceAmount: line.unitPriceAmount,
+                                  costCurrencyCode: line.costCurrencyCode,
+                              }),
+                        // What was scanned or typed off the pack, each only when set.
+                        ...(line.gtin === undefined ? {} : { gtin: line.gtin }),
+                        ...(line.supplierLot === undefined
+                            ? {}
+                            : { supplierLot: line.supplierLot }),
+                        ...(line.expiresOn === undefined ? {} : { expiresOn: line.expiresOn }),
+                        ...(line.bestBeforeOn === undefined
+                            ? {}
+                            : { bestBeforeOn: line.bestBeforeOn }),
+                        tva: line.tva,
+                    }),
+                ),
             },
             {
                 onSuccess: () => {
@@ -1530,6 +1566,8 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
                                         formatMoney={formatAmount}
                                         priceNoteFor={priceNoteFor}
                                         issues={shownLineIssues}
+                                        tvaLabel={t('kitchen:tva.column')}
+                                        tvaDefault={tvaDefault}
                                         rowNote={(line) =>
                                             !traceOpen || line.stockItemId === null ? null : (
                                                 <View
@@ -1647,6 +1685,26 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
                                                     label: t('kitchen:ops.procurement.columnLines'),
                                                     value: formatter.formatNumber(lines.length),
                                                 },
+                                                // Worked out from the ticked lines, never typed.
+                                                ...(canViewCosts
+                                                    ? [
+                                                          {
+                                                              key: 'tva',
+                                                              label:
+                                                                  tvaRate === undefined
+                                                                      ? t('kitchen:tva.column')
+                                                                      : t('kitchen:tva.row', {
+                                                                            rate: formatter.formatNumber(
+                                                                                Number(tvaRate),
+                                                                            ),
+                                                                        }),
+                                                              value:
+                                                                  tvaTotal === null
+                                                                      ? '—'
+                                                                      : `${formatAmount(tvaTotal)} ${RECEIPT_CURRENCY}`,
+                                                          },
+                                                      ]
+                                                    : []),
                                             ]}
                                             total={
                                                 canViewCosts

@@ -1,10 +1,22 @@
-import { Button, DataTable, Icon, IconButton, QuantityInput, Select, Stack, TableCellTextContext, Text, useSummariseFields } from '@healthy360/design-system';
+import {
+    Button,
+    Checkbox,
+    DataTable,
+    Icon,
+    IconButton,
+    QuantityInput,
+    Select,
+    Stack,
+    TableCellTextContext,
+    Text,
+    useSummariseFields,
+} from '@healthy360/design-system';
 import type { DataListColumn, SelectOption } from '@healthy360/design-system';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
-import { traceInput } from './receive-delivery-model.ts';
+import { lineTva, traceInput } from './receive-delivery-model.ts';
 import type { ScanTrace } from './receive-delivery-model.ts';
 
 /**
@@ -33,6 +45,8 @@ export interface StockItemLineDraft extends ScanTrace {
     readonly purchaseOrderLineId?: string | null;
     /** What that order line still had to come, as the server said it — read, never recomputed. */
     readonly outstandingQuantity?: string;
+    /** The line's TVA tick; left unset it follows the stock item ({@link lineTva}). */
+    readonly tva?: boolean | undefined;
 }
 
 export function emptyStockItemLine(key: string): StockItemLineDraft {
@@ -120,6 +134,12 @@ export interface StockItemLineEditorProps {
     readonly issues?: ReadonlyMap<string, Partial<Record<StockItemLineField, string>>> | undefined;
     /** Drawn under a row across the table — a receipt line's lots and dates. */
     readonly rowNote?: ((line: StockItemLineDraft) => ReactNode) | undefined;
+    /**
+     * When set, each row carries a TVA tick in a column of its own, starting from the stock item's
+     * own switch (`tvaDefault`). Not money: shown with or without the cost permission.
+     */
+    readonly tvaLabel?: string | undefined;
+    readonly tvaDefault?: ((stockItemId: string) => boolean) | undefined;
 }
 
 /**
@@ -177,6 +197,8 @@ export function StockItemLineEditor({
     priceNoteFor,
     issues,
     rowNote,
+    tvaLabel,
+    tvaDefault,
 }: StockItemLineEditorProps) {
     const { t } = useTranslation();
 
@@ -285,6 +307,8 @@ export function StockItemLineEditor({
                         onChange={(value) => {
                             updateLine(line.key, {
                                 stockItemId: value,
+                                // Another item, another supplier switch: the tick follows it again.
+                                tva: undefined,
                                 // Default the purchase unit to the newly chosen item's own unit; the
                                 // picker (when there are alternatives) can still change it.
                                 ...(withUnit
@@ -411,6 +435,29 @@ export function StockItemLineEditor({
         );
     }
 
+    if (tvaLabel !== undefined && tvaDefault !== undefined) {
+        columns.push({
+            key: 'tva',
+            label: tvaLabel,
+            width: 56,
+            priority: 88,
+            grow: false,
+            render: (line) =>
+                cell(
+                    <Checkbox
+                        testID={`${rowTestId(line)}-tva`}
+                        label={rowFieldLabel(tvaLabel, position(line))}
+                        labelHidden
+                        checked={lineTva(line, tvaDefault)}
+                        disabled={line.stockItemId === null}
+                        onChange={(next) => {
+                            updateLine(line.key, { tva: next });
+                        }}
+                    />,
+                ),
+        });
+    }
+
     columns.push({
         key: 'remove',
         label: removeLabel,
@@ -535,7 +582,8 @@ export function stockItemLinesToInputs(
 /**
  * Maps drafts to `GoodsReceiptLineInput`s (INV1.1): the shared `stockItemId`/`quantity`, the
  * purchase `unitId` whenever the line resolved one, the order line it delivers against when it has
- * one, plus an optional `unitPriceAmount` and its `costCurrencyCode`.
+ * one, plus an optional `unitPriceAmount` and its `costCurrencyCode`, and always its TVA tick —
+ * `false` included, so a TVA ingredient bought without TVA is never lost to the server's default.
  *
  * The `unitId` is sent whenever it is known — the picker's value or the item's own default — so a
  * quantity is booked against the unit it was entered in rather than silently assumed to be the
@@ -546,6 +594,7 @@ export function stockItemLinesToInputs(
 export function stockItemLinesToReceiptInputs(
     lines: readonly StockItemLineDraft[],
     currencyCode: string | null,
+    tvaDefault: (stockItemId: string) => boolean,
 ): readonly {
     stockItemId: string;
     quantity: number;
@@ -557,6 +606,7 @@ export function stockItemLinesToReceiptInputs(
     supplierLot?: string;
     expiresOn?: string;
     bestBeforeOn?: string;
+    tva: boolean;
 }[] {
     return lines
         .filter((line) => line.stockItemId !== null && line.quantity.trim() !== '')
@@ -573,6 +623,7 @@ export function stockItemLinesToReceiptInputs(
                 ...(orderLineId === null ? {} : { purchaseOrderLineId: orderLineId }),
                 ...(priced ? { unitPriceAmount: price, costCurrencyCode: currencyCode } : {}),
                 ...traceInput(line),
+                tva: lineTva(line, tvaDefault),
             };
         });
 }

@@ -1946,6 +1946,7 @@ describe('the ingredient editor', () => {
                             backing: 'ingredient',
                             isStocked: true,
                             hasHistory: true,
+                            tvaApplies: false,
                         },
                     ],
                     listItemLatestPurchases: async () => [

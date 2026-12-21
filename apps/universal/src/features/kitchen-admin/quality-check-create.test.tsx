@@ -79,6 +79,7 @@ function shelf(id: StockItemId, nameEn: string): StockItem {
         backing: 'ingredient',
         isStocked: true,
         hasHistory: true,
+        tvaApplies: false,
     };
 }
 
@@ -112,6 +113,7 @@ function receipt(
         receiptTotalAmount: null,
         discountAmount: null,
         taxAmount: null,
+        tvaRatePercent: null,
         deliveryAmount: null,
         otherChargesAmount: null,
         invoiceTotalAmount: null,
@@ -129,6 +131,8 @@ function receipt(
             priceVariancePercent: null,
             costedAt: null,
             valuationPendingFx: false,
+            tvaApplies: false,
+            tvaAmount: null,
             gtin: null,
             supplierLot: null,
             expiresOn: null,

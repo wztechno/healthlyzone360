@@ -67,6 +67,15 @@ use RuntimeException;
  * exchange-rate-blocked line into the valuation currency, and telling them their
  * receipt has two currencies answers a question they did not ask.
  *
+ * ## TVA from what was stored, never from today
+ *
+ * Each newly priced line takes its TVA from the tick stored on it when the
+ * receipt was posted and the rate stored on the receipt — never the kitchen's
+ * current rate or the ingredient's current switch, either of which may have
+ * changed since. Every priced line is recomputed, because a header discount is
+ * shared across the priced lines and its shares move as more are priced, and the
+ * header `tax_amount` is summed again ({@see ReceiptTva}).
+ *
  * Gated by `inventory.view_costs_organisation` at the route: entering a price
  * off a delivery note is a warehouse job, but going back over the money
  * afterwards is the cost holder's (§5).
@@ -85,6 +94,7 @@ final readonly class ReceiptPriceCompletionService
         private AuditRecorder $audit,
         private TenantContext $context,
         private ReceiptPriceControl $priceControl,
+        private ReceiptTva $tva,
     ) {}
 
     /**
@@ -166,6 +176,8 @@ final readonly class ReceiptPriceCompletionService
                     $pendingCount++;
                 }
             }
+
+            $this->applyTva($receipt, $existing, $currency);
 
             $this->priceControl->review($receipt);
 
@@ -295,6 +307,40 @@ final readonly class ReceiptPriceCompletionService
     }
 
     /* ── derived state ───────────────────────────────────────────────────── */
+
+    /**
+     * Every priced line's TVA and the header sum, from the stored ticks and rate. A
+     * receipt with no ticked priced line keeps its header as it is.
+     *
+     * @param  Collection<string, GoodsReceiptLine>  $existing
+     */
+    private function applyTva(GoodsReceipt $receipt, Collection $existing, string $currency): void
+    {
+        $lines = $existing->values();
+
+        $tva = $this->tva->compute(
+            $lines->map(static fn (GoodsReceiptLine $line): array => [
+                'line_total_amount' => $line->line_total_amount,
+                'tva_applies' => $line->tva_applies,
+            ])->all(),
+            $receipt->discount_amount ?? '0',
+            (string) $receipt->tva_rate_percent,
+            $currency,
+        );
+
+        if ($tva['tax_amount'] === null) {
+            return;
+        }
+
+        foreach ($lines as $position => $line) {
+            if (bccomp((string) $line->tva_amount, $tva['lines'][$position], self::MONEY_SCALE) !== 0) {
+                $line->tva_amount = $tva['lines'][$position];
+                $line->save();
+            }
+        }
+
+        $receipt->tax_amount = $tva['tax_amount'];
+    }
 
     /**
      * Re-read `cost_status` from the lines as they now stand.

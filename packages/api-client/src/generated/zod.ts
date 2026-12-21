@@ -3913,7 +3913,8 @@ export const zStockItem = z.object({
     catalogue_item_id: zUuid.nullable(),
     backing: z.enum(['ingredient', 'product']),
     is_stocked: z.boolean(),
-    has_history: z.boolean()
+    has_history: z.boolean(),
+    tva_applies: z.boolean()
 });
 
 export const zStockItemCollection = z.object({
@@ -4770,6 +4771,8 @@ export const zGoodsReceiptLine = z.object({
     price_variance_percent: z.string().nullable(),
     costed_at: z.iso.datetime({ offset: true }).nullable(),
     valuation_pending_fx: z.boolean(),
+    tva_applies: z.boolean(),
+    tva_amount: z.string().nullable(),
     gtin: z.string().regex(/^[0-9]{14}$/).nullable(),
     supplier_lot: z.string().max(20).nullable(),
     expires_on: z.iso.date().nullable(),
@@ -4938,6 +4941,7 @@ export const zGoodsReceipt = z.object({
     receipt_total_amount: z.string().nullable(),
     discount_amount: z.string().nullable(),
     tax_amount: z.string().nullable(),
+    tva_rate_percent: z.string().nullable(),
     delivery_amount: z.string().nullable(),
     other_charges_amount: z.string().nullable(),
     invoice_total_amount: z.string().nullable(),
@@ -5040,7 +5044,8 @@ export const zGoodsReceiptLineInput = z.object({
     gtin: z.string().regex(/^[0-9]{14}$/).nullish(),
     supplier_lot: z.string().max(20).nullish(),
     expires_on: z.iso.date().nullish(),
-    best_before_on: z.iso.date().nullish()
+    best_before_on: z.iso.date().nullish(),
+    tva: z.boolean().nullish()
 });
 
 /**
@@ -5065,7 +5070,6 @@ export const zPostGoodsReceiptRequest = z.object({
     variance_note: z.string().max(255).nullish(),
     purchase_order_id: zUuid.nullish(),
     discount_amount: z.number().gte(0).nullish(),
-    tax_amount: z.number().gte(0).nullish(),
     delivery_amount: z.number().gte(0).nullish(),
     other_charges_amount: z.number().gte(0).nullish(),
     invoice_total_amount: z.number().gte(0).nullish(),
