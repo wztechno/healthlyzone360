@@ -8155,6 +8155,18 @@ export type MonthlyCostReportRow = {
      */
     courier_expense_amount: string;
     /**
+     * Sales TVA — Σ order TVA over the same confirmed/fulfilled orders and `confirmed_at` month as revenue, converted from minor to major units. Refunds are not taken off.
+     */
+    sales_tva_amount: string;
+    /**
+     * Purchase TVA — Σ goods-receipt TVA (`tax_amount`) over the same `received_on` month as `spend_amount`, major units.
+     */
+    purchase_tva_amount: string;
+    /**
+     * Net TVA before refunds — `sales_tva_amount` minus `purchase_tva_amount`, major units. Negative when the month's purchases carried more TVA than its sales.
+     */
+    net_tva_amount: string;
+    /**
      * Revenue minus COGS, major units; null when `is_margin_withheld`.
      */
     gross_margin_amount: string | null;

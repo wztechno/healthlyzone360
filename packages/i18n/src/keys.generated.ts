@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11179 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11182 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -5469,11 +5469,14 @@ export interface NamespaceKeys {
     | 'ops.costReport.columnMargin'
     | 'ops.costReport.columnMarginPercent'
     | 'ops.costReport.columnMonth'
+    | 'ops.costReport.columnNetTva'
     | 'ops.costReport.columnProductionConsumption'
     | 'ops.costReport.columnProductionWaste'
     | 'ops.costReport.columnProductionYield'
+    | 'ops.costReport.columnPurchaseTva'
     | 'ops.costReport.columnRefunds'
     | 'ops.costReport.columnRevenue'
+    | 'ops.costReport.columnSalesTva'
     | 'ops.costReport.columnSpend'
     | 'ops.costReport.currencyLabel'
     | 'ops.costReport.dataQualityBody'
@@ -16666,11 +16669,14 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.costReport.columnMargin',
   'kitchen:ops.costReport.columnMarginPercent',
   'kitchen:ops.costReport.columnMonth',
+  'kitchen:ops.costReport.columnNetTva',
   'kitchen:ops.costReport.columnProductionConsumption',
   'kitchen:ops.costReport.columnProductionWaste',
   'kitchen:ops.costReport.columnProductionYield',
+  'kitchen:ops.costReport.columnPurchaseTva',
   'kitchen:ops.costReport.columnRefunds',
   'kitchen:ops.costReport.columnRevenue',
+  'kitchen:ops.costReport.columnSalesTva',
   'kitchen:ops.costReport.columnSpend',
   'kitchen:ops.costReport.currencyLabel',
   'kitchen:ops.costReport.dataQualityBody',

@@ -305,6 +305,9 @@ function costRow(overrides: Partial<MonthlyCostReportRow> = {}): MonthlyCostRepo
         revenueAmount: '2000.00',
         refundsAmount: '0.00',
         courierExpenseAmount: '0.00',
+        salesTvaAmount: '220.00',
+        purchaseTvaAmount: '132.00',
+        netTvaAmount: '88.00',
         grossMarginAmount: '1200.00',
         grossMarginPercent: '60.0',
         isMarginWithheld: false,
@@ -869,6 +872,17 @@ describe('the cost report', () => {
             routerMock.__set({ params: { month: '2026-08' } });
         });
         await untilVisible('kitchen-cost-report-window');
+        // TVA owed, in the month's record: sales, purchases, and the net before refunds.
+        expect(
+            screen.getByTestId('kitchen-cost-report-window-field-salesTva-value'),
+        ).toHaveTextContent('220.00 USD');
+        expect(
+            screen.getByTestId('kitchen-cost-report-window-field-purchaseTva-value'),
+        ).toHaveTextContent('132.00 USD');
+        expect(
+            screen.getByTestId('kitchen-cost-report-window-field-netTva-value'),
+        ).toHaveTextContent('88.00 USD');
+        expect(screen.getByText('Net TVA before refunds')).toBeTruthy();
     });
 
     it('has no issue tray; an understated month keeps its badge in the table', async () => {

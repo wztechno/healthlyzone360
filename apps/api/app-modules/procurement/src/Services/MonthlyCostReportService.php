@@ -50,6 +50,10 @@ use RuntimeException;
  *   `recorded_at` and grouped by `currency_code`. Minor units, converted to
  *   major. An operating line: it is **not** part of COGS, and the gross margin
  *   does not deduct it.
+ * - **TVA owed** = sales TVA (Σ `orders.tva_minor`, the revenue's own orders and
+ *   month, converted to major) minus purchase TVA (the receipts' `tax_amount`,
+ *   read with the spend on `received_on`). Gross of refunds: a refund names no
+ *   TVA share, so the net is labelled "before refunds" rather than guessed.
  * - **Waste value** = Σ `stock_movements.cost_amount` for `reason = waste` when a
  *   cost is present; the total wasted *quantity* is reported alongside as the
  *   honest note for the (current) common case where waste carries no cost.
@@ -189,6 +193,9 @@ final readonly class MonthlyCostReportService
      *     revenue_amount: numeric-string,
      *     refunds_amount: numeric-string,
      *     courier_expense_amount: numeric-string,
+     *     sales_tva_amount: numeric-string,
+     *     purchase_tva_amount: numeric-string,
+     *     net_tva_amount: numeric-string,
      *     gross_margin_amount: numeric-string|null,
      *     gross_margin_percent: numeric-string|null,
      *     is_margin_withheld: bool,
@@ -228,6 +235,8 @@ final readonly class MonthlyCostReportService
         $waste = $this->wasteByMonthCurrency($organisationId, $from, $to);
         $wasteQuantity = $this->wasteQuantityByMonth($organisationId, $from, $to);
         $revenue = $this->revenueByMonthCurrency($organisationId, $from, $to);
+        $salesTva = $this->revenueByMonthCurrency($organisationId, $from, $to, 'orders.tva_minor');
+        $purchaseTva = $this->spendByMonthCurrency($spendPeriods, 'tax_total');
         $refunds = $this->refundsByMonthCurrency($organisationId, $from, $to);
         $courierExpense = $this->courierExpenseByMonthCurrency($organisationId, $from, $to);
         $revenueSplit = $this->revenueSplitByMonthCurrency($organisationId, $from, $to);
@@ -243,7 +252,7 @@ final readonly class MonthlyCostReportService
         // Union every (month, currency) key any source produced — a month may
         // have spend without a sale, or a sale without a receipt that month.
         $keys = [];
-        foreach ([$spend, $cogs, $waste, $revenue, $refunds, $courierExpense, $productionConsumption, $productionWaste, $productionYield, $estimates] as $source) {
+        foreach ([$spend, $cogs, $waste, $revenue, $salesTva, $purchaseTva, $refunds, $courierExpense, $productionConsumption, $productionWaste, $productionYield, $estimates] as $source) {
             foreach ($source as $month => $byCurrency) {
                 foreach (array_keys($byCurrency) as $currency) {
                     $keys[$month.'|'.$currency] = ['month' => $month, 'currency' => $currency];
@@ -261,6 +270,11 @@ final readonly class MonthlyCostReportService
             $refundsMinor = $refunds[$month][$currency] ?? '0';
             $revenueMinor = bcsub($revenue[$month][$currency] ?? '0', $refundsMinor, 0);
             $revenueAmount = $this->minorToMajor($revenueMinor, $currency, $minorUnits);
+
+            // TVA owed, before refunds: what the month's sales collected less what
+            // its deliveries paid, both already in major units here.
+            $salesTvaAmount = $this->minorToMajor($salesTva[$month][$currency] ?? '0', $currency, $minorUnits);
+            $purchaseTvaAmount = $purchaseTva[$month][$currency] ?? '0';
 
             $split = $revenueSplit[$month][$currency] ?? [];
             $mealRevenue = $this->minorToMajor($split['meal'] ?? '0', $currency, $minorUnits);
@@ -346,6 +360,9 @@ final readonly class MonthlyCostReportService
                 'refunds_amount' => $this->minorToMajor($refundsMinor, $currency, $minorUnits),
                 // An operating cost beside the margin, never inside COGS or it.
                 'courier_expense_amount' => $this->minorToMajor($courierExpense[$month][$currency] ?? '0', $currency, $minorUnits),
+                'sales_tva_amount' => $salesTvaAmount,
+                'purchase_tva_amount' => $purchaseTvaAmount,
+                'net_tva_amount' => bcsub($salesTvaAmount, $purchaseTvaAmount, self::SCALE),
                 'gross_margin_amount' => $margin,
                 'gross_margin_percent' => $marginPercent,
                 'is_margin_withheld' => $marginWithheld,
@@ -423,10 +440,15 @@ final readonly class MonthlyCostReportService
      * Spend by month and currency, folded out of the shared aggregation into the
      * same `month => currency => total` shape the rest of this report unions over.
      *
+     * `$field` picks the money column: `item_subtotal` is the spend, `tax_total`
+     * the purchase TVA — the receipts' header TVA, on the same `received_on`
+     * month as the spend, so both come from one read.
+     *
      * @param  list<array<string, mixed>>  $periods
+     * @param  'item_subtotal'|'tax_total'  $field
      * @return array<string, array<string, numeric-string>>
      */
-    private function spendByMonthCurrency(array $periods): array
+    private function spendByMonthCurrency(array $periods, string $field = 'item_subtotal'): array
     {
         $out = [];
 
@@ -436,7 +458,7 @@ final readonly class MonthlyCostReportService
 
             foreach ($totals as $row) {
                 $out[(string) $period['period']][(string) $row['currency_code']] =
-                    $this->numeric((string) $row['item_subtotal']);
+                    $this->numeric((string) $row[$field]);
             }
         }
 
@@ -810,9 +832,13 @@ final readonly class MonthlyCostReportService
      * confirmed/fulfilled orders, anchored on `confirmed_at`. Delivery fees stay
      * out, as the class docblock says.
      *
+     * `$column` = `orders.tva_minor` reads the sales TVA over exactly the same
+     * orders and month, so the TVA collected is the TVA on the counted revenue.
+     *
+     * @param  'orders.subtotal_minor'|'orders.tva_minor'  $column
      * @return array<string, array<string, numeric-string>>
      */
-    private function revenueByMonthCurrency(string $organisationId, ?string $from, ?string $to): array
+    private function revenueByMonthCurrency(string $organisationId, ?string $from, ?string $to, string $column = 'orders.subtotal_minor'): array
     {
         $query = Order::query()
             ->where('orders.organisation_id', $organisationId)
@@ -820,7 +846,7 @@ final readonly class MonthlyCostReportService
             ->whereNotNull('orders.confirmed_at')
             ->selectRaw("to_char(orders.confirmed_at, 'YYYY-MM') as month")
             ->selectRaw('orders.currency_code as currency')
-            ->selectRaw('SUM(orders.subtotal_minor) as total')
+            ->selectRaw("SUM({$column}) as total")
             ->groupBy('month', 'currency');
 
         $this->boundMonths($query, "to_char(orders.confirmed_at, 'YYYY-MM')", $from, $to);

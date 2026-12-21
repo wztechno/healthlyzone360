@@ -1522,6 +1522,12 @@ export interface MonthlyCostReportRow {
     readonly refundsAmount: string;
     /** Couriers' fees on prepaid runs that the kitchen paid, major units. Outside COGS and the margin. */
     readonly courierExpenseAmount: string;
+    /** Sales TVA over the revenue's own orders and month, major units. Refunds not taken off. */
+    readonly salesTvaAmount: string;
+    /** Purchase TVA on the month's goods receipts (same month as `spendAmount`), major units. */
+    readonly purchaseTvaAmount: string;
+    /** Net TVA before refunds — sales minus purchase TVA, major units; negative when purchases carried more. */
+    readonly netTvaAmount: string;
     /** Revenue minus COGS, major units, or `null` when withheld. */
     readonly grossMarginAmount: string | null;
     /** Margin as a percentage of revenue, or `null` when revenue is zero or the margin is withheld. */

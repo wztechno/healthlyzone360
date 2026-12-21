@@ -419,6 +419,19 @@ function CostReport() {
                         value: withCode(viewing.courierExpenseAmount),
                         mono: true,
                     },
+                    // TVA owed: what sales collected less what deliveries paid.
+                    ...(
+                        [
+                            ['salesTva', 'columnSalesTva', viewing.salesTvaAmount],
+                            ['purchaseTva', 'columnPurchaseTva', viewing.purchaseTvaAmount],
+                            ['netTva', 'columnNetTva', viewing.netTvaAmount],
+                        ] as const
+                    ).map(([key, labelKey, value]) => ({
+                        key,
+                        label: t(`kitchen:ops.costReport.${labelKey}`),
+                        value: withCode(value),
+                        mono: true,
+                    })),
                     {
                         key: 'currency',
                         label: t('kitchen:ops.costReport.currencyLabel'),

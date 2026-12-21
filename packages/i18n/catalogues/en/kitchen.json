@@ -1693,7 +1693,10 @@
             "columnEstimatedMargin": "Est. margin",
             "marginWithheld": "Margin withheld",
             "columnRefunds": "Refunds (already off revenue)",
-            "columnCourierExpense": "Courier expenses (outside COGS)"
+            "columnCourierExpense": "Courier expenses (outside COGS)",
+            "columnSalesTva": "Sales TVA",
+            "columnPurchaseTva": "Purchase TVA",
+            "columnNetTva": "Net TVA before refunds"
         },
         "exceptions": {
             "title": "Stock gaps",

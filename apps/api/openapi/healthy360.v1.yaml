@@ -40222,6 +40222,9 @@ components:
         - revenue_amount
         - refunds_amount
         - courier_expense_amount
+        - sales_tva_amount
+        - purchase_tva_amount
+        - net_tva_amount
         - gross_margin_amount
         - gross_margin_percent
         - is_margin_withheld
@@ -40299,6 +40302,15 @@ components:
         courier_expense_amount:
           type: string
           description: Couriers' fees on prepaid runs that the kitchen paid, by the month the hand-in was recorded, major units. An operating cost outside COGS; the gross margin does not deduct it.
+        sales_tva_amount:
+          type: string
+          description: Sales TVA — Σ order TVA over the same confirmed/fulfilled orders and `confirmed_at` month as revenue, converted from minor to major units. Refunds are not taken off.
+        purchase_tva_amount:
+          type: string
+          description: Purchase TVA — Σ goods-receipt TVA (`tax_amount`) over the same `received_on` month as `spend_amount`, major units.
+        net_tva_amount:
+          type: string
+          description: Net TVA before refunds — `sales_tva_amount` minus `purchase_tva_amount`, major units. Negative when the month's purchases carried more TVA than its sales.
         gross_margin_amount:
           type: ['string', 'null']
           description: Revenue minus COGS, major units; null when `is_margin_withheld`.
