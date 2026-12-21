@@ -101,3 +101,34 @@ it('adds TVA on the captured price of a day when the plan carries it', function 
 
     CarbonImmutable::setTestNow();
 });
+
+it('quotes the TVA its generated days then charge, the discount taken before TVA', function (): void {
+    CatalogueItem::withoutTenancy()->whereKey($this->world->plan->getKey())->update(['tva_applies' => true]);
+    $this->actingAs($this->world->customer->account->user);
+
+    $quote = $this->getJson('/api/v1/subscriptions/quote?'.http_build_query([
+        'catalogue_item_id' => (string) $this->world->plan->getKey(),
+        'catalogue_item_variant_id' => (string) $this->world->configuration->getKey(),
+        'plan_duration_days' => $this->world->duration->duration_days,
+    ]), firstPartyHeaders())->assertOk()->json('data.quote');
+
+    // 2 000 less 10% is 1 800 a day, before TVA; 11% of that is 198.
+    expect($quote['total_minor'])->toBe(36000)
+        ->and($quote['per_day_tva_minor'])->toBe(198)
+        ->and($quote['tva_minor'])->toBe(198 * 20)
+        ->and($quote['tva_rate_percent'])->toBe('11.00');
+
+    $this->subscriptions->create(SubscriptionWorld::request($this->world));
+
+    for ($day = 1; $day <= 25; $day++) {
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addDay());
+        $this->generation->tick();
+    }
+
+    CarbonImmutable::setTestNow();
+
+    $orders = Order::query()->whereIn('id', OrderLine::query()->where('catalogue_item_id', $this->world->plan->getKey())->select('order_id'));
+
+    expect($orders->count())->toBe(20)
+        ->and((int) $orders->sum('tva_minor'))->toBe($quote['tva_minor']);
+});

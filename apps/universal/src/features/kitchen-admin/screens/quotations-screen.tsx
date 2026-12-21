@@ -566,8 +566,11 @@ function QuotationPricing({
     // The detail read carries every line, so sorting them here is the whole answer.
     const lineControls = useColumnControls(lines, lineColumns, 'kitchen-quotations-detail-lines');
 
-    // While editing, the total follows what is typed; otherwise it is the record's own sum.
-    const total = editable
+    // The TVA the kitchen's quote froze on the lines, at the quotation's own rate. Nothing while
+    // pricing: the server computes it when the prices are sent.
+    const tva = editable ? 0 : lines.reduce((sum, line) => sum + (line.tvaMinor ?? 0), 0);
+    // While editing, the total follows what is typed; otherwise it is the record's own sum, TVA in.
+    const priced = editable
         ? parsedPrices === null
             ? null
             : lines.reduce(
@@ -581,6 +584,7 @@ function QuotationPricing({
                   0,
               )
         : kitchenQuotationTotalMinor(lines);
+    const total = priced === null ? null : priced + tva;
 
     function submitPrices() {
         if (quotation === null) return;
@@ -887,6 +891,19 @@ function QuotationPricing({
                             label: t('kitchen:ops.quotations.linesHeading'),
                             value: formatter.formatNumber(lines.length),
                         },
+                        ...(tva === 0
+                            ? []
+                            : [
+                                  {
+                                      key: 'tva',
+                                      label: t('kitchen:tva.row', {
+                                          rate: formatter.formatNumber(
+                                              Number(quotation.tvaRatePercent ?? 0),
+                                          ),
+                                      }),
+                                      value: formatMoney(formatter, { amount: tva, currency }),
+                                  },
+                              ]),
                     ]}
                     total={{
                         label: t('kitchen:ops.quotations.total'),

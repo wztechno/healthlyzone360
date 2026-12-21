@@ -1604,6 +1604,11 @@ final readonly class OrderPlacementService
                 // Agreed earlier (a quotation's) and kept; null is computed below.
                 'tva_minor' => $override?->tvaMinor,
             ];
+
+            // ...with the rate it was agreed at, which `withTva()` keeps.
+            if ($override?->tvaRatePercent !== null) {
+                $snapshots[array_key_last($snapshots)]['tva_rate_percent'] = $override->tvaRatePercent;
+            }
         }
 
         return [$this->withTva($placement->organisationId, $snapshots), $refusals];

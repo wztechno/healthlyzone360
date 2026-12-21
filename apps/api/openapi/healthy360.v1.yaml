@@ -36878,9 +36878,16 @@ components:
             unserved area, a suspended zone, a currency mismatch, or a zone
             with no fee configured. Never treated as zero: an unresolved fee
             is a fact worth a warning, not a discount.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the priced lines at the kitchen's rate, exactly as placement will charge it. Never on the delivery fee. Included in `total_minor`.
+        tva_rate_percent:
+          type: string
+          description: The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
         total_minor:
           type: integer
-          description: The subtotal plus the delivery fee — or the subtotal alone, when the fee is null.
+          description: The subtotal plus the delivery fee and `tva_minor` — or without the fee, when the fee is null.
         line_count:
           type: integer
           minimum: 0
@@ -37044,6 +37051,10 @@ components:
             Rounded exactly once, here. The unit price times the quantity is an
             integer times a decimal, and rounding the unit price instead would
             compound the error across the order.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: The line's TVA, on top of `line_total_minor`; 0 when the article carries none.
         currency_code:
           type: string
           minLength: 3
@@ -41744,6 +41755,13 @@ components:
         delivery_fee_minor:
           type: ['integer', 'null']
           description: Null when no zone charged one — which is not the same as zero.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+        tva_rate_percent:
+          type: string
+          description: The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
         total_minor:
           type: integer
         payment_method:
@@ -41884,6 +41902,13 @@ components:
           type: integer
         delivery_fee_minor:
           type: ['integer', 'null']
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+        tva_rate_percent:
+          type: string
+          description: The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
         total_minor:
           type: integer
         payment_method:
@@ -42994,6 +43019,10 @@ components:
         line_total_minor:
           type: ['integer', 'null']
           description: Minor units, rounded once at the line total rather than at the unit price, so rounding cannot compound across an order.
+        tva_minor:
+          type: ['integer', 'null']
+          minimum: 0
+          description: The TVA this line adds; null when the line was refused.
         currency_code:
           type: string
           minLength: 3
@@ -43065,6 +43094,13 @@ components:
             tell them apart would print "Delivery: 0.00" on a counter sale. Null
             also when the destination was refused, because an unserved area has
             no fee to quote.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the refusal-free lines, exactly as placement will charge it. Never on the delivery fee. Included in `total_minor`.
+        tva_rate_percent:
+          type: string
+          description: The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
         total_minor:
           type: integer
           minimum: 0
@@ -45593,6 +45629,13 @@ components:
           description: |
             Null is a value: nobody decided a fee for this zone. Never
             flattened to `0`, which would say delivery is free.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+        tva_rate_percent:
+          type: string
+          description: The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
         total_minor:
           type: integer
           minimum: 0
@@ -48460,6 +48503,10 @@ components:
             figure the buyer's catalogue showed them. A reference for pricing,
             never the quoted price. `null` when nothing prices the line in that
             currency. Absent from the buyer's reads.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: The TVA frozen on this line when the kitchen quoted, at the quotation's `tva_rate_percent`; 0 until quoted or when the article carries none. An acceptance charges exactly this.
         note:
           type: [string, 'null']
           maxLength: 255
@@ -48525,6 +48572,9 @@ components:
             Copied from the agreement's active price list when the draft is
             opened, and fixed for the quotation's life. The buyer does not
             choose it.
+        tva_rate_percent:
+          type: string
+          description: The kitchen's TVA rate when it quoted ("11.00"); "0.00" before it is quoted or when no line carries TVA.
         notes:
           type: [string, 'null']
           maxLength: 2000
@@ -50773,6 +50823,17 @@ components:
           type: integer
         total_minor:
           type: integer
+        per_day_tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on one delivery day after the discount, which every generated day charges on top of `per_day_minor`.
+        tva_minor:
+          type: integer
+          minimum: 0
+          description: TVA on the whole run, `per_day_tva_minor × days`. Not in `total_minor`, which stays after the discount and before TVA.
+        tva_rate_percent:
+          type: string
+          description: The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
         duration_code:
           type: [string, 'null']
           description: |

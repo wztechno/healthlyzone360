@@ -85,6 +85,9 @@ export interface PlanReceiptProps {
     readonly gross: Money;
     /** The duration discount, when the run earns one. */
     readonly discount?: { readonly percent: number; readonly amount: Money } | undefined;
+    /** The run's TVA, already labelled with its rate ("TVA (11 %)"), when it carries any. */
+    readonly tva?: { readonly label: string; readonly amount: Money } | undefined;
+    /** What the run comes to, TVA included. */
     readonly total: Money;
     readonly perDelivery?: Money | undefined;
     readonly testID: string;
@@ -104,6 +107,7 @@ export function PlanReceipt({
     deliveryCount,
     gross,
     discount,
+    tva,
     total,
     perDelivery,
     testID,
@@ -158,6 +162,22 @@ export function PlanReceipt({
                         className="text-base font-semibold tabular-nums text-content-on-brand-subtle"
                     >
                         {formatMoney(formatter, discount.amount)}
+                    </RNText>
+                </View>
+            )}
+            {tva === undefined ? null : (
+                <View
+                    testID={`${testID}-tva`}
+                    className="flex-row items-baseline justify-between gap-3 py-2.5"
+                >
+                    <RNText className="shrink text-sm text-content-secondary text-start">
+                        {tva.label}
+                    </RNText>
+                    <RNText
+                        testID={`${testID}-tva-amount`}
+                        className="text-base font-semibold tabular-nums text-content-primary"
+                    >
+                        {formatMoney(formatter, tva.amount)}
                     </RNText>
                 </View>
             )}

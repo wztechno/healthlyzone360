@@ -968,6 +968,10 @@ export interface OrderDeskQuote {
      * destination was refused, because an unserved area has no fee to quote.
      */
     readonly deliveryFeeMinor: number | null;
+    /** TVA on the lines, included in `totalMinor`; never on the delivery fee. 0 when none. */
+    readonly tvaMinor?: number | undefined;
+    /** The rate it was charged at (`"11.00"`); `"0.00"` when there is none. */
+    readonly tvaRatePercent?: string | undefined;
     readonly totalMinor: number;
     /** The desk channel's own tariff currency. Nothing is ever converted. */
     readonly currencyCode: CurrencyCode;

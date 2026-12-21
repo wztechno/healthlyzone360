@@ -94,6 +94,11 @@ export interface PriceLine {
     readonly code: string;
     readonly label: string;
     readonly amount: Money;
+    /**
+     * On the `tva` line only: the rate it was charged at, as the server stated it (`"11.00"`), so
+     * the row is labelled with the real rate and never a hardcoded one.
+     */
+    readonly ratePercent?: string | undefined;
 }
 
 /**
@@ -190,7 +195,10 @@ export interface SubscriptionPreview {
     /** The per-day price × the delivery days chosen each week. An estimate of a week's spend. */
     readonly weeklyPrice: Money;
     readonly discountPercent: number;
-    /** `perDayPrice × deliveryCount`, as the server computes it. */
+    /**
+     * What the run comes to: `perDayPrice × deliveryCount` plus its TVA, both as the server stated
+     * them. The TVA is also a `tva` line in {@link lines}, labelled with its rate.
+     */
     readonly total: Money;
     readonly firstDeliveryDate: string;
     readonly lastDeliveryDate: string;
@@ -493,7 +501,14 @@ export interface SubscriptionQuote {
     readonly discountPercent: number;
     /** After the discount. This is the number a future refund is computed against. */
     readonly perDayPrice: Money;
+    /** After the discount and **before TVA**: `perDayPrice × days`. */
     readonly total: Money;
+    /** TVA on one delivery day after the discount; every generated day charges it on top. */
+    readonly perDayTva?: Money | undefined;
+    /** TVA on the whole run, `perDayTva × days`. Zero when the plan carries none. */
+    readonly tva?: Money | undefined;
+    /** The rate the TVA was computed at (`"11.00"`); `"0.00"` when there is none. */
+    readonly tvaRatePercent?: string | undefined;
     /** Whether this plan lets the customer choose each meal (semantics §7, choose-ahead). */
     readonly allowsFreeSelection: boolean;
     readonly changeCutoffHours: number;

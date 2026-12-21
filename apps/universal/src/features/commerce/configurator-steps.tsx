@@ -34,6 +34,7 @@ import { addDays, isoWeekday } from './dates.ts';
 import type { DeliveryAreaStatus, DeliverySlotOption } from './delivery.ts';
 import { PlanAllergyNotice } from './my-allergens.tsx';
 import { DayTile, OptionTile, SegChoice, SetupLabel, SetupPane } from './plan-setup-frame.tsx';
+import { tvaLabel, tvaLine } from './checkout-frame.tsx';
 import { PlanReceipt } from './price-summary.tsx';
 import type { PriceRow } from './price-summary.tsx';
 import {
@@ -851,6 +852,7 @@ export function ReviewStep({
                                 currency: preview.total.currency,
                             }}
                             discount={receiptDiscount(preview)}
+                            tva={receiptTva(preview, (rate) => tvaLabel(t, formatter, rate))}
                             total={preview.total}
                             perDelivery={
                                 perDeliveryPrice(preview.total, preview.deliveryCount) ?? undefined
@@ -1043,6 +1045,8 @@ export interface PriceLabels {
     readonly discount: string;
     readonly total: string;
     readonly perDelivery: string;
+    /** "TVA (11 %)" — the row appears only when the preview carries TVA. */
+    readonly tva?: string | undefined;
 }
 
 /**
@@ -1059,11 +1063,28 @@ export interface PriceLabels {
  * and the saving are derived in one currency, and the authority for what is owed remains
  * `preview.total`, rendered as it arrived (plans-19).
  */
+/**
+ * The run's total before TVA. `preview.total` is what the run comes to, TVA included; the discount
+ * is taken before TVA, so the saving is measured against this.
+ */
+function totalBeforeTva(preview: SubscriptionPreview): number {
+    return preview.total.amount - (tvaLine(preview.lines)?.amount.amount ?? 0);
+}
+
+/** The TVA row of the receipt, labelled with the rate the quote carried, when the run has any. */
+function receiptTva(
+    preview: SubscriptionPreview,
+    label: (rate: string | undefined) => string,
+): { readonly label: string; readonly amount: Money } | undefined {
+    const tva = tvaLine(preview.lines);
+    return tva === undefined ? undefined : { label: label(tva.ratePercent), amount: tva.amount };
+}
+
 /** The duration discount as the receipt shows it, when the run earns one. */
 function receiptDiscount(
     preview: SubscriptionPreview,
 ): { readonly percent: number; readonly amount: Money } | undefined {
-    const saving = preview.perDayListPrice.amount * preview.deliveryCount - preview.total.amount;
+    const saving = preview.perDayListPrice.amount * preview.deliveryCount - totalBeforeTva(preview);
     return preview.discountPercent > 0 && saving > 0
         ? {
               percent: preview.discountPercent,
@@ -1078,8 +1099,9 @@ export function buildPriceRows(
 ): readonly PriceRow[] {
     const currency = preview.total.currency;
     const gross = { amount: preview.perDayListPrice.amount * preview.deliveryCount, currency };
-    const saving = gross.amount - preview.total.amount;
+    const saving = gross.amount - totalBeforeTva(preview);
     const perDelivery = perDeliveryPrice(preview.total, preview.deliveryCount);
+    const tva = tvaLine(preview.lines);
 
     return [
         { key: 'per-day-list', label: labels.perDayList, amount: preview.perDayListPrice },
@@ -1093,6 +1115,9 @@ export function buildPriceRows(
                   },
               ]
             : []),
+        ...(tva === undefined
+            ? []
+            : [{ key: 'tva', label: labels.tva ?? tva.label, amount: tva.amount }]),
         { key: 'total', label: labels.total, amount: preview.total, emphasis: true },
         ...(perDelivery === null
             ? []

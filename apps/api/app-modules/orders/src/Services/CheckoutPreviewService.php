@@ -61,6 +61,7 @@ final readonly class CheckoutPreviewService
         private BuyerAllergenCheck $allergens,
         private OrderTimingRules $timing,
         private DeliveryPhone $phones,
+        private SalesTva $tva,
     ) {}
 
     /**
@@ -91,7 +92,7 @@ final readonly class CheckoutPreviewService
                 /** @var CarbonImmutable|null $day */
                 $day = $requestedDate ?? collect($lines)->pluck('delivery_date')->filter()->first();
 
-                [$subtotal, $lineWarnings, $stockWarnings] = $this->pricedSubtotal($cart, $lines, $day);
+                [$subtotal, $lineWarnings, $stockWarnings, $tva] = $this->pricedSubtotal($cart, $lines, $day);
                 $warnings = [...$warnings, ...$lineWarnings, ...$stockWarnings];
 
                 [$fee, $zoneWarnings, $zone] = $this->deliveryFee($cart, $address);
@@ -147,7 +148,7 @@ final readonly class CheckoutPreviewService
                     currencyCode: $cart->currency_code,
                     subtotalMinor: $subtotal,
                     deliveryFeeMinor: $fee,
-                    totalMinor: $subtotal + ($fee ?? 0),
+                    totalMinor: $subtotal + ($fee ?? 0) + $tva['tva_minor'],
                     lineCount: count($lines),
                     // Deduplicated and reindexed: three lines refused for the
                     // same reason should read as one fact, not three repeats
@@ -155,6 +156,8 @@ final readonly class CheckoutPreviewService
                     warnings: array_values(array_unique($warnings)),
                     offeredWindowCodes: $offered,
                     allergenConflicts: $conflicts,
+                    tvaMinor: $tva['tva_minor'],
+                    tvaRatePercent: $tva['tva_minor'] > 0 ? $tva['rate_percent'] : '0.00',
                 );
             },
         );
@@ -168,19 +171,24 @@ final readonly class CheckoutPreviewService
      * basket cost" when part of it no longer can be bought is "this much, and
      * here is what's wrong with the rest".
      *
+     * The TVA comes back fourth: `SalesTva` over the priced lines, the same rule
+     * placement's snapshots run, read in the seller's context.
+     *
      * @param  list<CartItem>  $lines
-     * @return array{0: int, 1: list<string>, 2: list<string>}
+     * @return array{0: int, 1: list<string>, 2: list<string>, 3: array{lines: list<int>, tva_minor: int, rate_percent: string}}
      */
     private function pricedSubtotal(Cart $cart, array $lines, ?CarbonImmutable $day): array
     {
+        $none = ['lines' => [], 'tva_minor' => 0, 'rate_percent' => '0.00'];
+
         if ($lines === []) {
-            return [0, [], []];
+            return [0, [], [], $none];
         }
 
         $channel = SalesChannel::withoutTenancy()->whereKey($cart->sales_channel_id)->first();
 
         if (! $channel instanceof SalesChannel) {
-            return [0, ['channel_unknown'], []];
+            return [0, ['channel_unknown'], [], $none];
         }
 
         $buyer = CustomerAccount::query()->whereKey($cart->customer_account_id)->first();
@@ -188,6 +196,7 @@ final readonly class CheckoutPreviewService
         $subtotal = 0;
         $warnings = [];
         $stockWarnings = [];
+        $priced = [];
 
         foreach ($lines as $line) {
             $result = $this->probe->probe(
@@ -221,10 +230,12 @@ final readonly class CheckoutPreviewService
             // arithmetic `OrderPlacementService::repriced()` performs, so a
             // preview and the placement it precedes never disagree on a line
             // neither one refused.
-            $subtotal += (int) round($result->price->amountMinor * (float) $line->quantity);
+            $lineTotal = (int) round($result->price->amountMinor * (float) $line->quantity);
+            $subtotal += $lineTotal;
+            $priced[] = ['catalogue_item_id' => $line->catalogue_item_id, 'line_total_minor' => $lineTotal];
         }
 
-        return [$subtotal, $warnings, $stockWarnings];
+        return [$subtotal, $warnings, $stockWarnings, $this->tva->for($cart->organisation_id, $priced)];
     }
 
     /**

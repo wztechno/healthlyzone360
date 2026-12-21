@@ -5726,7 +5726,15 @@ export type CheckoutPreview = {
      */
     delivery_fee_minor: number | null;
     /**
-     * The subtotal plus the delivery fee — or the subtotal alone, when the fee is null.
+     * TVA on the priced lines at the kitchen's rate, exactly as placement will charge it. Never on the delivery fee. Included in `total_minor`.
+     */
+    tva_minor?: number;
+    /**
+     * The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
+     */
+    tva_rate_percent?: string;
+    /**
+     * The subtotal plus the delivery fee and `tva_minor` — or without the fee, when the fee is null.
      */
     total_minor: number;
     line_count: number;
@@ -5852,6 +5860,10 @@ export type CustomerOrderLine = {
      *
      */
     line_total_minor: number;
+    /**
+     * The line's TVA, on top of `line_total_minor`; 0 when the article carries none.
+     */
+    tva_minor?: number;
     currency_code: string;
     allergens: Array<OrderLineAllergen>;
     /**
@@ -9211,6 +9223,14 @@ export type CustomerOrder = {
      * Null when no zone charged one — which is not the same as zero.
      */
     delivery_fee_minor: number | null;
+    /**
+     * TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+     */
+    tva_minor?: number;
+    /**
+     * The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
+     */
+    tva_rate_percent?: string;
     total_minor: number;
     payment_method: PaymentMethod;
     fulfilment_type: FulfilmentType;
@@ -9295,6 +9315,14 @@ export type KitchenOrder = {
     currency_code: string;
     subtotal_minor: number;
     delivery_fee_minor: number | null;
+    /**
+     * TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+     */
+    tva_minor?: number;
+    /**
+     * The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
+     */
+    tva_rate_percent?: string;
     total_minor: number;
     payment_method: PaymentMethod;
     fulfilment_type: FulfilmentType;
@@ -10122,6 +10150,10 @@ export type OrderDeskQuoteLine = {
      */
     line_total_minor: number | null;
     /**
+     * The TVA this line adds; null when the line was refused.
+     */
+    tva_minor?: number | null;
+    /**
      * The price's currency where there is one, and the counter's own tariff currency where there is not.
      */
     currency_code: string;
@@ -10167,6 +10199,14 @@ export type OrderDeskQuote = {
      *
      */
     delivery_fee_minor: number | null;
+    /**
+     * TVA on the refusal-free lines, exactly as placement will charge it. Never on the delivery fee. Included in `total_minor`.
+     */
+    tva_minor?: number;
+    /**
+     * The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
+     */
+    tva_rate_percent?: string;
     /**
      * `subtotal_minor` plus the fee where there is one. No discount slot exists anywhere in this schema.
      */
@@ -11862,6 +11902,14 @@ export type GuestOrder = {
      *
      */
     delivery_fee_minor: number | null;
+    /**
+     * TVA on the lines, at `tva_rate_percent`. Never charged on the delivery fee. Included in `total_minor`.
+     */
+    tva_minor?: number;
+    /**
+     * The rate the TVA was charged at, as a decimal string ("11.00"); "0.00" when none was charged.
+     */
+    tva_rate_percent?: string;
     total_minor: number;
     /**
      * One case **on this surface**, narrower than the platform's
@@ -13819,6 +13867,10 @@ export type QuotationLine = {
      *
      */
     corporate_unit_amount_minor?: number | null;
+    /**
+     * The TVA frozen on this line when the kitchen quoted, at the quotation's `tva_rate_percent`; 0 until quoted or when the article carries none. An acceptance charges exactly this.
+     */
+    tva_minor?: number;
     note: string | null;
 };
 
@@ -13856,6 +13908,10 @@ export type Quotation = {
      *
      */
     currency_code: CurrencyCode;
+    /**
+     * The kitchen's TVA rate when it quoted ("11.00"); "0.00" before it is quoted or when no line carries TVA.
+     */
+    tva_rate_percent?: string;
     notes: string | null;
     /**
      * The first delivery the buyer would like. Accepting schedules against it.
@@ -15399,6 +15455,18 @@ export type PlanQuote = {
     discount_percent: string | null;
     per_day_minor: number;
     total_minor: number;
+    /**
+     * TVA on one delivery day after the discount, which every generated day charges on top of `per_day_minor`.
+     */
+    per_day_tva_minor?: number;
+    /**
+     * TVA on the whole run, `per_day_tva_minor × days`. Not in `total_minor`, which stays after the discount and before TVA.
+     */
+    tva_minor?: number;
+    /**
+     * The rate `tva_minor` was computed at, as a decimal string ("11.00"); "0.00" when there is no TVA.
+     */
+    tva_rate_percent?: string;
     /**
      * The kitchen's own code for the run that was resolved, echoed so a
      * configurator can show its wording rather than the day count it asked

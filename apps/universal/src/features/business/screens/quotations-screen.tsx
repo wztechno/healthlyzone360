@@ -953,6 +953,23 @@ function QuotationLines({ quotation }: { readonly quotation: Quotation }) {
                 rowEntrance={false}
                 joined
             />
+            {quotation.requestedTva === undefined ||
+            quotation.requestedTva === null ||
+            quotation.requestedTva.amount === 0 ? null : (
+                <View
+                    testID={`${testId}-tva`}
+                    className="min-h-[46px] flex-row items-center justify-between gap-3 border-t border-stroke-subtle px-4"
+                >
+                    <Text tone="secondary">
+                        {t('business:sheet.tva', {
+                            rate: formatter.formatNumber(Number(quotation.tvaRatePercent ?? 0)),
+                        })}
+                    </Text>
+                    <Text className="tabular-nums" testID={`${testId}-tva-amount`}>
+                        {formatMoney(formatter, quotation.requestedTva)}
+                    </Text>
+                </View>
+            )}
             <View
                 testID={`${testId}-total`}
                 className="min-h-[46px] flex-row items-center justify-between gap-3 border-t border-stroke-subtle bg-surface-sunken px-4"

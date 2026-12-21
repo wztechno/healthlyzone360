@@ -251,7 +251,8 @@
         "journeyOrder": "يُنشأ الطلب",
         "another": "عرض سعر آخر",
         "beforeYouSend": "قبل الإرسال",
-        "sentToast": "أُرسل الطلب إلى مدير حسابك"
+        "sentToast": "أُرسل الطلب إلى مدير حسابك",
+        "valueBeforeTva": "قبل الضريبة على القيمة المضافة. يضيفها المطبخ عند التسعير على الأصناف الخاضعة لها."
     },
     "quotations": {
         "filterLabel": "اعرض",
@@ -460,6 +461,7 @@
         "noReason": "لم يُذكر",
         "columnLine": "البند",
         "columnUnitPrice": "سعر الوحدة",
-        "columnLineTotal": "إجمالي البند"
+        "columnLineTotal": "إجمالي البند",
+        "tva": "الضريبة على القيمة المضافة ({{rate}} %)"
     }
 }

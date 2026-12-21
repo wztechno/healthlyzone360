@@ -37,6 +37,7 @@ import type {
     StartedGuestSession as WireStartedSession,
     VerificationChallengeEnvelope,
 } from '../generated/types.ts';
+import { tvaPriceLine } from './cart-repository.ts';
 import { generateRequestId } from './config.ts';
 import {
     PASSCODE_LENGTH,
@@ -169,6 +170,8 @@ export function mapGuestOrderPriceLines(wire: WireGuestOrder): readonly PriceLin
             amount: money(wire.delivery_fee_minor, wire.currency_code),
         });
     }
+    const tva = tvaPriceLine(wire.tva_minor, wire.tva_rate_percent, wire.currency_code);
+    if (tva !== null) lines.push(tva);
     return lines;
 }
 

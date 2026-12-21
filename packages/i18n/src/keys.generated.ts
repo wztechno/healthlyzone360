@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11174 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11178 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -1398,6 +1398,7 @@ export interface NamespaceKeys {
     | 'builder.successBody'
     | 'builder.successTitle'
     | 'builder.title'
+    | 'builder.valueBeforeTva'
     | 'builder.valueMixedNote'
     | 'builder.valueNone'
     | 'builder.valueNote'
@@ -1680,6 +1681,7 @@ export interface NamespaceKeys {
     | 'sheet.stepDecision'
     | 'sheet.stepPriced'
     | 'sheet.stepPricing'
+    | 'sheet.tva'
     | 'sheet.whyDeclined'
     | 'stepper.fewer'
     | 'stepper.more'
@@ -2359,6 +2361,7 @@ export interface NamespaceKeys {
     | 'cart.title'
     | 'cart.total'
     | 'cart.totalWithCount'
+    | 'cart.tva'
     | 'cart.updateFailedTitle'
     | 'cart.viewMeal'
     | 'checkout.addAddress'
@@ -8670,6 +8673,7 @@ export interface NamespaceKeys {
     | 'tva.off'
     | 'tva.on'
     | 'tva.planHint'
+    | 'tva.row'
     | 'tva.supplierHint'
     | 'tva.supplierLabel'
     | 'units.bag'
@@ -12598,6 +12602,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'business:builder.successBody',
   'business:builder.successTitle',
   'business:builder.title',
+  'business:builder.valueBeforeTva',
   'business:builder.valueMixedNote',
   'business:builder.valueNone',
   'business:builder.valueNote',
@@ -12880,6 +12885,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'business:sheet.stepDecision',
   'business:sheet.stepPriced',
   'business:sheet.stepPricing',
+  'business:sheet.tva',
   'business:sheet.whyDeclined',
   'business:stepper.fewer',
   'business:stepper.more',
@@ -13557,6 +13563,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'commerce:cart.title',
   'commerce:cart.total',
   'commerce:cart.totalWithCount',
+  'commerce:cart.tva',
   'commerce:cart.updateFailedTitle',
   'commerce:cart.viewMeal',
   'commerce:checkout.addAddress',
@@ -19862,6 +19869,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:tva.off',
   'kitchen:tva.on',
   'kitchen:tva.planHint',
+  'kitchen:tva.row',
   'kitchen:tva.supplierHint',
   'kitchen:tva.supplierLabel',
   'kitchen:units.bag',

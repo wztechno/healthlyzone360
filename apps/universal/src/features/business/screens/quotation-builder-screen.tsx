@@ -754,6 +754,13 @@ export function QuotationBuilderScreen({
                             )}
                         </View>
                     </View>
+                    <Text
+                        variant="caption"
+                        tone="secondary"
+                        testID="quotation-builder-value-before-tva"
+                    >
+                        {t('business:builder.valueBeforeTva')}
+                    </Text>
                     <SendChecklist testID="quotation-builder-checks" checks={checks} />
                     <View className="mt-3">{sendButton('quotation-builder-submit', true)}</View>
                 </View>

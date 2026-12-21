@@ -182,8 +182,9 @@ import { PageBackPill } from '../../../shell/area-trail.tsx';
  *
  * ## What the design draws that this does not
  *
- * - **VAT.** The quote carries a subtotal, an optional fee and a total — no tax line. A tax figure
- *   worked out here would be the one number on the ticket the server never agreed to.
+ * - **A TVA figure of its own.** The quote carries the TVA the placement will charge, with its
+ *   rate, and the ticket prints exactly that; one worked out here would be the one number on the
+ *   ticket the server never agreed to.
  * - **A ticket number.** The order number exists once the order does.
  * - **Packs.** The wire addresses a pack by `catalogue_item_variant_id`, and the catalogue listing
  *   exposes pack variants by `code` with no identifier — so the menu sells the plain article, and the
@@ -2597,8 +2598,9 @@ function TicketWarning({
  * a counter sale has no fee at all. Printing "Delivery: 0.00" on a walk-in would be inventing a line
  * the order does not have.
  *
- * The subtotal is the food alone and the total adds the fee, so the subtotal is drawn only when
- * there is a fee to add: without one the two rows say the same number twice.
+ * The subtotal is the food alone and the total adds the fee and the TVA, so the subtotal is drawn
+ * only when there is one of them to add: without either the two rows say the same number twice.
+ * The TVA row is labelled with the rate the quote carries, never one of ours.
  *
  * The order-level refusals — no customer, no address, a slot the zone does not offer — are about
  * how the order leaves, so they are said only once that has been chosen. On the menu they were a
@@ -2619,6 +2621,7 @@ function Totals({
     readonly refusalText: (refusal: Refusal) => string;
 }) {
     const { t } = useTranslation();
+    const formatter = useFormatter();
 
     // The total in the display face and the brand's green, a step above the lines it adds up.
     const row = (label: string, value: string, testID: string, strong = false) => (
@@ -2678,22 +2681,33 @@ function Totals({
         );
     }
 
+    const tva = quote.tvaMinor ?? 0;
+
     return (
         <View testID="kitchen-order-desk-sale-totals" className="flex-col gap-hair">
-            {quote.deliveryFeeMinor === null ? null : (
-                <>
-                    {row(
-                        t('kitchen:desk.sale.subtotal'),
-                        money(quote.subtotalMinor, quote.currencyCode),
-                        'kitchen-order-desk-sale-subtotal',
-                    )}
-                    {row(
-                        t('kitchen:desk.sale.deliveryFee'),
-                        money(quote.deliveryFeeMinor, quote.currencyCode),
-                        'kitchen-order-desk-sale-fee',
-                    )}
-                </>
-            )}
+            {quote.deliveryFeeMinor === null && tva === 0
+                ? null
+                : row(
+                      t('kitchen:desk.sale.subtotal'),
+                      money(quote.subtotalMinor, quote.currencyCode),
+                      'kitchen-order-desk-sale-subtotal',
+                  )}
+            {quote.deliveryFeeMinor === null
+                ? null
+                : row(
+                      t('kitchen:desk.sale.deliveryFee'),
+                      money(quote.deliveryFeeMinor, quote.currencyCode),
+                      'kitchen-order-desk-sale-fee',
+                  )}
+            {tva === 0
+                ? null
+                : row(
+                      t('kitchen:tva.row', {
+                          rate: formatter.formatNumber(Number(quote.tvaRatePercent ?? 0)),
+                      }),
+                      money(tva, quote.currencyCode),
+                      'kitchen-order-desk-sale-tva',
+                  )}
             {row(
                 t('kitchen:desk.sale.total'),
                 money(quote.totalMinor, quote.currencyCode),

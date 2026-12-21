@@ -291,8 +291,9 @@ export function ShopPartsShowcaseScreen() {
                     deliveryCount={20}
                     gross={{ amount: 40000, currency: 'USD' }}
                     discount={{ percent: 5, amount: { amount: -2000, currency: 'USD' } }}
-                    total={{ amount: 38000, currency: 'USD' }}
-                    perDelivery={{ amount: 1900, currency: 'USD' }}
+                    tva={{ label: 'TVA (11 %)', amount: { amount: 4180, currency: 'USD' } }}
+                    total={{ amount: 42180, currency: 'USD' }}
+                    perDelivery={{ amount: 2109, currency: 'USD' }}
                 />
             </Section>
             <Section title="Order page — guest reference chip, cancelled card and stopped timeline">

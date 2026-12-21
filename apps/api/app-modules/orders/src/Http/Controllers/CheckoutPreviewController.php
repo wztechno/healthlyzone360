@@ -76,6 +76,8 @@ final class CheckoutPreviewController
                 'currency_code' => $result->currencyCode,
                 'subtotal_minor' => $result->subtotalMinor,
                 'delivery_fee_minor' => $result->deliveryFeeMinor,
+                'tva_minor' => $result->tvaMinor,
+                'tva_rate_percent' => $result->tvaRatePercent,
                 'total_minor' => $result->totalMinor,
                 'line_count' => $result->lineCount,
                 'warnings' => $result->warnings,

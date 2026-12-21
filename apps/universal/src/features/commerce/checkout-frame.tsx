@@ -260,18 +260,39 @@ export function SummaryTotal({
 
 /**
  * Catalogue copy for the price-line codes the repositories emit (`subtotal`, `delivery`,
- * `delivery_fee`). An unknown code keeps the server's own label rather than disappearing.
+ * `delivery_fee`, `tva`). An unknown code keeps the server's own label rather than disappearing.
+ * The `tva` line is labelled with the rate it carries, never one of ours.
  */
-export function priceLineLabel(t: TFunction, line: PriceLine): string {
+export function priceLineLabel(
+    t: TFunction,
+    line: PriceLine,
+    formatter: { formatNumber(value: number): string },
+): string {
     switch (line.code) {
         case 'subtotal':
             return t('commerce:cart.subtotal');
         case 'delivery':
         case 'delivery_fee':
             return t('commerce:cart.delivery');
+        case 'tva':
+            return tvaLabel(t, formatter, line.ratePercent);
         default:
             return line.label;
     }
+}
+
+/** "TVA (11 %)", the rate as the server stated it and formatted for the reader's locale. */
+export function tvaLabel(
+    t: TFunction,
+    formatter: { formatNumber(value: number): string },
+    ratePercent: string | undefined,
+): string {
+    return t('commerce:cart.tva', { rate: formatter.formatNumber(Number(ratePercent ?? 0)) });
+}
+
+/** The preview's or the order's `tva` price line, when it carries any TVA. */
+export function tvaLine(lines: readonly PriceLine[]): PriceLine | undefined {
+    return lines.find((line) => line.code === 'tva' && line.amount.amount > 0);
 }
 
 /* ── the item lines in a rail ───────────────────────────────────────────────────────────────── */

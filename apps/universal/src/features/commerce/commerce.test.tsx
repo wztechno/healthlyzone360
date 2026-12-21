@@ -2326,6 +2326,36 @@ describe('CheckoutScreen', () => {
         expect(screen.getByTestId('checkout-price-subtotal')).toBeTruthy();
     });
 
+    it('draws the TVA row with the rate the preview states, and none without TVA', async () => {
+        const tva: Money = { amount: 125, currency: AED };
+        await renderCheckout(basketOf(1), {
+            addresses: [HOME_ADDRESS],
+            commerce: {
+                previewCheckout: async (request: PreviewCheckoutRequest) => {
+                    const preview = checkoutPreview(basketOf(1).cart, request);
+                    return request.addressId === undefined
+                        ? preview
+                        : {
+                              ...preview,
+                              lines: [
+                                  ...preview.lines,
+                                  { code: 'tva', label: 'TVA', amount: tva, ratePercent: '5.00' },
+                              ],
+                              total: { amount: preview.total.amount + tva.amount, currency: AED },
+                          };
+                },
+            },
+        });
+
+        // Before an address is priced the preview carries no TVA, and no row is drawn.
+        expect(screen.queryByTestId('checkout-price-tva')).toBeNull();
+        await waitFor(() => {
+            expect(screen.getByTestId('checkout-price-tva')).toBeTruthy();
+        });
+        // The kitchen's rate as the server stated it — never a number of the client's own.
+        expect(screen.getByTestId('checkout-price-tva')).toHaveTextContent(/TVA \(5 %\)/);
+    });
+
     it('refuses to review until an address has been chosen', async () => {
         // Two addresses and neither is the default: there is nothing to choose for them.
         await renderCheckout(basketOf(1), {

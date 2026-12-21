@@ -356,6 +356,9 @@ function refusedQuote(request: SubscriptionQuoteRequest, failure: ApiFailure): S
         discountPercent: 0,
         perDayPrice: nothing,
         total: nothing,
+        perDayTva: nothing,
+        tva: nothing,
+        tvaRatePercent: '0.00',
         allowsFreeSelection: false,
         changeCutoffHours: DEFAULT_CHANGE_CUTOFF_HOURS,
         earliestStartDate: null,
@@ -483,6 +486,9 @@ function mapQuote(
         discountPercent: discountPercent(wire.discount_percent),
         perDayPrice: money(wire.per_day_minor, wire.currency_code),
         total: money(wire.total_minor, wire.currency_code),
+        perDayTva: money(wire.per_day_tva_minor ?? 0, wire.currency_code),
+        tva: money(wire.tva_minor ?? 0, wire.currency_code),
+        tvaRatePercent: wire.tva_rate_percent ?? '0.00',
         allowsFreeSelection: wire.allows_free_selection,
         changeCutoffHours: wire.change_cutoff_hours,
         earliestStartDate: wire.earliest_start_date,
@@ -494,16 +500,21 @@ function mapQuote(
  * The preview, from the quote's own figures.
  *
  * Every money figure here is one the server stated or a product of two it stated: the per-day
- * list price × the days bought is the gross, the discount is the gap between that and the total,
- * and the weekly figure is the discounted day × the weekdays chosen. Nothing counts weeks — a run
+ * list price × the days bought is the gross, the discount is the gap between that and the quote's
+ * total (which is before TVA, so the discount is taken before TVA), the TVA follows it with its
+ * rate, the grand total is the quote's total plus its TVA, and the weekly figure is the discounted
+ * day with its TVA × the weekdays chosen. Nothing counts weeks — a run
  * is a balance of delivery days — which is how the review used to show a "before discount" figure
  * smaller than the total it was supposedly discounted to.
  */
-function previewFromQuote(
+export function previewFromQuote(
     configuration: SubscriptionConfiguration,
     quote: SubscriptionQuote,
 ): SubscriptionPreview {
     const dates = deliveryDates(configuration, quote.days);
+    const tva = quote.tva?.amount ?? 0;
+    const perDayTva = quote.perDayTva?.amount ?? 0;
+    const tvaRate = quote.tvaRatePercent ?? '0.00';
     const gross = quote.listPrice.amount * quote.days;
     const lines: PriceLine[] = [
         {
@@ -517,6 +528,14 @@ function previewFromQuote(
             code: 'discount',
             label: `Duration discount (${String(quote.discountPercent)} %)`,
             amount: money(-(gross - quote.total.amount), quote.total.currency),
+        });
+    }
+    if (tva > 0) {
+        lines.push({
+            code: 'tva',
+            label: `TVA (${tvaRate} %)`,
+            amount: money(tva, quote.total.currency),
+            ratePercent: tvaRate,
         });
     }
 
@@ -539,11 +558,11 @@ function previewFromQuote(
         perDayListPrice: quote.listPrice,
         perDayPrice: quote.perDayPrice,
         weeklyPrice: {
-            amount: quote.perDayPrice.amount * configuration.deliveryWeekdays.length,
+            amount: (quote.perDayPrice.amount + perDayTva) * configuration.deliveryWeekdays.length,
             currency: quote.perDayPrice.currency,
         },
         discountPercent: quote.discountPercent,
-        total: quote.total,
+        total: money(quote.total.amount + tva, quote.total.currency),
         firstDeliveryDate: dates[0] ?? configuration.startDate,
         lastDeliveryDate: dates[dates.length - 1] ?? configuration.startDate,
         deliveryCount: quote.days,

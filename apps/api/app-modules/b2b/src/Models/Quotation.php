@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $reference
  * @property QuotationStatus $status
  * @property string $currency_code
+ * @property string $tva_rate_percent the kitchen's rate when it quoted ("11.00"); "0.00" when no line carries TVA
  * @property string|null $notes
  * @property string|null $decline_reason
  * @property CarbonImmutable|null $submitted_at

@@ -614,6 +614,15 @@ export function OrderRecordPopup({
                             value={money(shown.deliveryFeeMinor)}
                         />
                     )}
+                    {(shown.tvaMinor ?? 0) === 0 ? null : (
+                        <Sum
+                            label={t('kitchen:tva.row', {
+                                rate: formatter.formatNumber(Number(shown.tvaRatePercent ?? 0)),
+                            })}
+                            value={money(shown.tvaMinor ?? 0)}
+                            testID="kitchen-orders-record-tva"
+                        />
+                    )}
                     <Sum
                         label={t('kitchen:ops.orders.total')}
                         value={money(shown.totalMinor)}

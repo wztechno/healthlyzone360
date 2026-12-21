@@ -22,6 +22,7 @@ import type {
     ShowMyOrderResponse,
 } from '../generated/types.ts';
 import { generateRequestId } from './config.ts';
+import { tvaPriceLine } from './cart-repository.ts';
 import { mapDishOption } from './marketplace-mappers.ts';
 import type { Transport } from './transport.ts';
 
@@ -160,6 +161,8 @@ export function mapOrderPriceLines(wire: WireOrder): readonly PriceLine[] {
             amount: money(wire.delivery_fee_minor, wire.currency_code),
         });
     }
+    const tva = tvaPriceLine(wire.tva_minor, wire.tva_rate_percent, wire.currency_code);
+    if (tva !== null) lines.push(tva);
     return lines;
 }
 

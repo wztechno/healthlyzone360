@@ -53,7 +53,7 @@ import {
     placedOrders,
     readCheckoutDraft,
 } from '../checkout-draft.ts';
-import { SummaryRow } from '../checkout-frame.tsx';
+import { SummaryRow, tvaLabel, tvaLine } from '../checkout-frame.tsx';
 import { addDays, earliestStartDate } from '../dates.ts';
 import { CURRENT_DELIVERY_CHOICE, deliveryChoices } from '../delivery-choice.ts';
 import {
@@ -1105,6 +1105,16 @@ export function CheckoutScreen() {
                                         value={formatMoney(formatter, quotation.deliveryFee)}
                                     />
                                 )}
+                                {(() => {
+                                    const tva = tvaLine(quotation.lines);
+                                    return tva === undefined ? null : (
+                                        <SummaryRow
+                                            testID="checkout-price-tva"
+                                            label={tvaLabel(t, formatter, tva.ratePercent)}
+                                            value={formatMoney(formatter, tva.amount)}
+                                        />
+                                    );
+                                })()}
                             </View>
                             <View
                                 testID="checkout-price-total"

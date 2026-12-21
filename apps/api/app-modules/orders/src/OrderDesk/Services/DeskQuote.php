@@ -25,6 +25,7 @@ use Healthy360\Orders\Models\Order;
 use Healthy360\Orders\Services\ComposedLine;
 use Healthy360\Orders\Services\DeliveryPhone;
 use Healthy360\Orders\Services\OrderTimingRules;
+use Healthy360\Orders\Services\SalesTva;
 use Healthy360\Orders\Services\SellerContext;
 use Healthy360\Support\Enums\DataClassification;
 use Healthy360\Tenancy\TenantContext;
@@ -123,6 +124,7 @@ final readonly class DeskQuote
         private TenantContext $context,
         private DishOptions $options,
         private DeliveryPhone $phones,
+        private SalesTva $tva,
     ) {}
 
     /**
@@ -146,6 +148,8 @@ final readonly class DeskQuote
      *     lines: list<array<string, mixed>>,
      *     subtotal_minor: int,
      *     delivery_fee_minor: int|null,
+     *     tva_minor: int,
+     *     tva_rate_percent: string,
      *     total_minor: int,
      *     currency_code: string,
      *     refusals: list<array<string, mixed>>,
@@ -179,6 +183,8 @@ final readonly class DeskQuote
      *     lines: list<array<string, mixed>>,
      *     subtotal_minor: int,
      *     delivery_fee_minor: int|null,
+     *     tva_minor: int,
+     *     tva_rate_percent: string,
      *     total_minor: int,
      *     currency_code: string,
      *     refusals: list<array<string, mixed>>,
@@ -339,14 +345,26 @@ final readonly class DeskQuote
         [$quoted, $lineRefused] = $this->lines($channel, $lines, $currencyCode, $requestedDate, $account, $branchId, $asksCalendar, $heldItemIds);
 
         $subtotal = 0;
+        $sold = [];
 
-        foreach ($quoted as $line) {
+        foreach ($quoted as $index => $line) {
             // Refusal-free lines only. Summing a refused line would put a price
             // on something the kitchen has said it will not sell.
-            if ($line['refusals'] === []) {
-                $subtotal += $line['line_total_minor'] ?? 0;
+            if ($line['refusals'] === [] && $line['line_total_minor'] !== null) {
+                $subtotal += $line['line_total_minor'];
+                $sold[$index] = ['catalogue_item_id' => $line['catalogue_item_id'], 'line_total_minor' => $line['line_total_minor']];
             }
         }
+
+        // The TVA the placement's snapshots will carry: the same rule, over the
+        // same lines. An edit is recomputed whole at today's rate, as the save is.
+        $tva = $this->tva->for((string) $channel->organisation_id, array_values($sold));
+
+        foreach (array_keys($sold) as $position => $index) {
+            $quoted[$index]['tva_minor'] = $tva['lines'][$position];
+        }
+
+        $quoted = array_map(static fn (array $line): array => $line + ['tva_minor' => null], $quoted);
 
         return [
             'lines' => $quoted,
@@ -356,7 +374,9 @@ final readonly class DeskQuote
             // all; a screen that could not tell them apart would print
             // "Delivery: 0.00" on a counter sale.
             'delivery_fee_minor' => $fee,
-            'total_minor' => $subtotal + ($fee ?? 0),
+            'tva_minor' => $tva['tva_minor'],
+            'tva_rate_percent' => $tva['tva_minor'] > 0 ? $tva['rate_percent'] : '0.00',
+            'total_minor' => $subtotal + ($fee ?? 0) + $tva['tva_minor'],
             'currency_code' => $currencyCode,
             'refusals' => $refusals,
             'quotable' => $refusals === [] && ! $lineRefused,

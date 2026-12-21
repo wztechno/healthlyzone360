@@ -63,7 +63,9 @@ final readonly class QuotationNotices
             return;
         }
 
-        $totalMinor = (int) QuotationLine::withoutTenancy()->where('quotation_id', $quotation->getKey())->sum('line_total_minor');
+        // What the buyer would pay: the quoted lines and the TVA frozen on them.
+        $quoted = QuotationLine::withoutTenancy()->where('quotation_id', $quotation->getKey());
+        $totalMinor = (int) (clone $quoted)->sum('line_total_minor') + (int) $quoted->sum('tva_minor');
         $locale = 'en';
 
         $this->send($email, new NoticeMessage(

@@ -136,7 +136,8 @@
         "allergenGate_many": "{{count}} صنفًا يحتوي على مسببات حساسيتك",
         "allergenGate_other": "{{count}} صنف يحتوي على مسببات حساسيتك",
         "allergenAck": "أعلم ذلك، أضفها على أي حال",
-        "totalWithCount": "الإجمالي · {{count}}"
+        "totalWithCount": "الإجمالي · {{count}}",
+        "tva": "الضريبة على القيمة المضافة ({{rate}} %)"
     },
     "checkout": {
         "title": "إتمام الطلب",

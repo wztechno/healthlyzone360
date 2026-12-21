@@ -4,6 +4,7 @@ import type {
     GuestOrderState,
     KitchenOrderFulfilmentType,
     OrderStepTimes,
+    PriceLine,
 } from '@healthy360/api-client/contracts';
 import {
     Icon,
@@ -25,6 +26,7 @@ import { Animated, Easing, Platform, Pressable, Text as RNText, View } from 'rea
 import { usePrototypeAction } from '../../prototype/index.ts';
 import { dishOptionsLine } from '../../ui/dish-choices.tsx';
 import { formatAddress } from '../commerce/address.ts';
+import { tvaLabel, tvaLine } from '../commerce/checkout-frame.tsx';
 import { formatMoney } from '../marketplace/format.ts';
 import { OrderLineThumb } from './order-line-thumb.tsx';
 import { ORDER_PROGRESS_STEPS, currentStepIndex } from './order-progress.ts';
@@ -82,6 +84,8 @@ export interface TrackableOrder {
         readonly options?: readonly DishOption[] | undefined;
         readonly note?: string | null | undefined;
     }[];
+    /** The breakdown the total is made of; only its `tva` line is drawn here, above the total. */
+    readonly priceLines?: readonly PriceLine[] | undefined;
     readonly total: Money;
     readonly address: DeliveryAddress;
     /** Empty when the person expressed no window choice. */
@@ -418,6 +422,25 @@ export function OrderTracking({
                                 </View>
                             ))}
                         </View>
+                        {(() => {
+                            const tva = tvaLine(order.priceLines ?? []);
+                            return tva === undefined ? null : (
+                                <View
+                                    testID={`${testID}-tva`}
+                                    className="mt-2 flex-row items-baseline justify-between border-t border-dashed border-stroke pt-3"
+                                >
+                                    <RNText className="text-sm text-content-secondary text-start">
+                                        {tvaLabel(t, formatter, tva.ratePercent)}
+                                    </RNText>
+                                    <RNText
+                                        testID={`${testID}-tva-amount`}
+                                        className="text-sm font-bold tabular-nums text-content-primary text-end"
+                                    >
+                                        {formatMoney(formatter, tva.amount)}
+                                    </RNText>
+                                </View>
+                            );
+                        })()}
                         <View className="mt-2 flex-row items-baseline justify-between border-t border-dashed border-stroke pt-3">
                             <RNText className="text-sm font-medium text-content-secondary">
                                 {t('guest:order.totalToPay', { payment: paymentLabel })}
