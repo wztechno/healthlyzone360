@@ -30036,6 +30036,11 @@ components:
             `availability_tier`, which describes how hard the ingredient is to
             source rather than whether it is on sale. Defaults to false: an
             ingredient is a raw material until somebody says otherwise.
+        tva_applies:
+          type: boolean
+          description: |
+            The supplier charges TVA on it: a receipt line's default tick, which
+            the receipt may override. Always false on a platform-library row.
         yield_factor:
           type: string
           description: Decimal with four places, as a string so no client rounds it.
@@ -31057,6 +31062,9 @@ components:
         is_sellable:
           type: boolean
           description: Offered for sale as-is, outside recipes.
+        tva_applies:
+          type: boolean
+          description: The supplier charges TVA on it. Ignored on a platform-library row.
         yield_factor:
           type: number
           exclusiveMinimum: 0
@@ -31209,6 +31217,9 @@ components:
         is_sellable:
           type: boolean
           description: Offered for sale as-is, outside recipes.
+        tva_applies:
+          type: boolean
+          description: The supplier charges TVA on it. Ignored on a platform-library row.
         yield_factor:
           type: number
           exclusiveMinimum: 0
@@ -33971,6 +33982,9 @@ components:
         is_assorted:
           type: boolean
           description: True for a row that stands for a mixed selection rather than one article.
+        tva_applies:
+          type: boolean
+          description: A sale adds the kitchen's TVA rate on top of the pre-TVA price.
         meal_types:
           type: array
           description: When in the day the item is eaten. Empty when none is stated.
@@ -34506,6 +34520,9 @@ components:
           type: boolean
         is_assorted:
           type: boolean
+        tva_applies:
+          type: boolean
+          description: A sale adds the kitchen's TVA rate on top of the pre-TVA price.
         meal_types:
           type: array
           maxItems: 4
@@ -34625,6 +34642,9 @@ components:
           type: boolean
         is_assorted:
           type: boolean
+        tva_applies:
+          type: boolean
+          description: A sale adds the kitchen's TVA rate on top of the pre-TVA price.
         meal_types:
           type: array
           maxItems: 4
@@ -47224,6 +47244,7 @@ components:
         - manager_alert_after_minutes
         - owner_alert_after_minutes
         - refund_approval_above_minor
+        - tva_rate_percent
       properties:
         order_lead_minutes:
           type: integer
@@ -47273,6 +47294,15 @@ components:
           format: date-time
           readOnly: true
           description: New customer orders are refused until then. Set through `kitchen-pause`.
+        tva_rate_percent:
+          type: string
+          pattern: ^\d{1,3}(\.\d{1,2})?$
+          examples:
+            - '11.00'
+          description: |
+            The TVA rate charged on items that carry TVA and reclaimed on supplier
+            lines that do, as a two-place decimal string from 0 to 100. Defaults to
+            11.
     KitchenDisplayEnvelope:
       type: object
       required:

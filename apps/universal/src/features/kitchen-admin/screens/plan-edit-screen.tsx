@@ -87,6 +87,7 @@ import type { CombinationDraft, DurationDraft, VariantDraft } from '../plan-matr
 import { serverFieldErrors } from '../server-field-errors.ts';
 import type { ServerFieldTarget } from '../server-field-errors.ts';
 import { useNudgeOnRefusal } from '../tray-nudge.ts';
+import { TvaSwitch } from '../tva-switch.tsx';
 import { useOptimisticConcurrency } from '../use-optimistic-concurrency.ts';
 import { useUnsavedGuard } from '../use-unsaved-guard.ts';
 import { BackPill } from '../../../ui/back-pill.tsx';
@@ -152,6 +153,8 @@ interface DetailsDraft {
     readonly description: LocalisedText;
     readonly dietClassifications: readonly DietClassification[];
     readonly changeCutOffHours: number | null;
+    /** A day adds the kitchen's TVA on top of the (pre-TVA) day price. */
+    readonly tvaApplies: boolean;
 }
 
 /** The 24-hour rule the source material states, as the default a new plan starts from. */
@@ -174,6 +177,7 @@ const EMPTY_DETAILS: DetailsDraft = {
     description: { en: '', ar: '' },
     dietClassifications: [],
     changeCutOffHours: DEFAULT_CUT_OFF_HOURS,
+    tvaApplies: false,
 };
 
 function detailsFrom(plan: PlanAdmin): DetailsDraft {
@@ -183,6 +187,7 @@ function detailsFrom(plan: PlanAdmin): DetailsDraft {
         description: plan.description,
         dietClassifications: plan.dietClassifications,
         changeCutOffHours: plan.changeCutOffHours,
+        tvaApplies: plan.tvaApplies ?? false,
     };
 }
 
@@ -810,6 +815,7 @@ function PlanEditor({ plan, returnTo }: PlanEditScreenProps) {
                         description: details.description,
                         dietClassifications: details.dietClassifications,
                         changeCutOffHours,
+                        tvaApplies: details.tvaApplies,
                     }));
                 setCreated(record);
 
@@ -874,6 +880,10 @@ function PlanEditor({ plan, returnTo }: PlanEditScreenProps) {
                         ? {}
                         : { dietClassifications: details.dietClassifications }),
                     changeCutOffHours: details.changeCutOffHours,
+                    // Only when moved: a change tells every running subscriber.
+                    ...(details.tvaApplies === (data.tvaApplies ?? false)
+                        ? {}
+                        : { tvaApplies: details.tvaApplies }),
                 },
             },
             {
@@ -1482,6 +1492,18 @@ function PlanEditor({ plan, returnTo }: PlanEditScreenProps) {
                                     }}
                                 />
                             </FormGrid>
+                            <TvaSwitch
+                                testID="kitchen-plan-tva"
+                                checked={details.tvaApplies}
+                                disabled={!canManage}
+                                hint={t('kitchen:tva.planHint')}
+                                onChange={(next) => {
+                                    markDirty(() => {
+                                        setDetails({ ...details, tvaApplies: next });
+                                        setDetailsDirty(true);
+                                    });
+                                }}
+                            />
                         </FormSection>
 
                         {/*

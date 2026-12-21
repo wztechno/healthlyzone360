@@ -68,6 +68,8 @@ export interface KitchenServiceSettings {
     readonly ordersPerWindow: number | null;
     /** New customer orders are refused until then. Read here, set through `pauseKitchen`. */
     readonly pausedUntil: string | null;
+    /** The kitchen's TVA rate, a two-place decimal string such as `"11.00"`. */
+    readonly tvaRatePercent: string;
 }
 
 /** The copy a customer reads on the kitchen's marketplace page. Unset reads as `''` and `[]`. */

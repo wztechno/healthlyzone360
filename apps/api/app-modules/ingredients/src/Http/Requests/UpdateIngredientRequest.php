@@ -51,6 +51,7 @@ class UpdateIngredientRequest extends StoreIngredientRequest
             // column has no null state, so a PATCH either says which of the two
             // values it wants or does not mention the field at all.
             'is_sellable' => ['sometimes', 'required', 'boolean'],
+            'tva_applies' => ['sometimes', 'required', 'boolean'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
             ...StoreIngredientRequest::priceRules(),
             ...StoreIngredientRequest::packagingRules(),

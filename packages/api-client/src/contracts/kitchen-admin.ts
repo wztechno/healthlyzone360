@@ -621,6 +621,11 @@ export interface IngredientAdmin {
      * rather than null when nothing has been decided.
      */
     readonly isSellable: boolean;
+    /**
+     * The supplier charges TVA on it: a receipt line's default tick. Always false on a
+     * platform-library row, whose receipt lines are ticked one by one. Absent reads as off.
+     */
+    readonly tvaApplies?: boolean | undefined;
     /** Per-100 g reference facts, when the ingredient has any. Never fabricated to fill the field. */
     readonly per100g: NutritionFacts | null;
     /**
@@ -861,6 +866,7 @@ export interface CreateIngredientRequest {
     readonly wastePercent?: number | undefined;
     readonly capacity?: { readonly quantity: number; readonly unit: MeasureUnit } | undefined;
     readonly isSellable?: boolean | undefined;
+    readonly tvaApplies?: boolean | undefined;
     readonly reference?: string | undefined;
     readonly costPer100g?: CostAmount | undefined;
     readonly dietClassifications?: readonly DietClassification[] | undefined;
@@ -896,6 +902,8 @@ export interface UpdateIngredientRequest extends LockedRequest {
         { readonly quantity: number; readonly unit: MeasureUnit } | null | undefined;
     /** No null state: the column defaults to false, so omit the field to leave it alone. */
     readonly isSellable?: boolean | undefined;
+    /** Ignored on a platform-library row. */
+    readonly tvaApplies?: boolean | undefined;
     readonly reference?: string | null | undefined;
     readonly costPer100g?: CostAmount | null | undefined;
     readonly dietClassifications?: readonly DietClassification[] | undefined;
@@ -1753,6 +1761,8 @@ export interface ProductAdmin {
     readonly isMarketPriced: boolean;
     /** True for a row that stands for a mixed selection rather than one article. */
     readonly isAssorted: boolean;
+    /** A sale adds the kitchen's TVA rate on top of the pre-TVA price. Absent reads as off. */
+    readonly tvaApplies?: boolean | undefined;
     readonly packVariants: readonly ProductPackVariant[];
     /**
      * How much of the produced ingredient one sold unit is (PROD1).
@@ -1825,6 +1835,8 @@ export interface CreateProductRequest {
     readonly recipeId?: RecipeId | undefined;
     readonly isMarketPriced?: boolean | undefined;
     readonly isAssorted?: boolean | undefined;
+    /** Charge the kitchen's TVA on top of the price. Omit to leave it alone. */
+    readonly tvaApplies?: boolean | undefined;
     readonly netContentQuantity?: number | null | undefined;
     readonly netContentUnitId?: string | null | undefined;
     readonly packVariants?: readonly ProductPackVariant[] | undefined;
@@ -1840,6 +1852,8 @@ export interface UpdateProductRequest extends LockedRequest {
     readonly recipeId?: RecipeId | null | undefined;
     readonly isMarketPriced?: boolean | undefined;
     readonly isAssorted?: boolean | undefined;
+    /** Charge the kitchen's TVA on top of the price. Omit to leave it alone. */
+    readonly tvaApplies?: boolean | undefined;
     readonly netContentQuantity?: number | null | undefined;
     readonly netContentUnitId?: string | null | undefined;
     readonly packVariants?: readonly ProductPackVariant[] | undefined;
@@ -2118,6 +2132,8 @@ export type ProductionMode = (typeof PRODUCTION_MODES)[number];
 
 export interface MealAdmin {
     readonly id: MealId;
+    /** A sale adds the kitchen's TVA rate on top of the pre-TVA price. Absent reads as off. */
+    readonly tvaApplies?: boolean | undefined;
     /**
      * The kitchen's own photo of this record (BUG-14), served same-origin from
      * `/api/v1/media/photos/{id}`; `null` (or absent) shows the stock picture.
@@ -2240,6 +2256,8 @@ export interface UpdateMealRequest extends LockedRequest {
     readonly netContentUnitId?: string | null | undefined;
     readonly mealTypes?: readonly MealType[] | undefined;
     readonly dietClassifications?: readonly DietClassification[] | undefined;
+    /** Charge the kitchen's TVA on top of the price. Omit to leave it alone. */
+    readonly tvaApplies?: boolean | undefined;
 }
 
 export interface SetMealAvailabilityRequest extends LockedRequest {
@@ -2315,6 +2333,8 @@ export interface PlanAdmin {
     readonly changeCutOffHours: number;
     /** Weekdays (1 Monday … 7 Sunday) the plan can be delivered on. */
     readonly deliveryWeekdays: readonly number[];
+    /** A sale adds the kitchen's TVA rate on top of the pre-TVA price. Absent reads as off. */
+    readonly tvaApplies?: boolean | undefined;
 }
 
 export interface PlanAdminFilter extends CursorPageRequest, OffsetPageRequest {
@@ -2337,9 +2357,13 @@ export interface CreatePlanRequest {
     readonly dietClassifications?: readonly DietClassification[] | undefined;
     readonly changeCutOffHours?: number | undefined;
     readonly deliveryWeekdays?: readonly number[] | undefined;
+    /** Charge the kitchen's TVA on top of the day price. */
+    readonly tvaApplies?: boolean | undefined;
 }
 
 export interface UpdatePlanRequest extends LockedRequest {
+    /** Charge the kitchen's TVA on top of the day price. Running subscriptions follow, and each subscriber is told. */
+    readonly tvaApplies?: boolean | undefined;
     readonly name?: LocalisedText | undefined;
     readonly summary?: LocalisedText | undefined;
     readonly description?: LocalisedText | undefined;

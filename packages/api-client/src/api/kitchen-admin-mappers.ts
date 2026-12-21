@@ -366,6 +366,7 @@ export function mapIngredientAdmin(
         // The column defaults to false and the presenter always sends it; `undefined` here means an
         // older payload, and "not on sale" is the safe reading of one.
         isSellable: wire.is_sellable ?? false,
+        tvaApplies: wire.tva_applies ?? false,
         costPer100g: null,
         per100g: mapIngredientPer100g(wire),
         // Set only on a sub-recipe's output, where the facts beside it are derived from the
@@ -724,6 +725,7 @@ export function mapProductAdminFromItem(
         kitchenId: mapKitchenId(wire.organisation_id),
         isMarketPriced: wire.is_market_priced,
         isAssorted: wire.is_assorted,
+        tvaApplies: wire.tva_applies ?? false,
         packVariants: options?.packVariants ?? [],
         // The server's fixed-scale string, passed through: four places survive a
         // round trip that way, and the editor holds the user's own text anyway.
@@ -765,6 +767,7 @@ export function mapMealAdminFromItem(
 
     return {
         id: MealId.unsafe(wire.id),
+        tvaApplies: wire.tva_applies ?? false,
         photoUrl: wire.photo_url ?? null,
         recipePhotoUrl: wire.recipe_photo_url ?? null,
         meta: mapCatalogueItemMeta(wire),
@@ -907,6 +910,7 @@ export function mapPlanAdminFromItem(
         combinations: options?.combinations ?? [],
         changeCutOffHours: profile?.change_cutoff_hours ?? 24,
         deliveryWeekdays: [1, 2, 3, 4, 5],
+        tvaApplies: wire.tva_applies ?? false,
     };
 }
 

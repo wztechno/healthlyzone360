@@ -126,6 +126,7 @@ import {
 } from '../packs-prices-section.tsx';
 import { useKitchenTrailLeaf } from '../kitchen-ops-shell.tsx';
 import { focusFirstRefusal } from '../record-form-opening.tsx';
+import { TvaSwitch } from '../tva-switch.tsx';
 import { serverFieldErrors } from '../server-field-errors.ts';
 import type { ServerFieldTarget } from '../server-field-errors.ts';
 import { useOptimisticConcurrency } from '../use-optimistic-concurrency.ts';
@@ -242,6 +243,8 @@ interface DetailsDraft {
     readonly recipeId: RecipeId | null;
     readonly isMarketPriced: boolean;
     readonly isAssorted: boolean;
+    /** A sale adds the kitchen's TVA on top of the (pre-TVA) price. */
+    readonly tvaApplies: boolean;
     /**
      * How much of its ingredient's shelf one sold unit is (PROD1) — `netContentQuantity` is the
      * person's own text while they type, parsed once on save.
@@ -262,6 +265,7 @@ const EMPTY_DETAILS: DetailsDraft = {
     recipeId: null,
     isMarketPriced: false,
     isAssorted: false,
+    tvaApplies: false,
     netContentQuantity: '',
     netContentUnitId: null,
     packs: [],
@@ -286,6 +290,7 @@ function detailsFrom(product: ProductAdmin): DetailsDraft {
         recipeId: product.recipeId,
         isMarketPriced: product.isMarketPriced,
         isAssorted: product.isAssorted,
+        tvaApplies: product.tvaApplies ?? false,
         netContentQuantity: product.netContentQuantity ?? '',
         netContentUnitId: product.netContentUnitId,
         packs: packsFrom(product),
@@ -1079,6 +1084,7 @@ function ProductEditor({
         recipeId: details.recipeId,
         isMarketPriced: details.isMarketPriced,
         isAssorted: details.isAssorted,
+        tvaApplies: details.tvaApplies,
         /*
          * Not embedded: the Packs & prices tab writes a cooked item's packs, and a variants write
          * from here would archive every pack it added (`updateProduct` skips the call when absent).
@@ -1152,6 +1158,7 @@ function ProductEditor({
                     itemType,
                     isMarketPriced: details.isMarketPriced,
                     isAssorted: details.isAssorted,
+                    tvaApplies: details.tvaApplies,
                     packVariants: packRequest(details.packs),
                     ...(details.recipeId === null ? {} : { recipeId: details.recipeId }),
                     ...netContentRequest,
@@ -2117,6 +2124,15 @@ function ProductEditor({
                                 }}
                             />
                         </Inline>
+                        <TvaSwitch
+                            testID="kitchen-product-tva"
+                            checked={details.tvaApplies}
+                            disabled={!canManage}
+                            hint={t('kitchen:tva.itemHint')}
+                            onChange={(next) => {
+                                edit({ tvaApplies: next });
+                            }}
+                        />
                     </Stack>
                 </FormSection>
 

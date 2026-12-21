@@ -52,6 +52,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property numeric-string|null $unit_price_amount
  * @property string|null $price_currency_code
  * @property bool $is_sellable
+ * @property bool $tva_applies the supplier charges TVA: a receipt line's default tick
  * @property numeric-string|null $purchase_price_amount per purchase pack, major units
  * @property string|null $purchase_price_currency
  * @property numeric-string|null $waste_percent null = unmeasured, 0 = measured and none
@@ -120,6 +121,7 @@ class Ingredient extends BaseModel implements OrganisationScoped
             'unit_price_amount' => 'decimal:6',
             'purchase_price_amount' => 'decimal:6',
             'is_sellable' => 'boolean',
+            'tva_applies' => 'boolean',
             // Packaging's two figures. Null on food, and null is a real answer on packaging
             // too — "nobody has measured this", as against a `0` that says there is none.
             'waste_percent' => 'decimal:2',

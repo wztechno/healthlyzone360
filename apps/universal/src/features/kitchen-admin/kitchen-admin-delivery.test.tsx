@@ -1796,6 +1796,7 @@ describe('the kitchen service timings', () => {
         refundApprovalAboveMinor: 5000,
         priceApprovalAbovePercent: null,
         dishMarginTargetPercent: null,
+        tvaRatePercent: '11.00',
     };
 
     it('reads the four timings and saves a changed one with the rest', async () => {
@@ -1848,6 +1849,37 @@ describe('the kitchen service timings', () => {
         expect(screen.getByTestId('kitchen-service-timings-save')).toBeDisabled();
     });
 
+    it('shows the stored TVA rate and saves a changed one as typed', async () => {
+        const { repositories } = await renderStubScreen(<BranchOperatingScreen />, {
+            session: kitchenSession(),
+            repositories: {
+                kitchenAdmin: { getBranchOperating: async () => BRANCH_OPERATING },
+                staffAlerts: {
+                    getServiceSettings: async () => TIMINGS,
+                    saveServiceSettings: async (saved) => ({ ...saved, pausedUntil: null }),
+                },
+            },
+        });
+        await untilVisible('kitchen-service-timings');
+
+        const rate = screen.getByTestId('kitchen-service-timings-tvaRate-input');
+        expect(rate.props.value).toBe('11');
+
+        await act(async () => {
+            fireEvent.changeText(rate, '12.5%');
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-service-timings-save'));
+        });
+
+        await untilVisible('kitchen-service-timings-saved-toast');
+        const { pausedUntil: _pause, ...timings } = TIMINGS;
+        expect(repositories.staffAlerts.saveServiceSettings).toHaveBeenCalledWith({
+            ...timings,
+            tvaRatePercent: '12.5',
+        });
+    });
+
     it('is not drawn for someone who may only read the week', async () => {
         const { repositories } = await renderStubScreen(<BranchOperatingScreen />, {
             session: kitchenManagerSession({
@@ -1874,6 +1906,7 @@ describe('the service timings in groups (Opening hours option A)', () => {
         refundApprovalAboveMinor: 5000,
         priceApprovalAbovePercent: null,
         dishMarginTargetPercent: null,
+        tvaRatePercent: '11.00',
     };
 
     it('puts each setting in its group, the waits in the order an order meets them', async () => {

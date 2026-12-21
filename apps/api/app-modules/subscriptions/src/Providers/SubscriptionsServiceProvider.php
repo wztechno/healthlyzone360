@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Healthy360\Subscriptions\Providers;
 
+use Healthy360\Catalogues\Contracts\PlanTvaListener;
 use Healthy360\Customers\Closure\Contracts\CustomerCreditPresence;
 use Healthy360\Customers\Closure\Contracts\SubscriptionPresence;
 use Healthy360\Inventory\Contracts\SubscriptionMealDemand;
@@ -19,6 +20,7 @@ use Healthy360\Subscriptions\Services\CreditMemoPresenceAdapter;
 use Healthy360\Subscriptions\Services\MealSafetyService;
 use Healthy360\Subscriptions\Services\OrderPlanDaysAdapter;
 use Healthy360\Subscriptions\Services\PlanDayListingAdapter;
+use Healthy360\Subscriptions\Services\PlanTvaNotices;
 use Healthy360\Subscriptions\Services\SubscriptionMealDemandAdapter;
 use Healthy360\Subscriptions\Services\SubscriptionOutlookAdapter;
 use Healthy360\Subscriptions\Services\SubscriptionPresenceAdapter;
@@ -104,6 +106,8 @@ class SubscriptionsServiceProvider extends ServiceProvider
         $this->app->bind(SubscriptionMealDemand::class, SubscriptionMealDemandAdapter::class);
         // Checkout's allergen question, answered by generation's own rule.
         $this->app->bind(BuyerAllergenCheck::class, BuyerAllergenCheckAdapter::class);
+        // A plan's TVA switch reaches every running subscriber (owner ruling, 2026-12-21).
+        $this->app->bind(PlanTvaListener::class, PlanTvaNotices::class);
 
         if ($this->app->runningInConsole()) {
             $this->commands([GenerateSubscriptionDeliveriesCommand::class]);

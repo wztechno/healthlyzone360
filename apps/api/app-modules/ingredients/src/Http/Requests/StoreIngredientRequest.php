@@ -248,6 +248,7 @@ class StoreIngredientRequest extends FormRequest
             // false rather than unknown, and an explicit null would be a third
             // state the schema cannot hold.
             'is_sellable' => ['sometimes', 'boolean'],
+            'tva_applies' => ['sometimes', 'boolean'],
             'notes' => ['nullable', 'string', 'max:2000'],
             ...self::priceRules(),
             ...self::packagingRules(),

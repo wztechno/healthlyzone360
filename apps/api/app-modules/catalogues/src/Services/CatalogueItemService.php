@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Healthy360\Catalogues\Services;
 
 use Healthy360\Audit\Services\AuditRecorder;
+use Healthy360\Catalogues\Contracts\PlanTvaListener;
 use Healthy360\Catalogues\Enums\CatalogueItemStatus;
 use Healthy360\Catalogues\Enums\CatalogueItemType;
 use Healthy360\Catalogues\Enums\CatalogueStatus;
@@ -107,6 +108,7 @@ final readonly class CatalogueItemService
         private IngredientCatalogueService $ingredients,
         private DerivedAllergenService $allergens,
         private DishOptions $options,
+        private PlanTvaListener $planTva,
     ) {}
 
     /**
@@ -216,6 +218,7 @@ final readonly class CatalogueItemService
             $item->usage_unit_id = $links['usage_unit_id'];
             $item->is_market_priced = (bool) ($attributes['is_market_priced'] ?? false);
             $item->is_assorted = (bool) ($attributes['is_assorted'] ?? false);
+            $item->tva_applies = (bool) ($attributes['tva_applies'] ?? false);
             $item->meal_types = $this->mealTypes($attributes['meal_types'] ?? []);
             // One sold unit is one yield piece unless the kitchen says
             // otherwise.
@@ -352,7 +355,7 @@ final readonly class CatalogueItemService
             $changes[$field] = $value;
         }
 
-        foreach (['is_market_priced', 'is_assorted'] as $field) {
+        foreach (['is_market_priced', 'is_assorted', 'tva_applies'] as $field) {
             if (array_key_exists($field, $attributes)) {
                 $changes[$field] = (bool) $attributes[$field];
             }
@@ -398,8 +401,14 @@ final readonly class CatalogueItemService
         }
 
         $changes['updated_by'] = $this->context->userId();
+        $tvaWas = (bool) $item->tva_applies;
 
         $this->compareAndSwap($item, $changes, $expectedLockVersion);
+
+        // A plan's running subscriptions follow its switch, and each subscriber is told.
+        if ($item->item_type === CatalogueItemType::SubscriptionPlan && (bool) $item->tva_applies !== $tvaWas) {
+            $this->planTva->planTvaChanged($item);
+        }
 
         $this->audit->record(
             'catalogue.item_updated',

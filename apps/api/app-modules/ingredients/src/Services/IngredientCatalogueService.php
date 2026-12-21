@@ -306,6 +306,7 @@ final readonly class IngredientCatalogueService
      *     capacity_quantity?: float|string|null,
      *     capacity_unit_id?: string|null,
      *     is_sellable?: bool,
+     *     tva_applies?: bool,
      *     yield_factor?: float|string|null,
      *     availability_tier?: string|null,
      *     notes?: string|null,
@@ -374,6 +375,7 @@ final readonly class IngredientCatalogueService
         // The column defaults to false, so an omitted flag creates a raw
         // material rather than something already on sale.
         $ingredient->is_sellable = (bool) ($attributes['is_sellable'] ?? false);
+        $ingredient->tva_applies = (bool) ($attributes['tva_applies'] ?? false);
         $ingredient->yield_factor = $this->decimalOrNull($attributes['yield_factor'] ?? null) ?? '1';
         $ingredient->availability_tier = AvailabilityTier::tryFrom((string) ($attributes['availability_tier'] ?? ''));
 
@@ -698,6 +700,12 @@ final readonly class IngredientCatalogueService
             }
 
             $changes[$field] = $value;
+        }
+
+        // A kitchen's own row only. A library row's flag would be the default of every kitchen
+        // that buys it unforked, so a library edit leaves it false; that kitchen ticks the line.
+        if (array_key_exists('tva_applies', $attributes) && $ingredient->organisation_id !== null) {
+            $changes['tva_applies'] = (bool) $attributes['tva_applies'];
         }
 
         /*

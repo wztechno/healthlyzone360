@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11163 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11174 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -8374,6 +8374,8 @@ export interface NamespaceKeys {
     | 'serviceTimings.savedToast'
     | 'serviceTimings.scopeKitchen'
     | 'serviceTimings.title'
+    | 'serviceTimings.tvaRateHint'
+    | 'serviceTimings.tvaRateLabel'
     | 'serviceTimings.unit'
     | 'setup.allSet'
     | 'setup.goLive'
@@ -8661,6 +8663,15 @@ export interface NamespaceKeys {
     | 'tray.readyToPublish'
     | 'tray.referenceUnconfirmed'
     | 'tray.title'
+    | 'tva.chargeLabel'
+    | 'tva.chargeLabelNoRate'
+    | 'tva.itemHint'
+    | 'tva.libraryHint'
+    | 'tva.off'
+    | 'tva.on'
+    | 'tva.planHint'
+    | 'tva.supplierHint'
+    | 'tva.supplierLabel'
     | 'units.bag'
     | 'units.bottle'
     | 'units.can'
@@ -19555,6 +19566,8 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:serviceTimings.savedToast',
   'kitchen:serviceTimings.scopeKitchen',
   'kitchen:serviceTimings.title',
+  'kitchen:serviceTimings.tvaRateHint',
+  'kitchen:serviceTimings.tvaRateLabel',
   'kitchen:serviceTimings.unit',
   'kitchen:setup.allSet',
   'kitchen:setup.goLive',
@@ -19842,6 +19855,15 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:tray.readyToPublish',
   'kitchen:tray.referenceUnconfirmed',
   'kitchen:tray.title',
+  'kitchen:tva.chargeLabel',
+  'kitchen:tva.chargeLabelNoRate',
+  'kitchen:tva.itemHint',
+  'kitchen:tva.libraryHint',
+  'kitchen:tva.off',
+  'kitchen:tva.on',
+  'kitchen:tva.planHint',
+  'kitchen:tva.supplierHint',
+  'kitchen:tva.supplierLabel',
   'kitchen:units.bag',
   'kitchen:units.bottle',
   'kitchen:units.can',

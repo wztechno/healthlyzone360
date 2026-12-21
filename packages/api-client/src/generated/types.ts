@@ -606,6 +606,12 @@ export type AdminIngredient = {
      */
     is_sellable?: boolean;
     /**
+     * The supplier charges TVA on it: a receipt line's default tick, which
+     * the receipt may override. Always false on a platform-library row.
+     *
+     */
+    tva_applies?: boolean;
+    /**
      * Decimal with four places, as a string so no client rounds it.
      */
     yield_factor: string;
@@ -1046,6 +1052,10 @@ export type CreateIngredientRequest = {
      * Offered for sale as-is, outside recipes.
      */
     is_sellable?: boolean;
+    /**
+     * The supplier charges TVA on it. Ignored on a platform-library row.
+     */
+    tva_applies?: boolean;
     yield_factor?: number;
     availability_tier?: AvailabilityTier;
     notes?: string | null;
@@ -1124,6 +1134,10 @@ export type UpdateIngredientRequest = {
      * Offered for sale as-is, outside recipes.
      */
     is_sellable?: boolean;
+    /**
+     * The supplier charges TVA on it. Ignored on a platform-library row.
+     */
+    tva_applies?: boolean;
     yield_factor?: number;
     availability_tier?: AvailabilityTier;
     notes?: string | null;
@@ -2755,6 +2769,10 @@ export type AdminCatalogueItem = {
      */
     is_assorted: boolean;
     /**
+     * A sale adds the kitchen's TVA rate on top of the pre-TVA price.
+     */
+    tva_applies?: boolean;
+    /**
      * When in the day the item is eaten. Empty when none is stated.
      */
     meal_types?: Array<MealTypeCode>;
@@ -3075,6 +3093,10 @@ export type CreateCatalogueItemRequest = {
     is_market_priced?: boolean;
     is_assorted?: boolean;
     /**
+     * A sale adds the kitchen's TVA rate on top of the pre-TVA price.
+     */
+    tva_applies?: boolean;
+    /**
      * The whole list; `[]` clears it.
      */
     meal_types?: Array<MealTypeCode>;
@@ -3135,6 +3157,10 @@ export type UpdateCatalogueItemRequest = {
     usage_unit_id?: Uuid | null;
     is_market_priced?: boolean;
     is_assorted?: boolean;
+    /**
+     * A sale adds the kitchen's TVA rate on top of the pre-TVA price.
+     */
+    tva_applies?: boolean;
     /**
      * The whole list; `[]` clears it.
      */
@@ -10330,6 +10356,13 @@ export type KitchenServiceSettings = {
      * New customer orders are refused until then. Set through `kitchen-pause`.
      */
     readonly paused_until?: string | null;
+    /**
+     * The TVA rate charged on items that carry TVA and reclaimed on supplier
+     * lines that do, as a two-place decimal string from 0 to 100. Defaults to
+     * 11.
+     *
+     */
+    tva_rate_percent: string;
 };
 
 export type KitchenDisplayEnvelope = {
@@ -16372,6 +16405,13 @@ export type KitchenServiceSettingsWritable = {
      * The most orders one window takes on one day. Null means no limit.
      */
     orders_per_window?: number | null;
+    /**
+     * The TVA rate charged on items that carry TVA and reclaimed on supplier
+     * lines that do, as a two-place decimal string from 0 to 100. Defaults to
+     * 11.
+     *
+     */
+    tva_rate_percent: string;
 };
 
 export type KitchenServiceSettingsEnvelopeWritable = {

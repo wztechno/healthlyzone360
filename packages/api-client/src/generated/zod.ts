@@ -595,6 +595,7 @@ export const zAdminIngredient = z.object({
     unit_price_amount: z.string().nullish(),
     price_currency_code: z.string().length(3).nullish(),
     is_sellable: z.boolean().optional(),
+    tva_applies: z.boolean().optional(),
     yield_factor: z.string(),
     forked_from_ingredient_id: zUuid.nullish(),
     availability_tier: zAvailabilityTier.optional(),
@@ -701,6 +702,7 @@ export const zCreateIngredientRequest = z.object({
     capacity_quantity: z.number().gte(0.0001).lte(99999999.9999).nullish(),
     capacity_unit_id: zUuid.nullish(),
     is_sellable: z.boolean().optional(),
+    tva_applies: z.boolean().optional(),
     yield_factor: z.number().gt(0).lte(99.9999).optional(),
     availability_tier: zAvailabilityTier.optional(),
     notes: z.string().max(2000).nullish(),
@@ -736,6 +738,7 @@ export const zUpdateIngredientRequest = z.object({
     capacity_quantity: z.number().gte(0.0001).lte(99999999.9999).nullish(),
     capacity_unit_id: zUuid.nullish(),
     is_sellable: z.boolean().optional(),
+    tva_applies: z.boolean().optional(),
     yield_factor: z.number().gt(0).lte(99.9999).optional(),
     availability_tier: zAvailabilityTier.optional(),
     notes: z.string().max(2000).nullish(),
@@ -1646,6 +1649,7 @@ export const zAdminCatalogueItem = z.object({
     usage_unit_id: zUuid.nullish(),
     is_market_priced: z.boolean(),
     is_assorted: z.boolean(),
+    tva_applies: z.boolean().optional(),
     meal_types: z.array(zMealTypeCode).optional(),
     status: zCatalogueItemStatus,
     review_reason: z.string().max(200).nullish(),
@@ -1819,6 +1823,7 @@ export const zCreateCatalogueItemRequest = z.object({
     usage_unit_id: zUuid.nullish(),
     is_market_priced: z.boolean().optional(),
     is_assorted: z.boolean().optional(),
+    tva_applies: z.boolean().optional(),
     meal_types: z.array(zMealTypeCode).max(4).optional(),
     image_placeholder_id: z.string().max(80).nullish()
 });
@@ -1851,6 +1856,7 @@ export const zUpdateCatalogueItemRequest = z.object({
     usage_unit_id: zUuid.nullish(),
     is_market_priced: z.boolean().optional(),
     is_assorted: z.boolean().optional(),
+    tva_applies: z.boolean().optional(),
     meal_types: z.array(zMealTypeCode).max(4).optional(),
     image_placeholder_id: z.string().max(80).nullish()
 });
@@ -6655,7 +6661,8 @@ export const zKitchenServiceSettings = z.object({
     price_approval_above_percent: z.int().gte(0).lte(1000).nullish(),
     dish_margin_target_percent: z.int().gte(1).lte(99).nullish(),
     orders_per_window: z.int().gte(1).lte(1000).nullish(),
-    paused_until: z.iso.datetime({ offset: true }).readonly().nullish()
+    paused_until: z.iso.datetime({ offset: true }).readonly().nullish(),
+    tva_rate_percent: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/)
 });
 
 export const zKitchenServiceSettingsEnvelope = z.object({
@@ -11053,7 +11060,8 @@ export const zKitchenServiceSettingsWritable = z.object({
     refund_approval_above_minor: z.int().gte(0),
     price_approval_above_percent: z.int().gte(0).lte(1000).nullish(),
     dish_margin_target_percent: z.int().gte(1).lte(99).nullish(),
-    orders_per_window: z.int().gte(1).lte(1000).nullish()
+    orders_per_window: z.int().gte(1).lte(1000).nullish(),
+    tva_rate_percent: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/)
 });
 
 export const zKitchenServiceSettingsEnvelopeWritable = z.object({

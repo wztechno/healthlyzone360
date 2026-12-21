@@ -15,7 +15,8 @@ use Healthy360\Tenancy\Contracts\OrganisationScoped;
  * One kitchen's service timings, in minutes, and its refund limit. Read it through
  * `KitchenServiceSettingsLookup`, which creates the row on first read.
  *
- * The defaults live here and nowhere else: the columns have none.
+ * The defaults live here and nowhere else: the columns have none, bar the TVA
+ * rate, whose column holds 11 so existing rows read a rate.
  *
  * @property string $id
  * @property string $organisation_id
@@ -30,10 +31,11 @@ use Healthy360\Tenancy\Contracts\OrganisationScoped;
  * @property CarbonImmutable|null $paused_until new customer orders are refused until then
  * @property string|null $paused_by
  * @property bool $not_open_yet new customer orders are refused until the kitchen goes live
+ * @property numeric-string $tva_rate_percent the TVA rate charged on sales and reclaimed on purchases
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Classified(DataClassification::Internal, 'order_lead_minutes', 'alarm_after_minutes', 'manager_alert_after_minutes', 'owner_alert_after_minutes', 'refund_approval_above_minor', 'price_approval_above_percent', 'dish_margin_target_percent', 'orders_per_window', 'paused_until', 'paused_by', 'not_open_yet')]
+#[Classified(DataClassification::Internal, 'order_lead_minutes', 'alarm_after_minutes', 'manager_alert_after_minutes', 'owner_alert_after_minutes', 'refund_approval_above_minor', 'price_approval_above_percent', 'dish_margin_target_percent', 'orders_per_window', 'paused_until', 'paused_by', 'not_open_yet', 'tva_rate_percent')]
 class KitchenServiceSettings extends BaseModel implements OrganisationScoped
 {
     use BelongsToOrganisation;
@@ -41,7 +43,7 @@ class KitchenServiceSettings extends BaseModel implements OrganisationScoped
     protected $table = 'kitchen_service_settings';
 
     /**
-     * @var array<string, int|bool>
+     * @var array<string, int|bool|string>
      */
     protected $attributes = [
         'order_lead_minutes' => 120,
@@ -50,6 +52,7 @@ class KitchenServiceSettings extends BaseModel implements OrganisationScoped
         'owner_alert_after_minutes' => 20,
         'refund_approval_above_minor' => 5000,
         'not_open_yet' => false,
+        'tva_rate_percent' => '11.00',
     ];
 
     /**
@@ -68,6 +71,7 @@ class KitchenServiceSettings extends BaseModel implements OrganisationScoped
             'orders_per_window' => 'integer',
             'paused_until' => 'datetime',
             'not_open_yet' => 'boolean',
+            'tva_rate_percent' => 'decimal:2',
         ];
     }
 }

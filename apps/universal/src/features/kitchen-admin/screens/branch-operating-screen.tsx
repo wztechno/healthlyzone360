@@ -601,7 +601,12 @@ function ServiceTimingsSection({
         edits.priceApprovalAbovePercent ?? String(stored.priceApprovalAbovePercent ?? '');
     const marginTarget =
         edits.dishMarginTargetPercent ?? String(stored.dishMarginTargetPercent ?? '');
-    const complete = SERVICE_TIMINGS.every(({ key }) => shown(key) !== '') && refundLimit !== '';
+    /** The kitchen's one TVA rate, as a percentage with up to two places ("11", "11.5"). */
+    const tvaRate = edits.tvaRatePercent ?? String(Number(stored.tvaRatePercent));
+    const complete =
+        SERVICE_TIMINGS.every(({ key }) => shown(key) !== '') &&
+        refundLimit !== '' &&
+        tvaRate !== '';
 
     const saveFailure = toFailure(save.error);
     const server = serverFieldErrors(
@@ -613,6 +618,7 @@ function ServiceTimingsSection({
                 { copy: 'capacity', server: 'orders_per_window' },
                 { copy: 'priceLimit', server: 'price_approval_above_percent' },
                 { copy: 'marginTarget', server: 'dish_margin_target_percent' },
+                { copy: 'tvaRate', server: 'tva_rate_percent' },
             ].map(({ copy, server: field }) => [
                 field,
                 {
@@ -634,6 +640,7 @@ function ServiceTimingsSection({
                 ordersPerWindow: windowLimit === '' ? null : Number(windowLimit),
                 priceApprovalAbovePercent: priceLimit === '' ? null : Number(priceLimit),
                 dishMarginTargetPercent: marginTarget === '' ? null : Number(marginTarget),
+                tvaRatePercent: edits.tvaRatePercent ?? stored.tvaRatePercent,
             },
             {
                 onSuccess: () => {
@@ -652,6 +659,16 @@ function ServiceTimingsSection({
     /** Sets one field's draft, digits only, and marks the form unsaved. */
     const edit = (key: ServiceTimingKey) => (next: string) => {
         setEdits({ ...edits, [key]: next.replace(/[^0-9]/gu, '') });
+        guard.markDirty();
+    };
+
+    /** The rate's draft: digits and one decimal point. */
+    const editRate = (next: string) => {
+        const [whole = '', ...rest] = next.replace(/[^0-9.]/gu, '').split('.');
+        setEdits({
+            ...edits,
+            tvaRatePercent: rest.length === 0 ? whole : `${whole}.${rest.join('')}`,
+        });
         guard.markDirty();
     };
 
@@ -839,6 +856,14 @@ function ServiceTimingsSection({
                                 onChange: edit('dishMarginTargetPercent'),
                                 unit: t('kitchen:serviceTimings.percentUnit'),
                                 placeholder: t('kitchen:serviceTimings.off'),
+                            })}
+                            {timingRow({
+                                copy: 'tvaRate',
+                                field: 'tva_rate_percent',
+                                value: tvaRate,
+                                onChange: editRate,
+                                unit: t('kitchen:serviceTimings.percentUnit'),
+                                required: true,
                             })}
                         </View>
                     </TimingGroup>
