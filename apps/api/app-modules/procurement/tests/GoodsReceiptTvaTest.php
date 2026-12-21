@@ -92,7 +92,7 @@ function tvaShelf(object $test, string $code, bool $tva): StockItem
 /**
  * @return array<string, mixed>
  */
-function tvaLine(object $test, StockItem $item, string $quantity, ?string $price, ?bool $tva = null): array
+function receiptTvaLine(object $test, StockItem $item, string $quantity, ?string $price, ?bool $tva = null): array
 {
     return ['stock_item_id' => (string) $item->getKey(), 'quantity' => $quantity, 'unit_id' => (string) $test->kg->getKey()]
         + ($price === null ? [] : ['unit_price_amount' => $price, 'cost_currency_code' => 'USD'])
@@ -121,7 +121,7 @@ function tvaReceipt(object $test, array $lines, array $charges = []): GoodsRecei
  *
  * @return list<GoodsReceiptLine>
  */
-function tvaLines(GoodsReceipt $receipt, StockItem ...$items): array
+function receiptTvaLines(GoodsReceipt $receipt, StockItem ...$items): array
 {
     $lines = $receipt->lines()->get()->keyBy('stock_item_id');
 
@@ -147,13 +147,13 @@ it('ticks a line from its ingredient through the stock item, and keeps an explic
         ->and($listed['BAG'])->toBeFalse();
 
     $defaulted = tvaReceipt($this, [
-        tvaLine($this, $this->butter, '10', '2.00'),
-        tvaLine($this, $this->rice, '10', '2.00'),
-        tvaLine($this, $this->bags, '10', '2.00'),
+        receiptTvaLine($this, $this->butter, '10', '2.00'),
+        receiptTvaLine($this, $this->rice, '10', '2.00'),
+        receiptTvaLine($this, $this->bags, '10', '2.00'),
     ]);
 
-    expect(array_map(static fn (GoodsReceiptLine $line): bool => $line->tva_applies, tvaLines($defaulted, $this->butter, $this->rice, $this->bags)))->toBe([true, false, false])
-        ->and(array_map(static fn (GoodsReceiptLine $line): string => (string) $line->tva_amount, tvaLines($defaulted, $this->butter, $this->rice, $this->bags)))->toBe(['2.200000', '0.000000', '0.000000'])
+    expect(array_map(static fn (GoodsReceiptLine $line): bool => $line->tva_applies, receiptTvaLines($defaulted, $this->butter, $this->rice, $this->bags)))->toBe([true, false, false])
+        ->and(array_map(static fn (GoodsReceiptLine $line): string => (string) $line->tva_amount, receiptTvaLines($defaulted, $this->butter, $this->rice, $this->bags)))->toBe(['2.200000', '0.000000', '0.000000'])
         ->and((string) $defaulted->tax_amount)->toBe('2.200000')
         ->and((string) $defaulted->tva_rate_percent)->toBe('11.00');
 
@@ -163,13 +163,13 @@ it('ticks a line from its ingredient through the stock item, and keeps an explic
         'branch_id' => (string) $this->branch->getKey(),
         'supplier_id' => (string) $this->supplier->getKey(),
         'tax_amount' => '99.00',
-        'lines' => [tvaLine($this, $this->butter, '10', '2.00', false), tvaLine($this, $this->rice, '10', '2.00', true)],
+        'lines' => [receiptTvaLine($this, $this->butter, '10', '2.00', false), receiptTvaLine($this, $this->rice, '10', '2.00', true)],
     ], $this->headers)->assertCreated()->json('data.goods_receipt.id');
     app(TenantContext::class)->setOrganisation((string) $this->tenant->user->getKey(), $this->orgId);
 
     $overridden = GoodsReceipt::query()->findOrFail($id);
 
-    expect(array_map(static fn (GoodsReceiptLine $line): bool => $line->tva_applies, tvaLines($overridden, $this->butter, $this->rice)))->toBe([false, true])
+    expect(array_map(static fn (GoodsReceiptLine $line): bool => $line->tva_applies, receiptTvaLines($overridden, $this->butter, $this->rice)))->toBe([false, true])
         // A typed tax is no longer read: the header is the lines' TVA.
         ->and((string) $overridden->tax_amount)->toBe('2.200000');
 });
@@ -177,16 +177,16 @@ it('ticks a line from its ingredient through the stock item, and keeps an explic
 it('takes the discount off the base before the TVA, shared by line totals', function (): void {
     // 10 + 30 = 40 less 4 → each line keeps 90 %: 9 and 27, so TVA 0.99 and 2.97.
     $receipt = tvaReceipt($this, [
-        tvaLine($this, $this->butter, '5', '2.00'),
-        tvaLine($this, $this->rice, '10', '3.00', true),
+        receiptTvaLine($this, $this->butter, '5', '2.00'),
+        receiptTvaLine($this, $this->rice, '10', '3.00', true),
     ], ['discount_amount' => '4.00']);
 
-    expect(array_map(static fn (GoodsReceiptLine $line): string => (string) $line->tva_amount, tvaLines($receipt, $this->butter, $this->rice)))->toBe(['0.990000', '2.970000'])
+    expect(array_map(static fn (GoodsReceiptLine $line): string => (string) $line->tva_amount, receiptTvaLines($receipt, $this->butter, $this->rice)))->toBe(['0.990000', '2.970000'])
         ->and((string) $receipt->tax_amount)->toBe('3.960000');
 });
 
 it('accepts an invoice total within a minor unit per TVA line, and names the TVA when it refuses', function (): void {
-    $line = tvaLine($this, $this->butter, '10', '2.00');
+    $line = receiptTvaLine($this, $this->butter, '10', '2.00');
 
     // 20 + 2.20 TVA = 22.20; the supplier's 22.21 is a rounding, 22.22 is not.
     tvaReceipt($this, [$line], ['invoice_total_amount' => '22.21']);
@@ -201,13 +201,13 @@ it('accepts an invoice total within a minor unit per TVA line, and names the TVA
     }
 
     // With no TVA line the invoice must match exactly, as before.
-    expect(fn () => tvaReceipt($this, [tvaLine($this, $this->rice, '10', '2.00')], ['invoice_total_amount' => '20.01']))
+    expect(fn () => tvaReceipt($this, [receiptTvaLine($this, $this->rice, '10', '2.00')], ['invoice_total_amount' => '20.01']))
         ->toThrow(ApiException::class, 'The invoice total does not match');
 });
 
 it('keeps the ticks of an unpriced receipt and prices it later at the stored tick and rate', function (): void {
-    $receipt = tvaReceipt($this, [tvaLine($this, $this->butter, '10', null), tvaLine($this, $this->rice, '5', null)]);
-    [$butterLine, $riceLine] = tvaLines($receipt, $this->butter, $this->rice);
+    $receipt = tvaReceipt($this, [receiptTvaLine($this, $this->butter, '10', null), receiptTvaLine($this, $this->rice, '5', null)]);
+    [$butterLine, $riceLine] = receiptTvaLines($receipt, $this->butter, $this->rice);
 
     expect($receipt->tax_amount)->toBeNull()
         ->and($butterLine->tva_applies)->toBeTrue()
@@ -234,14 +234,14 @@ it('keeps the ticks of an unpriced receipt and prices it later at the stored tic
 });
 
 it('keeps the moving average on the price before TVA', function (): void {
-    tvaReceipt($this, [tvaLine($this, $this->butter, '10', '2.00')]);
+    tvaReceipt($this, [receiptTvaLine($this, $this->butter, '10', '2.00')]);
 
     expect((string) IngredientStockCost::withoutTenancy()->sole()->moving_average_cost_amount)->toBe('2.000000');
 });
 
 it('owes the charges when no invoice total was typed, and today\'s figure with TVA off', function (): void {
-    $plain = tvaReceipt($this, [tvaLine($this, $this->rice, '10', '2.00')]);
-    $taxed = tvaReceipt($this, [tvaLine($this, $this->butter, '10', '2.00')], [
+    $plain = tvaReceipt($this, [receiptTvaLine($this, $this->rice, '10', '2.00')]);
+    $taxed = tvaReceipt($this, [receiptTvaLine($this, $this->butter, '10', '2.00')], [
         'discount_amount' => '1.00',
         'delivery_amount' => '3.00',
     ]);
@@ -255,7 +255,7 @@ it('owes the charges when no invoice total was typed, and today\'s figure with T
 });
 
 it('shows the tick and hides the TVA amounts without the cost permission', function (): void {
-    $receipt = tvaReceipt($this, [tvaLine($this, $this->butter, '10', '2.00')]);
+    $receipt = tvaReceipt($this, [receiptTvaLine($this, $this->butter, '10', '2.00')]);
     $receipt = GoodsReceipt::query()->with(['lines', 'supplier'])->findOrFail($receipt->getKey());
     $presenter = app(GoodsReceiptPresenter::class);
 
