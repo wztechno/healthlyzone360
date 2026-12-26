@@ -2,6 +2,8 @@ import {
     Breadcrumbs,
     Button,
     Callout,
+    CardGrid,
+    CardGridItem,
     EmptyState,
     Heading,
     Stack,
@@ -24,7 +26,7 @@ import { MedicalDisclaimer } from '../../../safety/medical-disclaimer.tsx';
 import { useFormatter } from '@healthy360/i18n';
 import { MealCard } from '../../marketplace/meal-card.tsx';
 import { QueryStates } from '../../marketplace/query-states.tsx';
-import { CardGrid, CardGridItem, SectionHeader } from '../../marketplace/section-header.tsx';
+import { SectionHeader } from '../../marketplace/section-header.tsx';
 import { PlanCard } from '../plan-card.tsx';
 
 /**

@@ -8,6 +8,7 @@ import {
     Dialog,
     Icon,
     Inline,
+    LayoutSwitch,
     LensBar,
     Select,
     Text,
@@ -40,6 +41,7 @@ import { IngredientDetail } from '../catalogue/ingredient-detail.tsx';
 import { CatalogueTransferActions } from '../catalogue/catalogue-transfer-actions.tsx';
 import { ingredientImportGuide } from '../catalogue/import-guides.ts';
 import { statusLensFigures, statusLensMix, statusLensTokens } from '../catalogue/lens-status.ts';
+import { ingredientCard } from '../catalogue/list-cards.tsx';
 import { listPrintJob, useListPrint } from '../catalogue/list-print.ts';
 import {
     INGREDIENT_DEFAULT_COLUMNS,
@@ -56,6 +58,7 @@ import {
     ingredientRowTestId,
     statusShortKey,
 } from '../format.ts';
+import { useListLayout } from '../list-memory.ts';
 
 /**
  * `/kitchen/ingredients` — the ingredient list, as `Catalogue.dc.html` draws it.
@@ -136,6 +139,7 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
     const toast = useToast();
     const canManage = useCan(CATALOGUE_MANAGE_PERMISSION);
     const list = useIngredientList(view);
+    const [layout, setLayout] = useListLayout('kitchen.ingredients');
     const print = useListPrint();
     const router = useRouter();
     /*
@@ -157,7 +161,8 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
         );
     // The table closes the toolbar's card only when it is drawn: loading, empty and failed lists
     // bring their own frames.
-    const joined = !list.isPending && list.failure === null && list.rows.length > 0;
+    const joined =
+        layout === 'table' && !list.isPending && list.failure === null && list.rows.length > 0;
 
     /**
      * Code → the catalogue's own name for it, for both levels of the tree.
@@ -302,7 +307,14 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                                   list.setCategory(null);
                               },
                           })}
-                    trailing={(narrow) => <ColumnPicker {...controls.picker} compact={narrow} />}
+                    trailing={(narrow) => (
+                        <LayoutSwitch
+                            testID="kitchen-ingredients-layout"
+                            value={layout}
+                            onChange={setLayout}
+                            picker={<ColumnPicker {...controls.picker} compact={narrow} />}
+                        />
+                    )}
                     actions={
                         <Inline space="xs" align="center">
                             {canManage ? (
@@ -381,6 +393,15 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                     <DataTable
                         testID="kitchen-ingredients-table"
                         joined
+                        cards={
+                            layout === 'cards'
+                                ? {
+                                      testID: 'kitchen-ingredients-cards',
+                                      card: (row) =>
+                                          ingredientCard(row, { t, locale, columns, categoryName }),
+                                  }
+                                : undefined
+                        }
                         label={t('kitchen:list.caption')}
                         columns={controls.columns}
                         rows={list.rows}

@@ -1,11 +1,10 @@
-import { Rating, Text } from '@healthy360/design-system';
+import { BrowseCard, Rating, Text } from '@healthy360/design-system';
 import type { TagRowItem } from '@healthy360/design-system';
 import { useFormatter } from '@healthy360/i18n';
 import type { Kitchen } from '@healthy360/api-client/contracts';
 import { useTranslation } from 'react-i18next';
 
 import { EntityImage, MediaChip } from '../../media/entity-image.tsx';
-import { BrowseCard } from '../../ui/browse-card.tsx';
 import { formatMoney } from './format.ts';
 
 /**

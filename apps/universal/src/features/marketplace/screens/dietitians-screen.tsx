@@ -1,4 +1,4 @@
-import { Button, Stack } from '@healthy360/design-system';
+import { Button, CardGrid, CardGridItem, Stack } from '@healthy360/design-system';
 import type { DietitianFilter } from '@healthy360/api-client/contracts';
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
@@ -7,7 +7,6 @@ import { useTranslation } from 'react-i18next';
 import { useDietitiansQuery } from '../../../data/marketplace-hooks.ts';
 import { FilterBar, useMarketplaceFilters } from '../filter-bar.tsx';
 import { PageHero } from '../../../ui/page-hero.tsx';
-import { CardGrid, CardGridItem } from '../section-header.tsx';
 import { DietitianCard } from '../dietitian-card.tsx';
 import { QueryStates } from '../query-states.tsx';
 

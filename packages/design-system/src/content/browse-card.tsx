@@ -1,10 +1,23 @@
-import { Card, TagRow, cx } from '@healthy360/design-system';
-import type { TagRowItem } from '@healthy360/design-system';
 import type { ReactNode } from 'react';
 import { Pressable, Text as RNText, View } from 'react-native';
 
-/** Shared by both title branches, so the link and the plain title are the same thing to read. */
-const TITLE_CLASS = 'min-w-0 flex-1 text-lg leading-tight text-content-primary text-start';
+import { useAreaLook } from '../hooks/area-look.tsx';
+import type { AreaLook } from '../hooks/area-look.tsx';
+import { cx } from '../internal/class-names.ts';
+import { Card } from './card.tsx';
+import { TagRow } from './tag.tsx';
+import type { TagRowItem } from './tag.tsx';
+
+/** The title's step: the shop's own, or the admin type scale's card title. */
+const TITLE_SIZE_CLASS: Readonly<Record<AreaLook, string>> = {
+    default: 'text-lg leading-tight',
+    desk: 'text-role-section',
+};
+
+const META_SIZE_CLASS: Readonly<Record<AreaLook, string>> = {
+    default: 'text-xs leading-5',
+    desk: 'text-role-caption',
+};
 
 /**
  * The card a browse grid is made of.
@@ -134,6 +147,25 @@ export function BrowseCard({
     className,
     testID,
 }: BrowseCardProps) {
+    const look = useAreaLook();
+    /*
+     * Shared by both title branches, so the link and the plain title are the same thing to read.
+     *
+     * `self-start` holds the box to its words: a text's own direction follows its script, so an
+     * English name filling an Arabic card's width would sit on the far side of it.
+     */
+    const titleText = (
+        <RNText
+            testID={`${testID}-title`}
+            numberOfLines={titleLines}
+            className={cx(
+                'max-w-full self-start text-content-primary text-start',
+                TITLE_SIZE_CLASS[look],
+            )}
+        >
+            {title}
+        </RNText>
+    );
     const factsFooter =
         facts === undefined ? null : (
             <View className="flex-row items-baseline justify-between gap-3">
@@ -214,13 +246,7 @@ export function BrowseCard({
             <View className="flex-col gap-2 px-4 pb-2 pt-4">
                 <View className="flex-row items-baseline justify-between gap-2">
                     {titleAction === undefined ? (
-                        <RNText
-                            testID={`${testID}-title`}
-                            numberOfLines={titleLines}
-                            className={TITLE_CLASS}
-                        >
-                            {title}
-                        </RNText>
+                        <View className="min-w-0 flex-1">{titleText}</View>
                     ) : (
                         <Pressable
                             testID={titleAction.testID ?? `${testID}-open`}
@@ -231,13 +257,7 @@ export function BrowseCard({
                             onPress={titleAction.onPress}
                             className="min-w-0 flex-1"
                         >
-                            <RNText
-                                testID={`${testID}-title`}
-                                numberOfLines={titleLines}
-                                className={TITLE_CLASS}
-                            >
-                                {title}
-                            </RNText>
+                            {titleText}
                         </Pressable>
                     )}
                     {trailing}
@@ -248,7 +268,8 @@ export function BrowseCard({
                         testID={`${testID}-meta`}
                         numberOfLines={metaLines}
                         className={cx(
-                            'text-xs leading-5 text-content-secondary text-start',
+                            'max-w-full self-start text-content-secondary text-start',
+                            META_SIZE_CLASS[look],
                             metaClassName,
                         )}
                     >

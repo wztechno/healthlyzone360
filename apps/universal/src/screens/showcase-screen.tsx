@@ -8,6 +8,7 @@ import {
     BADGE_TONES,
     BilingualField,
     Breadcrumbs,
+    BrowseCard,
     Button,
     BUTTON_SIZES,
     BUTTON_VARIANTS,
@@ -157,7 +158,6 @@ import { GateRailCard } from '../features/kitchen-admin/gate-rail-card.tsx';
 import { PackCard } from '../features/kitchen-admin/packs-prices-section.tsx';
 import { ToolbarRow } from '../features/marketplace/toolbar-row.tsx';
 import { AiBand, AiRailCard } from '../ui/ai-surface.tsx';
-import { BrowseCard } from '../ui/browse-card.tsx';
 import { BrowsePanel } from '../ui/browse-panel.tsx';
 import { ListingHeader } from '../ui/listing-header.tsx';
 import { PageHero } from '../ui/page-hero.tsx';

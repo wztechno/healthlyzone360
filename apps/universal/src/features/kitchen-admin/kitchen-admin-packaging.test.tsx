@@ -349,6 +349,47 @@ describe('the packaging list', () => {
         expect(screen.getByTestId(`${base}-status`)).toHaveTextContent(/Published/);
     });
 
+    it('draws the same rows as cards', async () => {
+        const box = item({ ordinal: 1, name: 'Kraft lunch box' });
+        await renderStubScreen(<PackagingScreen />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                kitchenAdmin: {
+                    listIngredients: packagingListing(() => [
+                        box,
+                        item({ ordinal: 2, name: 'Sauce cup', overrides: { purchasePrice: null } }),
+                    ]),
+                    listIngredientCategories: async () => CATEGORIES,
+                },
+            },
+        });
+        await untilVisible('kitchen-packaging-table');
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-packaging-layout-cards'));
+        });
+        await untilVisible('kitchen-packaging-cards');
+        expect(screen.queryByTestId('kitchen-packaging-table')).toBeNull();
+
+        const base = `kitchen-packaging-row-${String(box.id)}`;
+        const card = `${base}-card`;
+        expect(screen.getAllByTestId(/-card$/)).toHaveLength(2);
+        expect(screen.getByTestId(`${card}-title`)).toHaveTextContent('Kraft lunch box');
+        await waitFor(() => {
+            expect(screen.getByTestId(`${card}-meta`)).toHaveTextContent(
+                'Packaging & disposables · Boxes',
+            );
+        });
+        expect(screen.getByTestId(`${card}-purchasePrice`)).toHaveTextContent('12.50');
+        expect(screen.getByTestId(`${card}-capacity`)).toHaveTextContent('0.75 Kg');
+        expect(screen.getByTestId(`${base}-archive`)).toBeTruthy();
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${card}-open`));
+        });
+        await untilVisible('kitchen-packaging-view');
+    });
+
     it('opens with the figures a kitchen has to clear, and Draft narrows the list', async () => {
         await renderStubScreen(<PackagingScreen />, {
             session: kitchenManagerSession(),
