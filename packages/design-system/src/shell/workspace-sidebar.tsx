@@ -576,19 +576,22 @@ function PageRow({
                       : 'bg-transparent',
             )}
         >
-            <RNText
-                numberOfLines={2}
-                className={cx(
-                    'min-w-0 flex-1 text-role-body text-start',
-                    active
-                        ? 'font-semibold text-content-on-sidebar'
-                        : hovered
-                          ? 'text-content-on-sidebar'
-                          : 'text-content-on-sidebar-muted',
-                )}
-            >
-                {item.label}
-            </RNText>
+            {/* The box aligns, not the text: an English name in an Arabic menu keeps to the start. */}
+            <View className="min-w-0 flex-1 items-start">
+                <RNText
+                    numberOfLines={2}
+                    className={cx(
+                        'max-w-full text-role-body text-start',
+                        active
+                            ? 'font-semibold text-content-on-sidebar'
+                            : hovered
+                              ? 'text-content-on-sidebar'
+                              : 'text-content-on-sidebar-muted',
+                    )}
+                >
+                    {item.label}
+                </RNText>
+            </View>
             <RowCount item={item} />
         </Pressable>
     );

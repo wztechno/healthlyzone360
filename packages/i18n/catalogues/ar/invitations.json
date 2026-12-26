@@ -20,6 +20,15 @@
             "commercial_manager": "المدير التجاري",
             "organisation_owner": "المالك",
             "order_desk_agent": "أمين الصندوق",
+            "reference_editor": "المشرف العام للمنصة",
+            "organisation_admin": "مدير المنشأة",
+            "branch_manager": "مدير الفرع",
+            "member": "عضو",
+            "kitchen_chef": "رئيس الطهاة",
+            "kitchen_staff": "الطاهي",
+            "procurement_manager": "أمين المخزن أو المشتري",
+            "finance_manager": "المالية",
+            "kitchen_driver": "السائق",
             "unknown": "{{code}}"
         }
     },
