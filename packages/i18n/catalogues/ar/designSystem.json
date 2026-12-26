@@ -193,13 +193,11 @@
         "primaryNavigation": "التنقّل الرئيسي",
         "openNavigation": "فتح التنقّل الرئيسي",
         "skipToContent": "الانتقال إلى المحتوى الرئيسي",
-        "hideNavigation": "إغلاق لوحة الصفحات",
+        "hideNavigation": "تصغير القائمة",
         "account": "الحساب",
         "accountFor": "حساب {{name}}",
-        "showNavigation": "فتح لوحة الصفحات",
-        "modules": "الوحدات",
-        "emptyPanelTitle": "لا توجد صفحات ضمن {{page}}",
-        "emptyPanelBody": "اختر وحدة لعرض صفحاتها هنا."
+        "showNavigation": "توسيع القائمة",
+        "modules": "الوحدات"
     },
     "showcase": {
         "title": "نظام التصميم",

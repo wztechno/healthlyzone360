@@ -25,7 +25,8 @@ import { workspaceGroup } from '../navigation/workspace-group.tsx';
 import { guardNavigation } from '../navigation/use-unsaved-guard.ts';
 import { useOnlineStatus } from '../online/online-status.tsx';
 import { useAccessState, useSession } from '../session/session-provider.tsx';
-import { accountIdentity } from './account-identity.ts';
+import { accountIdentity, readableRole } from './account-identity.ts';
+import { AreaBrand, DESK_SIDEBAR_WIDTH } from './area-brand-block.tsx';
 import { LocaleToggle } from './locale-toggle.tsx';
 import { KeptWorkButton, KeptWorkDock } from './kept-work-dock.tsx';
 import { ThemeToggle } from './theme-toggle.tsx';
@@ -70,11 +71,6 @@ export interface AreaShellProps {
      * the workspace switcher is the bottom bar, not a rail module.
      */
     readonly navigation?: readonly NavigationItem[] | undefined;
-    readonly sidebarWidth?: number | undefined;
-    readonly sidebarBackground?: ReactNode | undefined;
-    readonly sidebarStart?: ReactNode | undefined;
-    /** `sidebarStart` for the collapsed sidebar — the brand mark alone. */
-    readonly sidebarStartCollapsed?: ReactNode | undefined;
     /** Drawn in the top bar in place of the area title — the kitchen's breadcrumb trail. */
     readonly topbarTitle?: ReactNode | undefined;
     /** After the trail in the top bar — the kitchen area's page search. */
@@ -113,10 +109,6 @@ function GuardedAreaShell({
     title,
     unguarded = false,
     navigation: navigationOverride,
-    sidebarWidth,
-    sidebarBackground,
-    sidebarStart,
-    sidebarStartCollapsed,
     topbarTitle,
     topbarSearch,
     topbarActions,
@@ -287,10 +279,12 @@ function GuardedAreaShell({
             </Inline>
         );
 
-    const identity = accountIdentity(me);
+    const areaTitle = title ?? t(`access:area.${area}`);
+    const identity = accountIdentity(me, (role) =>
+        t(`invitations:invite.role.${role}`, { defaultValue: readableRole(role) }),
+    );
     /*
-     * The rail's foot: the avatar alone, whose card holds who is signed in and Sign out — nothing
-     * else. Workspaces left the rail on 2026-11-09 so every module icon fits without scrolling; the
+     * The sidebar's foot: who is signed in, whose card holds Sign out — nothing else. Workspaces left the rail on 2026-11-09 so every module icon fits without scrolling; the
      * top bar's Workspaces button is the way back to the workspace page.
      */
     const railEnd = !railPresent ? undefined : (
@@ -314,17 +308,22 @@ function GuardedAreaShell({
         <AppShell
             testID={testID}
             variant={resolvedVariant}
-            title={title ?? t(`access:area.${area}`)}
+            title={areaTitle}
             navigation={navigation}
             banner={banner}
             topbarEnd={topbarEnd}
             {...(topbarTitle === undefined ? {} : { topbarTitle })}
             {...(topbarSearch === undefined ? {} : { topbarSearch })}
             {...(railEnd === undefined ? {} : { railEnd })}
-            {...(sidebarWidth === undefined ? {} : { sidebarWidth })}
-            {...(sidebarBackground === undefined ? {} : { sidebarBackground })}
-            {...(sidebarStart === undefined ? {} : { sidebarStart })}
-            {...(sidebarStartCollapsed === undefined ? {} : { sidebarStartCollapsed })}
+            {...(railPresent
+                ? {
+                      sidebarWidth: DESK_SIDEBAR_WIDTH,
+                      sidebarStart: <AreaBrand testID={`${testID}-brand`} area={areaTitle} />,
+                      sidebarStartCollapsed: (
+                          <AreaBrand testID={`${testID}-brand`} area={areaTitle} compact />
+                      ),
+                  }
+                : {})}
             {...(authAside === undefined ? {} : { authAside })}
         >
             {children}
