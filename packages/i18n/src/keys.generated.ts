@@ -2991,6 +2991,9 @@ export interface NamespaceKeys {
     | 'controls.toggleTheme'
     | 'dataTable.actionHeader'
     | 'dataTable.clearFilters'
+    | 'dataTable.layoutCards'
+    | 'dataTable.layoutLabel'
+    | 'dataTable.layoutTable'
     | 'dataTable.pagerLabel'
     | 'dateField.day'
     | 'dateField.month'
@@ -4994,9 +4997,6 @@ export interface NamespaceKeys {
     | 'list.filteredEmptyTitle'
     | 'list.import'
     | 'list.importUnavailable'
-    | 'list.layoutCards'
-    | 'list.layoutLabel'
-    | 'list.layoutTable'
     | 'list.loadMore'
     | 'list.loadingMore'
     | 'list.mayContain'
@@ -14202,6 +14202,9 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'designSystem:controls.toggleTheme',
   'designSystem:dataTable.actionHeader',
   'designSystem:dataTable.clearFilters',
+  'designSystem:dataTable.layoutCards',
+  'designSystem:dataTable.layoutLabel',
+  'designSystem:dataTable.layoutTable',
   'designSystem:dataTable.pagerLabel',
   'designSystem:dateField.day',
   'designSystem:dateField.month',
@@ -16201,9 +16204,6 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:list.filteredEmptyTitle',
   'kitchen:list.import',
   'kitchen:list.importUnavailable',
-  'kitchen:list.layoutCards',
-  'kitchen:list.layoutLabel',
-  'kitchen:list.layoutTable',
   'kitchen:list.loadMore',
   'kitchen:list.loadingMore',
   'kitchen:list.mayContain',

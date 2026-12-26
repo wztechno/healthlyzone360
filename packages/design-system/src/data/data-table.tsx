@@ -15,6 +15,8 @@ import { DATA_TABLE_PRIORITY, columnFloor, columnForRole } from './data-table-co
 import type { DataTableColumn } from './data-table-columns.ts';
 import { useTablePort } from './table-port.ts';
 import { TABLE_PAGE_SIZE, TablePager } from './table-pager.tsx';
+import { RecordCards } from './record-cards.tsx';
+import type { RecordCard } from './record-cards.tsx';
 import { ROW_ACTIONS_WIDTH, RowMenu } from './row-menu.tsx';
 
 /**
@@ -125,6 +127,12 @@ export interface DataTableProps<Row> {
     readonly onPageChange?: ((page: number) => void) | undefined;
     /** Closes the card a split Lens bar opens above it, instead of drawing a panel of its own. */
     readonly joined?: boolean | undefined;
+    /**
+     * Draws the same rows as cards instead — the list's `LayoutSwitch` on Cards. The page, the row
+     * actions and what a press opens stay the table's; only the drawing changes.
+     */
+    readonly cards?:
+        { readonly testID: string; readonly card: (row: Row) => RecordCard } | undefined;
     /** Keeps the frame when empty: for an `emptyState` drawn in the table's `table` or `row` shape. */
     readonly frameEmpty?: boolean | undefined;
     /** A heading row before a row — `DataList`'s `sectionHeader`, at both widths. */
@@ -257,6 +265,7 @@ function CatalogueTable<Row>({
     rowEntrance = true,
     highlightedId,
     joined = false,
+    cards,
     frameEmpty = false,
     sectionHeader,
     testID,
@@ -279,6 +288,20 @@ function CatalogueTable<Row>({
         // state, so the wide row is painted here.
         wide,
     );
+
+    if (cards !== undefined && rows.length > 0) {
+        return (
+            <RecordCards
+                testID={cards.testID}
+                rows={rows}
+                rowKey={rowKey}
+                card={cards.card}
+                onOpen={onRowPress}
+                rowActions={rowActions}
+                rowActionsLabel={actionsLabel}
+            />
+        );
+    }
 
     if (!wide) {
         return (

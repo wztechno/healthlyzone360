@@ -161,6 +161,11 @@ Every admin table is `DataTable` from `@healthy360/design-system`. It draws the 
 | A row's actions (`⋯`)                                   | `rowActions` on `DataTable`; a hand-drawn row uses `RowMenu` itself                          |
 | Show columns (▦ 6 of 6 ⌄) and header sort / filter      | `useColumnControls(rows, columns, id)` → `ColumnPicker {...picker}` + its `columns` / `rows` |
 
+**Table / Cards** (▤ ▦, on every Catalogue list but Allergens): `LayoutSwitch` in the `LensBar`'s
+`trailing`, with the `ColumnPicker` as its `picker`; the choice is `useListLayout(listKey)`; the cards are
+`DataTable`'s `cards` prop, so rows, `⋯` and what a press opens stay the table's. A page writes only what
+its card says (`RecordCard`; figures through `columnFigures`), never a grid or a card of its own.
+
 The column spec is `DataTableColumn` (`role`: title / status / metric / meta / actions, which is
 what a row becomes on a phone). Columns are dropped by `priority` when the page is narrow, never
 scrolled away; a column that must stay says `UNDROPPABLE_PRIORITY`.

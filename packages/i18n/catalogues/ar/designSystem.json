@@ -343,6 +343,9 @@
         "invalid": "أدخل الوقت بالصيغة HH:mm، مثل 09:30."
     },
     "dataTable": {
+        "layoutLabel": "طريقة العرض",
+        "layoutTable": "جدول",
+        "layoutCards": "بطاقات",
         "pagerLabel": "الصفحات",
         "actionHeader": "إجراءات",
         "clearFilters": "مسح عوامل التصفية"

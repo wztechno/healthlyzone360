@@ -1,4 +1,4 @@
-import { Button, Rating } from '@healthy360/design-system';
+import { BrowseCard, Button, Rating } from '@healthy360/design-system';
 import type { MarketplaceMeal } from '@healthy360/api-client/contracts';
 import { useFormatter } from '@healthy360/i18n';
 import type { Formatter } from '@healthy360/i18n';
@@ -7,7 +7,6 @@ import { useTranslation } from 'react-i18next';
 import { Text as RNText, View } from 'react-native';
 
 import { EntityImage, MediaChip } from '../../media/entity-image.tsx';
-import { BrowseCard } from '../../ui/browse-card.tsx';
 import { YourAllergens } from '../commerce/my-allergens.tsx';
 
 import { formatMoney, nutrientValue } from './format.ts';

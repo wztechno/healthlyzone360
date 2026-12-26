@@ -248,6 +248,10 @@ export { parseTypedTime } from './forms/time-field-shared.ts';
 
 export { CARD_PADDINGS, CARD_TONES, Card } from './content/card.tsx';
 export type { CardPadding, CardProps, CardTone } from './content/card.tsx';
+export { BrowseCard } from './content/browse-card.tsx';
+export type { BrowseCardFacts, BrowseCardProps } from './content/browse-card.tsx';
+export { CardGrid, CardGridItem } from './content/card-grid.tsx';
+export type { CardGridProps } from './content/card-grid.tsx';
 export { PageHeader } from './content/page-header.tsx';
 export type { PageHeaderProps } from './content/page-header.tsx';
 export { DerivedChipPanel } from './content/derived-chip-panel.tsx';
@@ -377,6 +381,10 @@ export type {
 } from './data/lens-bar.tsx';
 export { PeriodScope, periodOf, periodWindows } from './forms/period-scope.tsx';
 export type { Period, PeriodUnit, PeriodWindow } from './forms/period-scope.tsx';
+export { RecordCards, columnFigures } from './data/record-cards.tsx';
+export type { RecordCard, RecordCardFigure, RecordCardsProps } from './data/record-cards.tsx';
+export { LayoutSwitch } from './data/layout-switch.tsx';
+export type { LayoutSwitchProps, ListLayout } from './data/layout-switch.tsx';
 export { ROW_ACTIONS_WIDTH, RowMenu } from './data/row-menu.tsx';
 export {
     ColumnPicker,

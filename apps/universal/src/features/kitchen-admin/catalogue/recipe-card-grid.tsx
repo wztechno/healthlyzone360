@@ -1,13 +1,10 @@
 import type { RecipeAdminSummary } from '@healthy360/api-client/contracts';
-import { Badge, Inline, RowMenu, Text } from '@healthy360/design-system';
+import { Badge, Inline, RecordCards, Text } from '@healthy360/design-system';
 import type { MenuItem } from '@healthy360/design-system';
 import type { KitchenId } from '@healthy360/domain-types';
 import type { TFunction } from 'i18next';
-import { View } from 'react-native';
 
 import { EntityImage, MediaChip } from '../../../media/entity-image.tsx';
-import { BrowseCard } from '../../../ui/browse-card.tsx';
-import { CardGrid, CardGridItem } from '../../marketplace/section-header.tsx';
 import { displayName, recipeRowTestId, statusShortKey, statusTone } from '../format.ts';
 import { allergenLabel } from '../ops-format.ts';
 import {
@@ -26,9 +23,8 @@ import {
  * the same set. The words come from the table's own helpers in `recipe-columns.tsx` — the handle,
  * the kinds, the filing word — so a card and a row can never name one recipe two ways.
  *
- * Built from the marketplace's pieces rather than new ones. `BrowseCard` is the meal card's shape —
- * a 4:3 photograph, the title with a trailing mark on its baseline, a line of meta, a tag row, and a
- * footer pinned under a rule — and `CardGrid` is the grid the menu lays it in. The photograph is the
+ * The card's shape, the grid and the row's `⋯` are `RecordCards`', which every catalogue list's
+ * Cards view draws; this file says only what a recipe puts on it. The photograph is the
  * seller's when something sells the recipe, else `recipe-<slug>` against the bundled dish set, and
  * `EntityImage` falls back to the generated pattern, so every card has a picture of some kind.
  *
@@ -37,9 +33,7 @@ import {
  * kind is a chip rather than a meta word because on the All tab it is what tells one card from the
  * next, and the meta line is already the kitchen and the filing word.
  *
- * The card is not one pressable target. Its footer carries the row's own actions behind the same
- * ⋯ the table draws, and a card-wide press around a button is a nested control. The title is the link that opens the editor, as a row press does, and the
- * picture opens it too without adding a tab stop (`BrowseCard`'s `mediaAction`).
+ * A press on the title or the picture opens the editor.
  */
 
 export interface RecipeCardGridProps {
@@ -67,93 +61,58 @@ export function RecipeCardGrid({
     testID,
 }: RecipeCardGridProps) {
     return (
-        <CardGrid testID={testID}>
-            {rows.map((row) => {
-                const id = String(row.id);
-                const cardID = `${recipeRowTestId(id)}-card`;
+        <RecordCards
+            testID={testID}
+            rows={rows}
+            rowKey={(row) => String(row.id)}
+            onOpen={onOpen}
+            rowActions={rowActions}
+            rowActionsLabel={rowActionsLabel}
+            card={(row) => {
+                const cardID = `${recipeRowTestId(String(row.id))}-card`;
                 const name = displayName(row.name, locale);
                 const kinds = kindsLabel(row, t);
-                const meta = [
-                    kitchenName(row.kitchenId),
-                    recipeCategoryLabel(row.recipeCategory, t) ??
-                        kitchenCategoryPair(row.soldAs?.[0]),
-                ]
-                    .filter((part): part is string => part !== null && part !== '')
-                    .join(' · ');
-                const open = () => {
-                    onOpen(row);
-                };
-
-                return (
-                    <CardGridItem key={id}>
-                        <BrowseCard
-                            testID={cardID}
-                            className="grow"
-                            titleAction={{
-                                onPress: open,
-                                accessibilityLabel: name.value,
-                                testID: `${cardID}-open`,
-                            }}
-                            mediaAction={open}
-                            media={
-                                <EntityImage
-                                    testID={`${cardID}-image`}
-                                    assetId={recipePhotoId(row)}
-                                    photoUrl={row.photoUrl}
-                                    variant="card"
-                                    seed={row.slug}
-                                    label={t('kitchen:recipes.imageLabel', { recipe: name.value })}
-                                    aspect="card"
-                                    flush
-                                    overlayStart={<MediaChip label={recipeHandle(row)} />}
-                                    overlayEnd={
-                                        kinds === null ? undefined : (
-                                            <MediaChip testID={`${cardID}-kind`} label={kinds} />
-                                        )
-                                    }
-                                />
+                return {
+                    testID: cardID,
+                    title: name.value,
+                    media: (
+                        <EntityImage
+                            testID={`${cardID}-image`}
+                            assetId={recipePhotoId(row)}
+                            photoUrl={row.photoUrl}
+                            variant="card"
+                            seed={row.slug}
+                            label={t('kitchen:recipes.imageLabel', { recipe: name.value })}
+                            aspect="card"
+                            flush
+                            overlayStart={<MediaChip label={recipeHandle(row)} />}
+                            overlayEnd={
+                                kinds === null ? undefined : (
+                                    <MediaChip testID={`${cardID}-kind`} label={kinds} />
+                                )
                             }
-                            title={name.value}
-                            trailing={
-                                <Badge
-                                    testID={`${cardID}-status`}
-                                    tone={statusTone(row.meta.status)}
-                                    label={t(statusShortKey(row.meta.status))}
-                                />
-                            }
-                            meta={meta}
-                            metaLines={1}
-                            tags={
-                                row.allergenCodes.length === 0
-                                    ? undefined
-                                    : row.allergenCodes.map((code) => ({
-                                          key: code,
-                                          label: allergenLabel(code, t),
-                                          tone: 'warning' as const,
-                                          icon: null,
-                                      }))
-                            }
-                            maxTags={MAX_ALLERGEN_TAGS}
-                            footer={
-                                <View className="flex-row items-center justify-between gap-2">
-                                    <Text
-                                        testID={`${cardID}-version`}
-                                        variant="caption"
-                                        tone="secondary"
-                                        numberOfLines={1}
-                                    >
-                                        {t('kitchen:recipes.versionNumber', {
-                                            number: row.currentVersionNumber,
-                                        })}
-                                    </Text>
-                                    <RowMenu
-                                        actions={rowActions(row)}
-                                        label={rowActionsLabel}
-                                        testID={`${cardID}-actions`}
-                                    />
-                                </View>
-                            }
-                        >
+                        />
+                    ),
+                    status: {
+                        tone: statusTone(row.meta.status),
+                        label: t(statusShortKey(row.meta.status)),
+                    },
+                    meta: [
+                        kitchenName(row.kitchenId),
+                        recipeCategoryLabel(row.recipeCategory, t) ??
+                            kitchenCategoryPair(row.soldAs?.[0]),
+                    ]
+                        .filter((part): part is string => part !== null && part !== '')
+                        .join(' · '),
+                    tags: row.allergenCodes.map((code) => ({
+                        key: code,
+                        label: allergenLabel(code, t),
+                        tone: 'warning' as const,
+                        icon: null,
+                    })),
+                    maxTags: MAX_ALLERGEN_TAGS,
+                    body: (
+                        <>
                             {name.isFallback || row.lineCount === 0 ? (
                                 <Inline space="xs">
                                     {name.isFallback ? (
@@ -181,10 +140,18 @@ export function RecipeCardGrid({
                                     {t('kitchen:recipes.noAllergens')}
                                 </Text>
                             ) : null}
-                        </BrowseCard>
-                    </CardGridItem>
-                );
-            })}
-        </CardGrid>
+                        </>
+                    ),
+                    figures: [
+                        {
+                            key: 'version',
+                            value: t('kitchen:recipes.versionNumber', {
+                                number: row.currentVersionNumber,
+                            }),
+                        },
+                    ],
+                };
+            }}
+        />
     );
 }

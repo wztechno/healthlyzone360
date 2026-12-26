@@ -505,6 +505,59 @@ describe('the product list', () => {
         expect(screen.queryByTestId(`${base}-updated`)).toBeNull();
     });
 
+    it('draws the same rows as cards', async () => {
+        const molasses = product({
+            ordinal: 1,
+            name: 'Pomegranate molasses',
+            overrides: {
+                reference: 'RSL-055',
+                isMarketPriced: true,
+                allergensAssessed: false,
+                dataQualityFlags: ['a', 'b'],
+            },
+        });
+        const sumac = product({
+            ordinal: 2,
+            name: 'Sumac',
+            overrides: { packVariants: [], channelAvailability: [] },
+        });
+        await renderStubScreen(<ProductsScreen />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                kitchenAdmin: { listProducts: productListing(() => [molasses, sumac]) },
+            },
+        });
+        await untilVisible('kitchen-products-table');
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-products-layout-cards'));
+        });
+        await untilVisible('kitchen-products-cards');
+        expect(screen.queryByTestId('kitchen-products-table')).toBeNull();
+
+        const card = `kitchen-product-${String(molasses.id)}-card`;
+        expect(screen.getByTestId(`${card}-title`)).toHaveTextContent('Pomegranate molasses');
+        expect(
+            screen.getByTestId(`${card}-reference`, { includeHiddenElements: true }),
+        ).toHaveTextContent('RSL-055');
+        expect(screen.getByTestId(`${card}-packs`)).toHaveTextContent(/Jar/);
+        expect(screen.getByTestId(`${card}-packs-count`)).toHaveTextContent(/2/);
+        expect(screen.getByTestId(`${card}-tags`)).toBeTruthy();
+        expect(screen.getByTestId(`${card}-not-assessed`)).toBeTruthy();
+        expect(screen.getByTestId(`${card}-market-priced`)).toBeTruthy();
+        // The count carries its word: a card has no column header to explain a bare number.
+        expect(screen.getByTestId(`${card}-data-quality`)).toHaveTextContent(/2 \D+/);
+
+        const bare = `kitchen-product-${String(sumac.id)}-card`;
+        expect(screen.getByTestId(`${bare}-channels-none`)).toBeTruthy();
+        expect(screen.queryByTestId(`${bare}-packs-count`)).toBeNull();
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${card}-open`));
+        });
+        await untilVisible('kitchen-products-view');
+    });
+
     it('offers no publish control, because the contract publishes none for a product', async () => {
         const row = product({ ordinal: 1 });
 

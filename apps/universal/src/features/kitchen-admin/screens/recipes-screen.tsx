@@ -10,11 +10,11 @@ import {
     Icon,
     Inline,
     IssueTrayFrame,
+    LayoutSwitch,
     LensBar,
     Menu,
     Select,
     Stack,
-    Tabs,
     Text,
     useColumnControls,
     useToast,
@@ -89,7 +89,7 @@ import {
     statusShortKey,
     statusTone,
 } from '../format.ts';
-import { useListMemory, useRememberedFilter } from '../list-memory.ts';
+import { useListLayout } from '../list-memory.ts';
 
 /**
  * `/kitchen/recipes` — the recipe book: everything this kitchen cooks, on one list.
@@ -161,8 +161,6 @@ export function RecipesScreen({ view }: { readonly view?: string | undefined }) 
 /** The kitchen a recipe belongs to, by name. See `RecipeColumnDeps.kitchenName`. */
 type KitchenName = (kitchenId: KitchenId) => string;
 
-type RecipeLayout = 'table' | 'cards';
-
 /**
  * The six a first visit draws, remembered under `kitchen-recipes.v2` so that every reader of the
  * old five-column table starts from these once rather than keeping a choice that hides Kind.
@@ -233,14 +231,7 @@ function RecipesList({ view }: { readonly view?: string | undefined }) {
     const print = useListPrint();
     const router = useRouter();
     const kindCounts = useRecipeKindCountsQuery(list.sells);
-    /*
-     * Table or cards — two drawings of the same `list.rows`. Screen state rather than list state:
-     * it changes nothing about which rows are asked for, so it has no business in the query key,
-     * and the page, sort and filters survive the switch untouched. Remembered with the list, so
-     * coming back from a recipe finds the drawing it was opened from.
-     */
-    const layoutMemory = useListMemory('kitchen.recipes');
-    const [layout, setLayout] = useRememberedFilter<RecipeLayout>(layoutMemory, 'layout', 'table');
+    const [layout, setLayout] = useListLayout('kitchen.recipes');
 
     /*
      * A recipe's `kitchenId` is the id of the organisation that owns it, and the session already
@@ -476,40 +467,14 @@ function RecipesList({ view }: { readonly view?: string | undefined }) {
                                   },
                               })}
                         // Glyphs at every width, as the board draws them.
-                        trailing={() => {
-                            const layoutOptions = [
-                                {
-                                    value: 'table' as const,
-                                    label: t('kitchen:list.layoutTable'),
-                                    icon: 'list' as const,
-                                    testID: 'kitchen-recipes-layout-table',
-                                },
-                                {
-                                    value: 'cards' as const,
-                                    label: t('kitchen:list.layoutCards'),
-                                    icon: 'layoutGrid' as const,
-                                    testID: 'kitchen-recipes-layout-cards',
-                                },
-                            ];
-                            return (
-                                <Inline space="xs" align="center">
-                                    <Tabs<RecipeLayout>
-                                        variant="segmented"
-                                        radio
-                                        labelHidden
-                                        testID="kitchen-recipes-layout"
-                                        label={t('kitchen:list.layoutLabel')}
-                                        value={layout}
-                                        onChange={setLayout}
-                                        items={layoutOptions}
-                                    />
-                                    {/* Columns are a table's question; a card draws every field it has. */}
-                                    {layout === 'table' ? (
-                                        <ColumnPicker {...controls.picker} compact />
-                                    ) : null}
-                                </Inline>
-                            );
-                        }}
+                        trailing={() => (
+                            <LayoutSwitch
+                                testID="kitchen-recipes-layout"
+                                value={layout}
+                                onChange={setLayout}
+                                picker={<ColumnPicker {...controls.picker} compact />}
+                            />
+                        )}
                         actions={
                             canManage ? (
                                 <Inline space="xs" align="center">
