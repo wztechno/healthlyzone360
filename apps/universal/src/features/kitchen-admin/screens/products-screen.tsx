@@ -10,6 +10,7 @@ import {
     Dialog,
     Icon,
     Inline,
+    LayoutSwitch,
     LensBar,
     Text,
     useColumnControls,
@@ -32,6 +33,7 @@ import { View } from 'react-native';
 import { Gate, useCan } from '../../../access/gate.tsx';
 import { CatalogueTransferActions } from '../catalogue/catalogue-transfer-actions.tsx';
 import { statusLensFigures, statusLensMix, statusLensTokens } from '../catalogue/lens-status.ts';
+import { productCard } from '../catalogue/list-cards.tsx';
 import { RecordViewPage } from '../catalogue/record-view-page.tsx';
 import type { CatalogueViewField } from '../catalogue/record-view-page.tsx';
 import { productColumns } from '../catalogue/product-columns.tsx';
@@ -54,6 +56,7 @@ import {
     statusTone,
     unitShortKey,
 } from '../format.ts';
+import { useListLayout } from '../list-memory.ts';
 
 /**
  * `/kitchen/products` — what this kitchen buys in and sells on as goods, rather than cooks. The
@@ -173,8 +176,10 @@ function ProductsList({
     const toast = useToast();
     const canManage = useCan(CATALOGUE_MANAGE_PERMISSION);
     const list = useProductList(family.itemType, family.routeBase, view);
+    const [layout, setLayout] = useListLayout(`kitchen.products.${family.itemType}`);
     // The table closes the toolbar's card only when it is drawn.
-    const joined = !list.isPending && list.failure === null && list.rows.length > 0;
+    const joined =
+        layout === 'table' && !list.isPending && list.failure === null && list.rows.length > 0;
 
     /**
      * Code → the name the kitchen filed it under.
@@ -277,7 +282,14 @@ function ProductsList({
                     }
                     clearLabel={t('kitchen:lens.clear')}
                     {...(list.isUnfiltered ? {} : { onClear: list.clearFilters })}
-                    trailing={(narrow) => <ColumnPicker {...controls.picker} compact={narrow} />}
+                    trailing={(narrow) => (
+                        <LayoutSwitch
+                            testID="kitchen-products-layout"
+                            value={layout}
+                            onChange={setLayout}
+                            picker={<ColumnPicker {...controls.picker} compact={narrow} />}
+                        />
+                    )}
                     actions={
                         canManage ? (
                             <Inline space="xs" align="center">
@@ -308,6 +320,14 @@ function ProductsList({
                     <DataTable
                         testID="kitchen-products-table"
                         joined
+                        cards={
+                            layout === 'cards'
+                                ? {
+                                      testID: 'kitchen-products-cards',
+                                      card: (row) => productCard(row, { t, locale, columns }),
+                                  }
+                                : undefined
+                        }
                         label={t(family.caption)}
                         columns={controls.columns}
                         rows={list.rows}

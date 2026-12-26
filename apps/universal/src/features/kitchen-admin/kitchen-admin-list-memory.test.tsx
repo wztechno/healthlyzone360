@@ -302,6 +302,75 @@ describe('coming back to the ingredient list', () => {
     });
 });
 
+describe('the ingredient list as cards', () => {
+    it('draws the table’s rows, opens the record from a card, and comes back as cards', async () => {
+        const base = ingredient(1);
+        const cheese: IngredientAdmin = {
+            ...base,
+            categoryCode: 'dairy',
+            subcategoryCode: 'fresh-cheese',
+            unitPrice: { amount: 3.5, currency: 'AED' },
+            allergens: ['milk', 'egg', 'soybeans', 'mustard', 'celery'].map((code) => ({
+                allergenCode: code as IngredientAdmin['allergens'][number]['allergenCode'],
+                containment: 'contains',
+                determinationBasis: 'supplier_declaration',
+            })) as unknown as IngredientAdmin['allergens'],
+        };
+        const card = `${ingredientRowTestId(String(cheese.id))}-card`;
+        const { repositories } = await renderStubScreen(
+            <Remountable>
+                <IngredientsScreen />
+            </Remountable>,
+            {
+                session: kitchenManagerSession(),
+                repositories: {
+                    kitchenAdmin: {
+                        listIngredients: pagedIngredients([
+                            cheese,
+                            ...Array.from({ length: 19 }, (_, index) => ingredient(index + 2)),
+                        ]),
+                    },
+                },
+            },
+        );
+        await untilVisible('kitchen-ingredients-table');
+        await untilVisible('kitchen-ingredients-pagination');
+        const asked = (repositories.kitchenAdmin.listIngredients as jest.Mock).mock.calls.length;
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredients-layout-cards'));
+        });
+        await untilVisible('kitchen-ingredients-cards');
+        expect(screen.queryByTestId('kitchen-ingredients-table')).toBeNull();
+        // One card per row of the page, under the same pager, and nothing asked for again.
+        expect(screen.getAllByTestId(/-card$/)).toHaveLength(18);
+        expect(screen.getByTestId('kitchen-ingredients-pagination')).toBeTruthy();
+        expect(repositories.kitchenAdmin.listIngredients).toHaveBeenCalledTimes(asked);
+
+        expect(screen.getByTestId(`${card}-title`)).toHaveTextContent('Ingredient 1');
+        expect(screen.getByTestId(`${card}-meta`)).toHaveTextContent('Dairy · Fresh cheese');
+        expect(screen.getByTestId(`${card}-status`)).toHaveTextContent('Draft');
+        expect(screen.getByTestId(`${card}-unitPrice`)).toHaveTextContent('3.50');
+        expect(screen.getByTestId(`${card}-image`, { includeHiddenElements: true })).toBeTruthy();
+        // Every allergen, the fifth included: none is folded away behind a count.
+        expect(
+            screen.getByTestId(`${ingredientRowTestId(String(cheese.id))}-allergens`).children,
+        ).toHaveLength(5);
+
+        // The row's own actions, and its own press: View, not the editor.
+        expect(
+            screen.getByTestId(`${ingredientRowTestId(String(cheese.id))}-archive`),
+        ).toBeTruthy();
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${card}-open`));
+        });
+        await untilVisible('kitchen-ingredients-detail');
+
+        await leaveAndComeBack();
+        await untilVisible('kitchen-ingredients-cards');
+    });
+});
+
 describe('coming back to the recipe book', () => {
     it('restores the search and marks the recipe that was opened', async () => {
         const tabbouleh = recipeSummary(1, 'Tabbouleh');

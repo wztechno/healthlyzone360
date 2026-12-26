@@ -9,6 +9,7 @@ import {
     Checkbox,
     ChoiceChips,
     ChoiceRow,
+    columnFigures,
     ColumnPicker,
     ConflictDialog,
     DataTable,
@@ -20,6 +21,7 @@ import {
     IconButton,
     initialsOf,
     Inline,
+    LayoutSwitch,
     LeaveDialog,
     LensBar,
     MatchCard,
@@ -50,6 +52,7 @@ import type {
     ControlledColumn,
     DataTableColumn,
     LensFigure,
+    ListLayout,
     SelectOption,
 } from '@healthy360/design-system';
 import { useState } from 'react';
@@ -926,6 +929,7 @@ interface LineRow {
 }
 
 function TablesSection() {
+    const [layout, setLayout] = useState<ListLayout>('cards');
     const [lines, setLines] = useState<readonly LineRow[]>([
         { key: 'a', item: 'Mayonnaise', quantity: '1.5' },
         { key: 'b', item: 'Ketchup', quantity: '' },
@@ -1037,6 +1041,61 @@ function TablesSection() {
                             { key: 'view', label: 'View', onSelect: () => undefined },
                             { key: 'archive', label: 'Archive', onSelect: () => undefined },
                         ]}
+                    />
+                </View>
+            </Sample>
+
+            <Sample
+                title="The same list as cards"
+                note="LayoutSwitch in the LensBar's trailing · DataTable cards · same rows, actions and pager"
+            >
+                <View className="w-full gap-4">
+                    <View className="flex-row justify-end">
+                        <LayoutSwitch
+                            testID="components-showcase-layout"
+                            value={layout}
+                            onChange={setLayout}
+                            picker={<ColumnPicker {...controls.picker} compact />}
+                        />
+                    </View>
+                    <DataTable<StockRow>
+                        testID="components-showcase-layout-list"
+                        label="Ingredients"
+                        columns={controls.columns}
+                        rows={controls.rows}
+                        rowKey={(row) => row.id}
+                        onRowPress={() => undefined}
+                        rowActions={() => [
+                            { key: 'view', label: 'View', onSelect: () => undefined },
+                            { key: 'archive', label: 'Archive', onSelect: () => undefined },
+                        ]}
+                        cards={
+                            layout === 'cards'
+                                ? {
+                                      testID: 'components-showcase-cards',
+                                      card: (row) => ({
+                                          testID: `components-showcase-card-${row.id}`,
+                                          title: row.name,
+                                          media: (
+                                              <View className="aspect-[4/3] bg-surface-sunken" />
+                                          ),
+                                          status: {
+                                              tone:
+                                                  row.status === 'published'
+                                                      ? 'success'
+                                                      : 'neutral',
+                                              label:
+                                                  row.status === 'published'
+                                                      ? 'Published'
+                                                      : 'Draft',
+                                          },
+                                          meta: row.category,
+                                          tags: [{ key: 'milk', label: 'Milk', tone: 'warning' }],
+                                          figures: columnFigures(records, ['price'], row),
+                                      }),
+                                  }
+                                : undefined
+                        }
                     />
                 </View>
             </Sample>

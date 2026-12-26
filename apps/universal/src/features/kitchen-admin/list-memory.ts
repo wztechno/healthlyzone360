@@ -1,4 +1,5 @@
 import type { PublishableStatus } from '@healthy360/api-client/contracts';
+import type { ListLayout } from '@healthy360/design-system';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -169,6 +170,20 @@ export function useRememberedFilter<T>(
     );
     const stored = memory.initial.filters;
     return useWrittenThrough(name in stored ? (stored[name] as T) : fallback, write);
+}
+
+/**
+ * Table or cards — two drawings of the same rows, remembered with the list so coming back from a
+ * record finds the drawing it was opened from.
+ *
+ * Screen state rather than list state: it changes nothing about which rows are asked for, so it has
+ * no business in the query, and the page, sort and filters survive the switch untouched. `listKey`
+ * is the list's own.
+ */
+export function useListLayout(
+    listKey: string,
+): readonly [ListLayout, Dispatch<SetStateAction<ListLayout>>] {
+    return useRememberedFilter<ListLayout>(useListMemory(listKey), 'layout', 'table');
 }
 
 /**

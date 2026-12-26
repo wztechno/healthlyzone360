@@ -9,6 +9,7 @@ import {
     Dialog,
     Icon,
     Inline,
+    LayoutSwitch,
     LensBar,
     Text,
     useColumnControls,
@@ -30,6 +31,7 @@ import { View } from 'react-native';
 import { Gate, useCan } from '../../../access/gate.tsx';
 import { CatalogueTransferActions } from '../catalogue/catalogue-transfer-actions.tsx';
 import { statusLensFigures, statusLensMix, statusLensTokens } from '../catalogue/lens-status.ts';
+import { packagingCard } from '../catalogue/list-cards.tsx';
 import { RecordViewPage } from '../catalogue/record-view-page.tsx';
 import type { CatalogueViewField } from '../catalogue/record-view-page.tsx';
 import {
@@ -44,6 +46,7 @@ import type { PackagingListState, PackagingSortKey } from '../catalogue/use-pack
 import { usePackagingList } from '../catalogue/use-packaging-list.ts';
 import { CATALOGUE_MANAGE_PERMISSION, CATALOGUE_VIEW_PERMISSION } from '../entity-registry.ts';
 import { displayName, humaniseCode, unitShortKey } from '../format.ts';
+import { useListLayout } from '../list-memory.ts';
 
 /**
  * `/kitchen/packaging` — bags, boxes, lids, cutlery and labels, and what each costs.
@@ -125,8 +128,10 @@ function PackagingList({ view }: { readonly view?: string | undefined }) {
     const canManage = useCan(CATALOGUE_MANAGE_PERMISSION);
 
     const list = usePackagingList(view);
+    const [layout, setLayout] = useListLayout('kitchen.packaging');
     // The table closes the toolbar's card only when it is drawn.
-    const joined = !list.isPending && list.failure === null && list.rows.length > 0;
+    const joined =
+        layout === 'table' && !list.isPending && list.failure === null && list.rows.length > 0;
 
     /**
      * Code → the taxonomy's own name for it.
@@ -227,7 +232,14 @@ function PackagingList({ view }: { readonly view?: string | undefined }) {
                     }
                     clearLabel={t('kitchen:lens.clear')}
                     {...(list.isUnfiltered ? {} : { onClear: list.clearFilters })}
-                    trailing={(narrow) => <ColumnPicker {...controls.picker} compact={narrow} />}
+                    trailing={(narrow) => (
+                        <LayoutSwitch
+                            testID="kitchen-packaging-layout"
+                            value={layout}
+                            onChange={setLayout}
+                            picker={<ColumnPicker {...controls.picker} compact={narrow} />}
+                        />
+                    )}
                     actions={
                         canManage ? (
                             <Inline space="xs" align="center">
@@ -267,6 +279,15 @@ function PackagingList({ view }: { readonly view?: string | undefined }) {
                     <DataTable
                         testID="kitchen-packaging-table"
                         joined
+                        cards={
+                            layout === 'cards'
+                                ? {
+                                      testID: 'kitchen-packaging-cards',
+                                      card: (row) =>
+                                          packagingCard(row, { t, locale, columns, categoryName }),
+                                  }
+                                : undefined
+                        }
                         label={t('kitchen:packaging.caption')}
                         columns={controls.columns}
                         rows={list.rows}

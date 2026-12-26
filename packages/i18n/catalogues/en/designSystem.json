@@ -313,6 +313,9 @@
         "invalid": "Enter a time as HH:mm, for example 09:30."
     },
     "dataTable": {
+        "layoutLabel": "Layout",
+        "layoutTable": "Table",
+        "layoutCards": "Cards",
         "pagerLabel": "Pages",
         "actionHeader": "Actions",
         "clearFilters": "Clear the filters"
