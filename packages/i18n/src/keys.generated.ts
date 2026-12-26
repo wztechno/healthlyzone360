@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11182 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11189 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -3066,8 +3066,6 @@ export interface NamespaceKeys {
     | 'select.searchResults'
     | 'shell.account'
     | 'shell.accountFor'
-    | 'shell.emptyPanelBody'
-    | 'shell.emptyPanelTitle'
     | 'shell.hideNavigation'
     | 'shell.modules'
     | 'shell.openNavigation'
@@ -3511,11 +3509,20 @@ export interface NamespaceKeys {
     | 'invite.expiresLabel'
     | 'invite.expiresToday'
     | 'invite.heading'
+    | 'invite.role.branch_manager'
     | 'invite.role.commercial_manager'
+    | 'invite.role.finance_manager'
+    | 'invite.role.kitchen_chef'
+    | 'invite.role.kitchen_driver'
     | 'invite.role.kitchen_manager'
     | 'invite.role.kitchen_owner'
+    | 'invite.role.kitchen_staff'
+    | 'invite.role.member'
     | 'invite.role.order_desk_agent'
+    | 'invite.role.organisation_admin'
     | 'invite.role.organisation_owner'
+    | 'invite.role.procurement_manager'
+    | 'invite.role.reference_editor'
     | 'invite.role.unknown'
     | 'invite.roleLabel'
     | 'invite.sentToLabel'
@@ -14270,8 +14277,6 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'designSystem:select.searchResults',
   'designSystem:shell.account',
   'designSystem:shell.accountFor',
-  'designSystem:shell.emptyPanelBody',
-  'designSystem:shell.emptyPanelTitle',
   'designSystem:shell.hideNavigation',
   'designSystem:shell.modules',
   'designSystem:shell.openNavigation',
@@ -14712,11 +14717,20 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'invitations:invite.expiresLabel',
   'invitations:invite.expiresToday',
   'invitations:invite.heading',
+  'invitations:invite.role.branch_manager',
   'invitations:invite.role.commercial_manager',
+  'invitations:invite.role.finance_manager',
+  'invitations:invite.role.kitchen_chef',
+  'invitations:invite.role.kitchen_driver',
   'invitations:invite.role.kitchen_manager',
   'invitations:invite.role.kitchen_owner',
+  'invitations:invite.role.kitchen_staff',
+  'invitations:invite.role.member',
   'invitations:invite.role.order_desk_agent',
+  'invitations:invite.role.organisation_admin',
   'invitations:invite.role.organisation_owner',
+  'invitations:invite.role.procurement_manager',
+  'invitations:invite.role.reference_editor',
   'invitations:invite.role.unknown',
   'invitations:invite.roleLabel',
   'invitations:invite.sentToLabel',

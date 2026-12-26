@@ -7,7 +7,7 @@ import {
     makeSessionUser,
 } from '@healthy360/testing';
 
-import { accountIdentity } from './account-identity.ts';
+import { accountIdentity, readableRole } from './account-identity.ts';
 
 function me(overrides: Partial<MeResponse> = {}): MeResponse {
     return {
@@ -42,6 +42,12 @@ describe('accountIdentity', () => {
                 }),
             ).detail,
         ).toBe('Clinic dietitian · Cedar Kitchen');
+    });
+
+    it('writes a role code as words', () => {
+        expect(readableRole('branch_manager')).toBe('Branch manager');
+        expect(readableRole('Clinic dietitian')).toBe('Clinic dietitian');
+        expect(accountIdentity(me(), () => 'Manager').detail).toBe('Manager · Beirut Central');
     });
 
     it('says nothing it does not know', () => {

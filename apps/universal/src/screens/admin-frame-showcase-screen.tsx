@@ -3,7 +3,7 @@ import type { NavigationItem } from '@healthy360/design-system';
 import { useState } from 'react';
 import { Text as RNText, View } from 'react-native';
 
-import { AreaRailTop, DESK_SIDEBAR_WIDTH } from '../shell/area-brand-block.tsx';
+import { AreaBrand, DESK_SIDEBAR_WIDTH } from '../shell/area-brand-block.tsx';
 import { LocaleToggle } from '../shell/locale-toggle.tsx';
 import { ThemeToggle } from '../shell/theme-toggle.tsx';
 
@@ -30,11 +30,10 @@ const PAGES: readonly Page[] = [
 ];
 
 /**
- * `/showcase-admin-frame` — the staff frame from the admin redesign canvas (2026-11-07): the
- * floating module rail with its leaf, amber module counts, Workspaces and the account avatar (its
- * card is option B — the name, role · branch and Sign out); the floating page panel with the
- * module's name and its « close; the pill top bar with the trail, the search pill, ع / EN, the
- * Workspaces button and the theme switch. Every control works on the page's own state.
+ * `/showcase-admin-frame` — the staff frame: the green sidebar with the brand, one module open at a
+ * time, amber counts and the account at its foot (its card is the name, role · branch and Sign out);
+ * the hamburger that shrinks it to icons, whose modules open in a flyout; the pill top bar with the
+ * trail, the search pill, ع / EN and the theme switch. Every control works on the page's own state.
  *
  * Literal copy, like `/showcase`: a development page, never a customer one.
  */
@@ -73,7 +72,10 @@ export function AdminFrameShowcaseScreen() {
                     pathname={`/kitchen/${active}`}
                     navigation={navigation}
                     sidebarWidth={DESK_SIDEBAR_WIDTH}
-                    sidebarStartCollapsed={<AreaRailTop testID="frame-rail-top" />}
+                    sidebarStart={<AreaBrand testID="frame-brand" area="Kitchen" />}
+                    sidebarStartCollapsed={
+                        <AreaBrand testID="frame-brand" area="Kitchen" compact />
+                    }
                     railEnd={
                         <>
                             <RailAccount

@@ -125,7 +125,7 @@ html:lang(ar) * {
 /* ================================================================================================
    The workspace rail's own scrollbar.
 
-   The rail is a green panel and its navigation scrolls inside it — AppShell's sidebar ScrollView,
+   The sidebar is a green column and its navigation scrolls inside it — AppShell's sidebar ScrollView,
    which carries the `…-sidebar-scroll` id. Left to the browser, that scroller wears the platform's
    stock scrollbar: on Windows a grey slab with arrow buttons, cut into the green panel.
 
@@ -407,7 +407,6 @@ input[data-picker-field='cover']::-webkit-calendar-picker-indicator {
     [data-testid='kitchen-shell-navigation'],
     [data-testid='kitchen-shell-drawer'],
     [data-testid='kitchen-shell-dock'],
-    [data-testid='kitchen-shell-rail-panel'],
     [data-testid='kitchen-breadcrumbs'],
     [data-testid='offline-indicator'],
     [data-testid='toast-region-polite'],
@@ -422,7 +421,6 @@ input[data-picker-field='cover']::-webkit-calendar-picker-indicator {
     [data-testid='kds-shell-navigation'],
     [data-testid='kds-shell-drawer'],
     [data-testid='kds-shell-dock'],
-    [data-testid='kds-shell-rail-panel'],
     [data-testid='kds-ticket-print-toolbar'] {
         display: none !important;
     }

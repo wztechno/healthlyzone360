@@ -11,7 +11,6 @@ import {
     useKitchenSetupQuery,
 } from '../../data/kitchen-ops-hooks.ts';
 import { guardNavigation } from '../../navigation/use-unsaved-guard.ts';
-import { DESK_SIDEBAR_WIDTH } from '../../shell/area-brand-block.tsx';
 import { useAccessState } from '../../session/session-provider.tsx';
 import {
     OVERVIEW_HREF,
@@ -52,9 +51,6 @@ const GROUP_ICONS: Readonly<Record<EntityGroup, IconName>> = {
     reports: 'chartColumn',
     access: 'shield',
 };
-
-/** The admin frame's page panel width, shared by every desk area. */
-export const KITCHEN_SIDEBAR_WIDTH = DESK_SIDEBAR_WIDTH;
 
 /**
  * The rail's destinations: Overview, then the permitted families in their registry groups. The
