@@ -148,8 +148,24 @@ export function BrowseCard({
     testID,
 }: BrowseCardProps) {
     const look = useAreaLook();
-    // Shared by both title branches, so the link and the plain title are the same thing to read.
-    const titleClass = cx('min-w-0 flex-1 text-content-primary text-start', TITLE_SIZE_CLASS[look]);
+    /*
+     * Shared by both title branches, so the link and the plain title are the same thing to read.
+     *
+     * `self-start` holds the box to its words: a text's own direction follows its script, so an
+     * English name filling an Arabic card's width would sit on the far side of it.
+     */
+    const titleText = (
+        <RNText
+            testID={`${testID}-title`}
+            numberOfLines={titleLines}
+            className={cx(
+                'max-w-full self-start text-content-primary text-start',
+                TITLE_SIZE_CLASS[look],
+            )}
+        >
+            {title}
+        </RNText>
+    );
     const factsFooter =
         facts === undefined ? null : (
             <View className="flex-row items-baseline justify-between gap-3">
@@ -230,13 +246,7 @@ export function BrowseCard({
             <View className="flex-col gap-2 px-4 pb-2 pt-4">
                 <View className="flex-row items-baseline justify-between gap-2">
                     {titleAction === undefined ? (
-                        <RNText
-                            testID={`${testID}-title`}
-                            numberOfLines={titleLines}
-                            className={titleClass}
-                        >
-                            {title}
-                        </RNText>
+                        <View className="min-w-0 flex-1">{titleText}</View>
                     ) : (
                         <Pressable
                             testID={titleAction.testID ?? `${testID}-open`}
@@ -247,13 +257,7 @@ export function BrowseCard({
                             onPress={titleAction.onPress}
                             className="min-w-0 flex-1"
                         >
-                            <RNText
-                                testID={`${testID}-title`}
-                                numberOfLines={titleLines}
-                                className={titleClass}
-                            >
-                                {title}
-                            </RNText>
+                            {titleText}
                         </Pressable>
                     )}
                     {trailing}
@@ -264,7 +268,7 @@ export function BrowseCard({
                         testID={`${testID}-meta`}
                         numberOfLines={metaLines}
                         className={cx(
-                            'text-content-secondary text-start',
+                            'max-w-full self-start text-content-secondary text-start',
                             META_SIZE_CLASS[look],
                             metaClassName,
                         )}

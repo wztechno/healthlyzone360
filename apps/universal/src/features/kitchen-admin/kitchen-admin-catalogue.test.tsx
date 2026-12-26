@@ -509,7 +509,12 @@ describe('the product list', () => {
         const molasses = product({
             ordinal: 1,
             name: 'Pomegranate molasses',
-            overrides: { reference: 'RSL-055', isMarketPriced: true, allergensAssessed: false },
+            overrides: {
+                reference: 'RSL-055',
+                isMarketPriced: true,
+                allergensAssessed: false,
+                dataQualityFlags: ['a', 'b'],
+            },
         });
         const sumac = product({
             ordinal: 2,
@@ -539,9 +544,9 @@ describe('the product list', () => {
         expect(screen.getByTestId(`${card}-packs-count`)).toHaveTextContent(/2/);
         expect(screen.getByTestId(`${card}-tags`)).toBeTruthy();
         expect(screen.getByTestId(`${card}-not-assessed`)).toBeTruthy();
-        expect(
-            screen.getByTestId(`kitchen-product-${String(molasses.id)}-market-priced`),
-        ).toBeTruthy();
+        expect(screen.getByTestId(`${card}-market-priced`)).toBeTruthy();
+        // The count carries its word: a card has no column header to explain a bare number.
+        expect(screen.getByTestId(`${card}-data-quality`)).toHaveTextContent(/2 \D+/);
 
         const bare = `kitchen-product-${String(sumac.id)}-card`;
         expect(screen.getByTestId(`${bare}-channels-none`)).toBeTruthy();

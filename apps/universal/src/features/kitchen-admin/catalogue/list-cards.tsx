@@ -85,7 +85,6 @@ export function productCard(
     const testID = `${productRowTestId(String(row.id))}-card`;
     const name = displayName(row.name, locale);
     const channels = availableChannels(row.channelAvailability);
-    const flagged = row.isMarketPriced || row.isAssorted || row.dataQualityFlags.length > 0;
     return {
         testID,
         title: name.value,
@@ -113,7 +112,30 @@ export function productCard(
                         allergensAssessed={row.allergensAssessed}
                         onSaleWithoutRecipe={row.onSaleWithoutRecipe}
                     />
-                    {flagged ? cell(columns, 'flags', row) : null}
+                    {row.isMarketPriced ? (
+                        <Badge
+                            testID={`${testID}-market-priced`}
+                            tone="warning"
+                            label={t('kitchen:products.marketPricedShort')}
+                        />
+                    ) : null}
+                    {row.isAssorted ? (
+                        <Badge
+                            testID={`${testID}-assorted`}
+                            tone="neutral"
+                            label={t('kitchen:products.assortedShort')}
+                        />
+                    ) : null}
+                    {/* In words: the row's bare count reads under a header, which a card has not. */}
+                    {row.dataQualityFlags.length === 0 ? null : (
+                        <Badge
+                            testID={`${testID}-data-quality`}
+                            tone="warning"
+                            label={t('kitchen:products.dataQualityCount', {
+                                count: row.dataQualityFlags.length,
+                            })}
+                        />
+                    )}
                 </Inline>
             </>
         ),
