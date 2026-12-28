@@ -17,6 +17,7 @@ import {
     RowMenu,
     Select,
     Stack,
+    StepNav,
     Text,
     TextInputField,
     useFormSteps,
@@ -120,16 +121,18 @@ export interface SupplierDetailScreenProps {
      * written. Cancel and the trail's crumb above the record go back to it.
      */
     readonly returnTo?: string | undefined;
+    /** `?step=` — the step to open on: a new supplier's Save and next lands on Named contacts. */
+    readonly step?: string | undefined;
 }
 
-export function SupplierDetailScreen({ supplier, returnTo }: SupplierDetailScreenProps) {
+export function SupplierDetailScreen({ supplier, returnTo, step }: SupplierDetailScreenProps) {
     return (
         <Gate
             area="kitchen"
             requirement={{ allOf: [INVENTORY_VIEW_PERMISSION] }}
             testID="kitchen-supplier"
         >
-            <SupplierDetailEditor supplier={supplier} returnTo={returnTo} />
+            <SupplierDetailEditor supplier={supplier} returnTo={returnTo} step={step} />
         </Gate>
     );
 }
@@ -225,7 +228,7 @@ function parseLeadTime(value: string): number | null | undefined {
     return parsed > 365 ? undefined : parsed;
 }
 
-function SupplierDetailEditor({ supplier, returnTo }: SupplierDetailScreenProps) {
+function SupplierDetailEditor({ supplier, returnTo, step }: SupplierDetailScreenProps) {
     const { t } = useTranslation();
     const { locale } = useLocale();
     const formatter = useFormatter();
@@ -251,7 +254,9 @@ function SupplierDetailEditor({ supplier, returnTo }: SupplierDetailScreenProps)
     const unlinkItem = useDeleteSupplierLinkMutation();
 
     const guard = useUnsavedGuard({ message: t('kitchen:unsaved.browserPrompt') });
-    const form = useFormSteps(isCreating ? SUPPLIER_CREATE_STEPS : SUPPLIER_STEPS);
+    const form = useFormSteps(isCreating ? SUPPLIER_CREATE_STEPS : SUPPLIER_STEPS, {
+        initial: isCreating ? undefined : SUPPLIER_STEPS.find((key) => key === step),
+    });
 
     // The page draws no heading, so the top bar's trail is where the supplier is named. Opened as
     // a detour, the crumb above it is the page it came from.
@@ -442,7 +447,8 @@ function SupplierDetailEditor({ supplier, returnTo }: SupplierDetailScreenProps)
         if (first !== undefined) focusField(first.fieldId);
     };
 
-    function saveDetails() {
+    /** `then` is the step the new supplier's own page opens on — what Save and next asks for. */
+    function saveDetails(then?: SupplierStep) {
         if (!editable || detailsBlocked || leadTime === undefined || dueDays === undefined) return;
 
         const fields = {
@@ -469,7 +475,11 @@ function SupplierDetailEditor({ supplier, returnTo }: SupplierDetailScreenProps)
                             tone: 'success',
                             message: t('kitchen:ops.suppliers.createdToast'),
                         });
-                        router.replace(`/kitchen/suppliers/${String(created.id)}` as never);
+                        router.replace(
+                            `/kitchen/suppliers/${String(created.id)}${
+                                then === undefined ? '' : `?step=${then}`
+                            }` as never,
+                        );
                     },
                     onError: (error) => {
                         showRefusal('details', serverTargets, error);
@@ -917,7 +927,7 @@ function SupplierDetailEditor({ supplier, returnTo }: SupplierDetailScreenProps)
      * Save is pressable over an incomplete form. The press marks the form attempted and takes the
      * reader to the first thing that stops it, on the details step where every one of them lives.
      */
-    const attemptSave = () => {
+    const attemptSave = (then?: SupplierStep) => {
         if (!editable) return;
         setAttempted(true);
         const first = issues[0];
@@ -926,7 +936,7 @@ function SupplierDetailEditor({ supplier, returnTo }: SupplierDetailScreenProps)
             focusField(first.fieldId);
             return;
         }
-        saveDetails();
+        saveDetails(then);
     };
 
     const stepLabels: Readonly<Record<SupplierStep, string>> = {
@@ -1048,7 +1058,9 @@ function SupplierDetailEditor({ supplier, returnTo }: SupplierDetailScreenProps)
                               label: t('kitchen:ops.suppliers.saveDetails'),
                               loading: create.isPending || update.isPending,
                               disabled: create.isPending || update.isPending,
-                              onPress: attemptSave,
+                              onPress: () => {
+                                  attemptSave();
+                              },
                           }
                 }
                 errors={{
@@ -1544,6 +1556,26 @@ function SupplierDetailEditor({ supplier, returnTo }: SupplierDetailScreenProps)
                     </FormSection>
                 )}
             </View>
+
+            <StepNav
+                testID="kitchen-supplier-nav"
+                trackTestID="kitchen-supplier-screen-tabs"
+                items={stepItems}
+                value={form.current}
+                onChange={form.goTo}
+                // Contacts and items hang off a saved supplier, so on a new one Next is the save.
+                next={
+                    isCreating
+                        ? {
+                              saves: true,
+                              loading: create.isPending,
+                              onPress: () => {
+                                  attemptSave('contacts');
+                              },
+                          }
+                        : undefined
+                }
+            />
 
             {/* ── supplier item reference ──────────────────────────────────────────────────── */}
             <Dialog

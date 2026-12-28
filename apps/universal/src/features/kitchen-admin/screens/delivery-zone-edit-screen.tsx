@@ -19,6 +19,7 @@ import {
     Select,
     Skeleton,
     Stack,
+    StepNav,
     TagRow,
     Text,
     TextInputField,
@@ -624,6 +625,16 @@ function DeliveryZoneEditor({ zone, returnTo }: DeliveryZoneEditScreenProps) {
         })();
     };
 
+    /** Marks the form attempted and opens the first thing that stops it. `false` when nothing does. */
+    const showFirstIssue = (): boolean => {
+        setAttempted(true);
+        const first = issues[0];
+        if (first === undefined) return false;
+        goTo(first.step, first.fieldId);
+        nudgeTray();
+        return true;
+    };
+
     /*
      * Save the zone is pressable over an incomplete form, from any step. The press marks the form
      * attempted and takes the reader to the first thing that stops it — every client check is on
@@ -631,14 +642,7 @@ function DeliveryZoneEditor({ zone, returnTo }: DeliveryZoneEditScreenProps) {
      */
     const attemptSave = () => {
         if (!canManage) return;
-        setAttempted(true);
-        const first = issues[0];
-        if (first !== undefined) {
-            goTo(first.step, first.fieldId);
-            nudgeTray();
-            return;
-        }
-        finish();
+        if (!showFirstIssue()) finish();
     };
 
     const saving =
@@ -1164,6 +1168,20 @@ function DeliveryZoneEditor({ zone, returnTo }: DeliveryZoneEditScreenProps) {
                         </Stack>
                     </FormSection>
                 )}
+
+                <StepNav
+                    testID="kitchen-zone-nav"
+                    trackTestID="kitchen-zone-editor-screen-tabs"
+                    items={stepItems}
+                    value={form.current}
+                    onChange={form.goTo}
+                    next={
+                        // Areas and windows wait for details that would save, so Next says what is missing.
+                        form.current === 'zone' && !stepsUnlocked
+                            ? { onPress: showFirstIssue }
+                            : undefined
+                    }
+                />
 
                 {/* ── archive ──────────────────────────────────────────────────────────────────── */}
                 <Dialog

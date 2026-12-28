@@ -222,6 +222,29 @@ describe('the delivery-zone editor leads the reader', () => {
         expect(pill('kitchen-zone-editor-screen-steps-zone')).toHaveTextContent('1');
     });
 
+    it('keeps Next on the details until they would save, then walks to the last step', async () => {
+        await renderStubScreen(<DeliveryZoneEditScreen zone={String(ZONE.id)} />, {
+            session: kitchenSession(),
+            repositories: { kitchenAdmin: reads() },
+        });
+        await untilVisible('kitchen-zone-name-en-input');
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('kitchen-zone-name-en-input'), '');
+        });
+        await press('kitchen-zone-nav-next');
+        expect(screen.getByTestId('kitchen-zone-name-en-input')).toBeTruthy();
+        expect(screen.queryByTestId('kitchen-zone-windows')).toBeNull();
+
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('kitchen-zone-name-en-input'), 'Marina');
+        });
+        await press('kitchen-zone-nav-next');
+        await press('kitchen-zone-nav-next');
+        await untilVisible('kitchen-zone-windows');
+        expect(screen.queryByTestId('kitchen-zone-nav-next')).toBeNull();
+        expect(screen.getByTestId('kitchen-zone-nav-back')).toBeTruthy();
+    });
+
     it('opens the areas when their write is refused, and counts it on that tab', async () => {
         await renderStubScreen(<DeliveryZoneEditScreen zone={String(ZONE.id)} />, {
             session: kitchenSession(),

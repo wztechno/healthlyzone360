@@ -39,6 +39,7 @@ import {
     SectionLook,
     Select,
     Stack,
+    StepNav,
     Tabs,
     Tag,
     Text,
@@ -4046,6 +4047,14 @@ function RecipeEditor({
                             </View>
                         </View>
                     )}
+
+                    <StepNav
+                        testID="kitchen-recipe-nav"
+                        trackTestID="kitchen-recipe-tabs"
+                        items={tabItems}
+                        value={tab}
+                        onChange={setTab}
+                    />
 
                     {/* ── publish ──────────────────────────────────────────────────────────────────── */}
                     <Dialog

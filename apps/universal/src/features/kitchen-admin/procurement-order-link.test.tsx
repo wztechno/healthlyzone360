@@ -259,6 +259,40 @@ describe('a receipt names its order', () => {
     });
 });
 
+describe('walking a delivery with Back and Next', () => {
+    const repositories = {
+        kitchenOps: {
+            listReceivableOrders: async () => [openOrder()],
+            listStockItems: async () => [],
+        },
+    };
+
+    it('holds Next until an order is picked', async () => {
+        await renderStubScreen(<ReceiveDeliveryScreen order={undefined} />, {
+            session: kitchenManagerSession(),
+            repositories,
+        });
+        await untilVisible('kitchen-receive-nav-next');
+        expect(screen.getByTestId('kitchen-receive-nav-next')).toBeDisabled();
+        expect(screen.queryByTestId('kitchen-receive-nav-back')).toBeNull();
+    });
+
+    it('goes on to Check and post, where only Back is left', async () => {
+        await renderStubScreen(<ReceiveDeliveryScreen order={String(ORDER)} />, {
+            session: kitchenManagerSession(),
+            repositories,
+        });
+        await untilVisible('kitchen-receive-nav-next');
+        await press('kitchen-receive-nav-next');
+        await untilVisible('kitchen-receive-line-0-quantity-input');
+        await press('kitchen-receive-nav-next');
+        await untilVisible('kitchen-receive-check-section');
+        expect(screen.queryByTestId('kitchen-receive-nav-next')).toBeNull();
+        await press('kitchen-receive-nav-back');
+        await untilVisible('kitchen-receive-line-0-quantity-input');
+    });
+});
+
 describe('after posting a delivery', () => {
     async function postDelivery(session: ReturnType<typeof kitchenManagerSession>) {
         const posted: PostGoodsReceiptRequest[] = [];

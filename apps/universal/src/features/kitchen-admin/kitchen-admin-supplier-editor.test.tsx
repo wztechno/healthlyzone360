@@ -11,7 +11,7 @@ import { SupplierDetailScreen } from './screens/supplier-detail-screen.tsx';
 
 /*
  * The supplier record's way through, for a reader who is led rather than left to explore: Save is
- * in the header on every step and there is no Previous / Next bar, a refused save opens the step
+ * in the header on every step, Back and Next sit under the form, a refused save opens the step
  * that holds the problem and says it under the field, the step's tab counts it, and Cancel steps
  * back like the browser does.
  */
@@ -206,6 +206,51 @@ describe('the supplier record leads the reader', () => {
         expect(stepPill('contacts')).toHaveTextContent('1');
         // Placed on the card, so the section's callout has nothing left to say.
         expect(screen.queryByTestId('kitchen-supplier-contacts-error')).toBeNull();
+    });
+
+    it('saves a new supplier from Next, then opens its named contacts', async () => {
+        const { repositories } = await renderStubScreen(<SupplierDetailScreen supplier="new" />, {
+            session: kitchenManagerSession(),
+            repositories: { kitchenOps: { createSupplier: async () => GULF } },
+        });
+        await untilVisible('kitchen-supplier-nav-next');
+        expect(screen.getByTestId('kitchen-supplier-nav-next')).toHaveTextContent(
+            /^Save and next: /,
+        );
+
+        // Nothing to save yet: the press says what is missing and stays.
+        await press('kitchen-supplier-nav-next');
+        expect(repositories.kitchenOps.createSupplier).not.toHaveBeenCalled();
+        expect(stepPill('details')).toHaveTextContent('1');
+
+        await act(async () => {
+            fireEvent.changeText(
+                screen.getByTestId('kitchen-supplier-name-en-input'),
+                'Gulf Fresh Trading',
+            );
+        });
+        await press('kitchen-supplier-nav-next');
+        await waitFor(() => {
+            expect(router.replace).toHaveBeenCalledWith(
+                `/kitchen/suppliers/${String(SUPPLIER_ID)}?step=contacts`,
+            );
+        });
+    });
+
+    it('opens on the step the link names, and walks on and back from it', async () => {
+        await renderStubScreen(
+            <SupplierDetailScreen supplier={String(SUPPLIER_ID)} step="contacts" />,
+            {
+                session: kitchenManagerSession(),
+                repositories: { kitchenOps: { getSupplier: async () => GULF } },
+            },
+        );
+        await untilVisible('kitchen-supplier-contacts');
+        await press('kitchen-supplier-nav-next');
+        await untilVisible('kitchen-supplier-supplied-items');
+        expect(screen.queryByTestId('kitchen-supplier-nav-next')).toBeNull();
+        await press('kitchen-supplier-nav-back');
+        await untilVisible('kitchen-supplier-contacts');
     });
 
     it('goes back a step on Cancel instead of opening a fresh list', async () => {

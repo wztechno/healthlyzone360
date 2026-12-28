@@ -13,6 +13,7 @@ import {
     SegmentedControl,
     Select,
     Stack,
+    StepNav,
     Text,
     TextInputField,
     useIssueTrayController,
@@ -829,6 +830,14 @@ function StaffCreateForm() {
                         </FormSection>
                     )}
                 </View>
+
+                <StepNav
+                    testID="kitchen-staff-create-nav"
+                    trackTestID="kitchen-staff-create-tabs"
+                    items={stepItems}
+                    value={step}
+                    onChange={setStep}
+                />
             </Cascade>
 
             <EditorGuardDialogs testID="kitchen-staff-create" guard={guard} />

@@ -331,6 +331,8 @@ export type {
 
 export { SegmentedControl, TABS_VARIANTS, Tabs } from './navigation/tabs.tsx';
 export { StatusSteps } from './navigation/status-steps.tsx';
+export { StepNav } from './navigation/step-nav.tsx';
+export type { StepNavProps } from './navigation/step-nav.tsx';
 export type { StatusStep, StatusStepState, StatusStepsProps } from './navigation/status-steps.tsx';
 export type { SegmentedControlProps, TabItem, TabsProps, TabsVariant } from './navigation/tabs.tsx';
 export { Stepper } from './navigation/stepper.tsx';

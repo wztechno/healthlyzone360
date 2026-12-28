@@ -115,13 +115,19 @@ their space and never shrink below a word — never pass a width to stop them sq
 `underline` is the web shop's; `steps` is the older numbered look. Do not use them on a new admin
 page.
 
-## Steps — `Tabs` pills and `StatusSteps`
+## Steps — `Tabs` pills, `StepNav` and `StatusSteps`
 
 | Job                                                   | How                                                      |
 | ----------------------------------------------------- | -------------------------------------------------------- |
 | A form's sections you click between (recipe, receipt) | `Tabs variant="pills"` (+ `detail`, `done`, `issues`)    |
 | Where the reader is, not clickable (New order 1·2·3)  | `Tabs variant="pills" readOnly`                          |
+| Back / Next through a form's sections                 | `StepNav` under the form's last card                     |
 | How far a record has got (order, supply order, quote) | `StatusSteps` — bars with dates; `trailing` for a button |
+
+Every form with clickable step pills ends in `StepNav` (2026-12-28), given the same `items`, `value` and
+`onChange` as its `Tabs`: Back at the start side, "Next: <step>" at the end side, straight on the page —
+no bar, no card. The last step has no Next; Save, Post and Publish stay in the header. A first save the
+later steps wait for is `next={{ saves: true, onPress }}` ("Save and next: …").
 
 **Removed, never recreate:** `ProcessSteps`, `SaleSteps`, the order pop-up's `StageTrack`,
 `RecordSteps`, and the unused `editor-steps.tsx` wrapper.

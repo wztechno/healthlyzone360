@@ -275,6 +275,11 @@
         "tableCompactCaption": "Table (compact rows)",
         "tableAdminCaption": "Table on the admin — headers on the cells' own step"
     },
+    "stepNav": {
+        "back": "Back",
+        "next": "Next: {{step}}",
+        "saveAndNext": "Save and next: {{step}}"
+    },
     "tag": {
         "join": ", ",
         "more_one": "{{count}} more: {{labels}}",

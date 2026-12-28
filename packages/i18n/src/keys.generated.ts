@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11189 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11192 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -3172,6 +3172,9 @@ export interface NamespaceKeys {
     | 'spike.subtitle'
     | 'spike.title'
     | 'spike.typography.description'
+    | 'stepNav.back'
+    | 'stepNav.next'
+    | 'stepNav.saveAndNext'
     | 'stepProgress.step'
     | 'stepProgress.stepDone'
     | 'stepper.progress'
@@ -14383,6 +14386,9 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'designSystem:spike.subtitle',
   'designSystem:spike.title',
   'designSystem:spike.typography.description',
+  'designSystem:stepNav.back',
+  'designSystem:stepNav.next',
+  'designSystem:stepNav.saveAndNext',
   'designSystem:stepProgress.step',
   'designSystem:stepProgress.stepDone',
   'designSystem:stepper.progress',

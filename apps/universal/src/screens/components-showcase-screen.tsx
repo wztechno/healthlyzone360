@@ -39,6 +39,7 @@ import {
     SheetFacts,
     Stack,
     StatusSteps,
+    StepNav,
     Switch,
     Tabs,
     Tag,
@@ -770,6 +771,32 @@ function StepsSection() {
                         ]}
                         value={section}
                         onChange={setSection}
+                    />
+                </View>
+            </Sample>
+
+            <Sample title="Through the form" note="StepNav · under the form's last card">
+                <View className="w-full gap-4">
+                    <StepNav
+                        testID="components-showcase-step-nav"
+                        items={[
+                            { value: 'arrival', label: 'What arrived' },
+                            { value: 'receipt', label: 'Receipt' },
+                            { value: 'lines', label: 'Lines' },
+                            { value: 'check', label: 'Check and post' },
+                        ]}
+                        value={section}
+                        onChange={setSection}
+                    />
+                    <StepNav
+                        testID="components-showcase-step-nav-saves"
+                        items={[
+                            { value: 'details', label: 'Details' },
+                            { value: 'contacts', label: 'Named contacts', disabled: true },
+                        ]}
+                        value="details"
+                        onChange={() => undefined}
+                        next={{ saves: true, onPress: () => undefined }}
                     />
                 </View>
             </Sample>
