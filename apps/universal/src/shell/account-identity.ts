@@ -11,8 +11,13 @@ export interface AccountIdentity {
  * Who the rail's avatar card says is signed in: the display name, and the role and place of the
  * membership the session is working in. Only what `me()` says — a missing role or branch is left
  * out rather than guessed.
+ *
+ * The API names a role by its code (`kitchen_manager`), so `roleLabel` turns that into words.
  */
-export function accountIdentity(me: MeResponse | null): AccountIdentity {
+export function accountIdentity(
+    me: MeResponse | null,
+    roleLabel: (role: string) => string = readableRole,
+): AccountIdentity {
     if (me === null) return { name: '', detail: undefined };
     const name = me.profile.displayName.trim();
     const context = me.activeContext;
@@ -26,8 +31,15 @@ export function accountIdentity(me: MeResponse | null): AccountIdentity {
             ? undefined
             : membership?.branches.find((candidate) => candidate.id === context.branchId)?.name;
     const place = branch ?? membership?.organisation.name;
-    const parts = [role, place].filter(
+    const parts = [role === undefined ? undefined : roleLabel(role), place].filter(
         (part): part is string => part !== undefined && part.trim() !== '',
     );
     return { name, detail: parts.length === 0 ? undefined : parts.join(' · ') };
+}
+
+/** `branch_manager` → `Branch manager`. A name that is already words is left as it is. */
+export function readableRole(role: string): string {
+    if (!/^[a-z]+(_[a-z]+)*$/.test(role)) return role;
+    const words = role.replaceAll('_', ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
 }

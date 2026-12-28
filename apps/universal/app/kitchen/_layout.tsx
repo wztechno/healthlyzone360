@@ -1,10 +1,7 @@
 import { AreaLookScope } from '@healthy360/design-system';
 import { Slot } from 'expo-router';
 
-import {
-    KITCHEN_SIDEBAR_WIDTH,
-    useKitchenNavigation,
-} from '../../src/features/kitchen-admin/kitchen-chrome.tsx';
+import { useKitchenNavigation } from '../../src/features/kitchen-admin/kitchen-chrome.tsx';
 import {
     KitchenOpsShell,
     KitchenTrail,
@@ -45,7 +42,6 @@ function KitchenAreaShell() {
             area="kitchen"
             testID="kitchen-shell"
             navigation={navigation}
-            sidebarWidth={KITCHEN_SIDEBAR_WIDTH}
             topbarTitle={crumbs.length === 0 ? undefined : <KitchenTrail crumbs={crumbs} />}
             topbarSearch={<KitchenPageSearch navigation={navigation} />}
             topbarActions={<StaffAlertsButton />}

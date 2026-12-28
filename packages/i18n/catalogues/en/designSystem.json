@@ -185,13 +185,11 @@
         "primaryNavigation": "Main navigation",
         "openNavigation": "Open the main navigation",
         "skipToContent": "Skip to the main content",
-        "hideNavigation": "Close the pages panel",
+        "hideNavigation": "Collapse the menu",
         "account": "Account",
         "accountFor": "{{name}}, account",
-        "showNavigation": "Open the pages panel",
-        "modules": "Modules",
-        "emptyPanelTitle": "{{page}} has no pages under it",
-        "emptyPanelBody": "Choose a module to see its pages here."
+        "showNavigation": "Expand the menu",
+        "modules": "Modules"
     },
     "showcase": {
         "title": "Design system",
