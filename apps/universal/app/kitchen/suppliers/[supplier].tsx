@@ -17,6 +17,11 @@ const SupplierDetailScreen = lazyScreen(
 
 export default function KitchenSupplierDetail() {
     // `?returnTo=`: the page that sent the reader here — the supplier list, on this record's view.
-    const { supplier, returnTo } = useLocalSearchParams<{ supplier?: string; returnTo?: string }>();
-    return <SupplierDetailScreen supplier={supplier} returnTo={returnTo} />;
+    // `?step=`: the step to open on, after a new supplier's Save and next.
+    const { supplier, returnTo, step } = useLocalSearchParams<{
+        supplier?: string;
+        returnTo?: string;
+        step?: string;
+    }>();
+    return <SupplierDetailScreen supplier={supplier} returnTo={returnTo} step={step} />;
 }

@@ -21,6 +21,7 @@ import {
     LeaveDialog,
     PageHeader,
     Stack,
+    StepNav,
     Tabs,
     Text,
     TextInputField,
@@ -1806,6 +1807,14 @@ function PlanEditor({ plan, returnTo }: PlanEditScreenProps) {
                         </FormSection>
                     )}
                 </View>
+
+                <StepNav
+                    testID="kitchen-plan-nav"
+                    trackTestID="kitchen-plan-steps"
+                    items={tabItems}
+                    value={form.current}
+                    onChange={form.goTo}
+                />
 
                 {/* ── publish ───────────────────────────────────────────────────────────────── */}
                 <Dialog

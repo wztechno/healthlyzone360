@@ -783,6 +783,12 @@ const GRID_24_DRAWINGS: Partial<Record<IconName, ReactElement>> = {
         </>
     ),
     moon: <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />,
+    arrowBack: (
+        <>
+            <path d="m12 19-7-7 7-7" />
+            <path d="M19 12H5" />
+        </>
+    ),
     arrowForward: (
         <>
             <path d="M5 12h14" />
@@ -865,6 +871,7 @@ const GRID_24_DRAWINGS: Partial<Record<IconName, ReactElement>> = {
 /** Drawings that point along the line of reading, and so face the other way in Arabic. */
 const MIRRORED_IN_RTL: ReadonlySet<IconName> = new Set([
     'signOut',
+    'arrowBack',
     'arrowForward',
     'chevronsBackward',
 ]);

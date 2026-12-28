@@ -11,6 +11,7 @@ import {
     FormSection,
     FormSkeleton,
     IssueTrayFrame,
+    StepNav,
     Text,
     TextInputField,
     useIssueTrayController,
@@ -779,6 +780,14 @@ function RoleEditor() {
                         </View>
                     )}
                 </View>
+
+                <StepNav
+                    testID="kitchen-role-editor-nav"
+                    trackTestID="kitchen-role-editor-tabs"
+                    items={stepItems}
+                    value={step}
+                    onChange={setStep}
+                />
             </Cascade>
 
             <EditorGuardDialogs

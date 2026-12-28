@@ -233,6 +233,8 @@ export const DRAWN_ICON_FALLBACKS = {
     briefcase: 'device',
     // A step onwards — the basket's Checkout. Lucide's `arrow-right`, turned round in Arabic.
     arrowForward: 'chevronForward',
+    // A step back — a stepped form's Back. Lucide's `arrow-left`, turned round in Arabic.
+    arrowBack: 'chevronBackward',
     // The shop pop-ups' head tiles. Lucide's `pause`, `play`, `skip-forward` and `trash-2`.
     pause: 'minus',
     play: 'chevronForward',

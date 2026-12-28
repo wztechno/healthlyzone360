@@ -19,6 +19,7 @@ import {
     RecordSummaryAside,
     Select,
     Stack,
+    StepNav,
     Tabs,
     Text,
     TextInputField,
@@ -1793,6 +1794,15 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
                                 </View>
                             </StepCard>
                         ) : null}
+
+                        <StepNav
+                            testID="kitchen-post-receipt-nav"
+                            trackTestID="kitchen-post-receipt-steps"
+                            items={steps}
+                            value={step}
+                            onChange={setStep}
+                            className="mt-4"
+                        />
                     </View>
                 )}
 

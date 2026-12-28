@@ -14,6 +14,7 @@ import {
     SearchInput,
     Skeleton,
     Stack,
+    StepNav,
     Tabs,
     Text,
     TextInputField,
@@ -1837,6 +1838,17 @@ function ReceiveDelivery({ order }: ReceiveDeliveryScreenProps) {
                                 </View>
                             </StepCard>
                         ) : null}
+
+                        <StepNav
+                            testID="kitchen-receive-nav"
+                            trackTestID="kitchen-receive-steps"
+                            items={steps}
+                            value={step}
+                            onChange={setStep}
+                            className="mt-4"
+                            // The other steps are about the order, so there is nothing to open until one is picked.
+                            next={{ disabled: selectedOrder === null }}
+                        />
                     </View>
                 )}
             </EditorFrame>

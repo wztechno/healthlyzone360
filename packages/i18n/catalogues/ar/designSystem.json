@@ -285,6 +285,11 @@
         "tableCompactCaption": "جدول (صفوف مضغوطة)",
         "tableAdminCaption": "جدول في لوحة الإدارة — العناوين بنفس درجة الخلايا"
     },
+    "stepNav": {
+        "back": "السابق",
+        "next": "التالي: {{step}}",
+        "saveAndNext": "حفظ والتالي: {{step}}"
+    },
     "tag": {
         "join": "، ",
         "more_few": "{{count}} إضافية: {{labels}}",

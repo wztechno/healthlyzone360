@@ -4,7 +4,24 @@ import {
     isReactivatableMember,
     isWorkingMember,
 } from '@healthy360/api-client/contracts';
-import { Badge, Button, Callout, Cascade, Dialog, ErrorState, FormGrid, FormSection, FormSkeleton, IssueTrayFrame, Select, Stack, Text, useIssueTrayController, useToast } from '@healthy360/design-system';
+import {
+    Badge,
+    Button,
+    Callout,
+    Cascade,
+    Dialog,
+    ErrorState,
+    FormGrid,
+    FormSection,
+    FormSkeleton,
+    IssueTrayFrame,
+    Select,
+    Stack,
+    StepNav,
+    Text,
+    useIssueTrayController,
+    useToast,
+} from '@healthy360/design-system';
 import type { IssueCardItem, IssueTrayContent, TabItem } from '@healthy360/design-system';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -726,6 +743,14 @@ function TeamMemberEditor() {
                         </FormSection>
                     )}
                 </View>
+
+                <StepNav
+                    testID="kitchen-team-member-nav"
+                    trackTestID="kitchen-team-member-tabs"
+                    items={stepItems}
+                    value={step}
+                    onChange={setStep}
+                />
             </Cascade>
 
             <EditorGuardDialogs
