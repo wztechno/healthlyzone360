@@ -1793,7 +1793,6 @@ function listingIssueAnchor(key: string): string | undefined {
         return 'kitchen-meal-availability';
     if (key === 'gate-stock') return 'kitchen-meal-production';
     if (key.startsWith('diet-clash-')) return 'kitchen-meal-types-section';
-    if (key === 'packs-no_selling_place') return 'kitchen-packs-places';
     if (key.startsWith('packs-')) return 'kitchen-packs-packs';
     return undefined;
 }

@@ -34,6 +34,11 @@ export interface SelectOption<T extends string = string> {
      * no section is drawn exactly as before — no heading, no group around it.
      */
     readonly section?: string | undefined;
+    /**
+     * A figure at the row's end — "$1.10 / L". The admin's card only; `description` stays the line
+     * under the name.
+     */
+    readonly trailing?: string | undefined;
     /** How many records the option stands for — drawn after the name as "Short · 3". */
     readonly count?: number | undefined;
     /** Overrides the derived `{select}-option-{value}` id. */
@@ -111,8 +116,10 @@ export interface SelectProps<T extends string = string> extends GridSpanProps {
      *   `value={null}` it is an action ("Add an ingredient… ⌄") that shows `placeholder`, and the
      *   caller keeps the value `null` after a pick. `label` names it for assistive technology.
      *   `hint`, `error` and `warning` belong to a field and are not drawn on a pill.
+     * - `row` — the dashed full-width "＋ Add an ingredient… ⌄" under a form's own lines (`AddRow`
+     *   with a list). Always an action: `value={null}`, and picking adds a line.
      */
-    readonly trigger?: 'field' | 'pill' | undefined;
+    readonly trigger?: 'field' | 'pill' | 'row' | undefined;
     /** Which edge of the trigger the card lines up with. A pill at a row's end opens to `end`. */
     readonly align?: 'start' | 'end' | undefined;
     /**

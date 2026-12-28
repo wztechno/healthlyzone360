@@ -342,6 +342,7 @@ export const PRICE_GROUPS = [
     'sauce',
     'dressing',
     'frozen_meal',
+    'dessert',
     'meal',
     'plan',
 ] as const;
@@ -353,6 +354,7 @@ const GROUP_TITLE_KEYS: Readonly<Record<PriceGroup, string>> = {
     sauce: 'kitchen:priceLists.groupSauce',
     dressing: 'kitchen:priceLists.groupDressing',
     frozen_meal: 'kitchen:priceLists.groupFrozenMeal',
+    dessert: 'kitchen:desserts.title',
     meal: 'kitchen:priceLists.groupMeal',
     plan: 'kitchen:priceLists.groupPlan',
 };

@@ -38,6 +38,7 @@ enum CatalogueItemType: string
     case Sauce = 'sauce';
     case Dressing = 'dressing';
     case FrozenMeal = 'frozen_meal';
+    case Dessert = 'dessert';
 
     /**
      * Which variant kind belongs to this item type.
@@ -57,7 +58,7 @@ enum CatalogueItemType: string
     public function variantType(): VariantType
     {
         return match ($this) {
-            self::Product, self::Sauce, self::Dressing, self::FrozenMeal, self::Meal => VariantType::Pack,
+            self::Product, self::Sauce, self::Dressing, self::FrozenMeal, self::Dessert, self::Meal => VariantType::Pack,
             self::SubscriptionPlan => VariantType::PlanConfiguration,
         };
     }
@@ -72,7 +73,7 @@ enum CatalogueItemType: string
      * type and a flag, which is what a write has in its hands before there is a
      * row to ask.
      *
-     * Products, sauces, dressings and frozen meals are always the second kind —
+     * Products, sauces, dressings, frozen meals and desserts are always the second kind —
      * what they were before the column existed, and why they are listed rather
      * than made to carry a flag. A subscription plan is neither: its zero-food
      * day line consumes nothing, and the real lines generated beside it do the
@@ -81,7 +82,7 @@ enum CatalogueItemType: string
     public function sellsFromFinishedStock(bool $flag): bool
     {
         return match ($this) {
-            self::Product, self::Sauce, self::Dressing, self::FrozenMeal => true,
+            self::Product, self::Sauce, self::Dressing, self::FrozenMeal, self::Dessert => true,
             self::SubscriptionPlan => false,
             self::Meal => $flag,
         };

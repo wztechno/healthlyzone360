@@ -47,7 +47,7 @@ use Illuminate\Http\Request;
 final class CatalogueReferenceNextController
 {
     /** The series the sellable catalogue owns, and how wide each one's number is. */
-    private const array ITEM_SERIES = ['SAC-', 'DRS-'];
+    private const array ITEM_SERIES = ['SAC-', 'DRS-', 'DST-'];
 
     /** The series counted among the ingredients: food, and the packaging filed beside it. */
     private const array INGREDIENT_SERIES = [

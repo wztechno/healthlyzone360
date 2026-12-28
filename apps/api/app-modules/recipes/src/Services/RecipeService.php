@@ -71,6 +71,7 @@ final readonly class RecipeService
      *     source_kind?: string|null,
      *     confidentiality?: string|null,
      *     notes?: string|null,
+     *     filed_kind?: string|null,
      *     shelf_life_days?: int|null,
      *     produces_ingredient?: bool|null
      * }  $attributes  `produces_ingredient` creates the recipe as a preparation with its own
@@ -95,6 +96,7 @@ final readonly class RecipeService
             $recipe->source_ref = $this->trimmedOrNull($attributes['source_ref'] ?? null)
                 ?? $this->nextReferenceFor($organisationId, self::REFERENCE_PREFIX);
             $recipe->recipe_category = $this->trimmedOrNull($attributes['recipe_category'] ?? null);
+            $recipe->filed_kind = $attributes['filed_kind'] ?? null;
             $recipe->source_kind = $this->trimmedOrNull($attributes['source_kind'] ?? null);
             $recipe->confidentiality = RecipeConfidentiality::tryFrom((string) ($attributes['confidentiality'] ?? ''))
                 ?? RecipeConfidentiality::Confidential;
@@ -120,6 +122,10 @@ final readonly class RecipeService
             $version->version_number = 1;
             $version->status = RecipeVersionStatus::Draft;
             $version->completeness = RecipeCompleteness::Indicative;
+
+            // Not the column's 3.00: what is lost in the pan is already in the cost through the
+            // yield (`RecipeVersionService::createVersion`).
+            $version->waste_coefficient_percent = '0.00';
 
             // `current`, because version 1 has no lines: there is nothing to derive, so the empty
             // label it carries is the true one. The first content write marks it `stale` in the
@@ -165,7 +171,7 @@ final readonly class RecipeService
     {
         $changes = [];
 
-        foreach (['name_en', 'name_ar', 'branch_id', 'recipe_category', 'source_kind', 'confidentiality', 'notes', 'shelf_life_days'] as $field) {
+        foreach (['name_en', 'name_ar', 'branch_id', 'recipe_category', 'filed_kind', 'source_kind', 'confidentiality', 'notes', 'shelf_life_days'] as $field) {
             if (! array_key_exists($field, $attributes)) {
                 continue;
             }
@@ -188,13 +194,22 @@ final readonly class RecipeService
             $changes[$field] = $value;
         }
 
-        if ($changes === []) {
+        $needsTwin = (bool) ($attributes['produces_ingredient'] ?? false) && $recipe->twin_ingredient_id === null;
+
+        if ($changes === [] && ! $needsTwin) {
             return $recipe;
         }
 
         $changes['updated_by'] = $this->context->userId();
 
-        $this->compareAndSwap($recipe, $changes, $expectedLockVersion);
+        DB::transaction(function () use ($recipe, $changes, $expectedLockVersion, $needsTwin): void {
+            $this->compareAndSwap($recipe, $changes, $expectedLockVersion);
+
+            if ($needsTwin) {
+                $this->twins->ensureOwnTwin($recipe);
+                $this->twins->followYieldOf($recipe);
+            }
+        });
 
         $this->audit->record(
             'catalogue.recipe_updated',

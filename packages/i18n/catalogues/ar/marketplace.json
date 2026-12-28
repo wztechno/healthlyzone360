@@ -644,7 +644,8 @@
         "product": "منتج",
         "sauce": "صلصة",
         "dressing": "صلصة سلطة",
-        "frozen_meal": "وجبة مجمدة"
+        "frozen_meal": "وجبة مجمدة",
+        "dessert": "حلوى"
     },
     "diets": {
         "omnivore": "نظام مختلط",

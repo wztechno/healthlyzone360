@@ -95,7 +95,7 @@ final readonly class CatalogueRecipeUsageRegistry implements RecipeUsageRegistry
     }
 
     /**
-     * The twin of the first non-retired sauce or dressing selling this recipe, by slug.
+     * The twin of the first non-retired sauce, dressing or dessert selling this recipe, by slug.
      *
      * ponytail: one twin per recipe. Two sauces selling one recipe under two different twins is
      * not a shape the editor makes; if it ever is, the second twin gets no output row.
@@ -105,7 +105,7 @@ final readonly class CatalogueRecipeUsageRegistry implements RecipeUsageRegistry
         $ingredientId = CatalogueItem::withoutTenancy()
             ->where('organisation_id', $recipe->organisation_id)
             ->where('recipe_id', $recipe->getKey())
-            ->whereIn('item_type', [CatalogueItemType::Sauce->value, CatalogueItemType::Dressing->value])
+            ->whereIn('item_type', [CatalogueItemType::Sauce->value, CatalogueItemType::Dressing->value, CatalogueItemType::Dessert->value])
             ->where('status', '!=', CatalogueItemStatus::Retired->value)
             ->whereNotNull('ingredient_id')
             ->orderBy('slug')
@@ -393,15 +393,27 @@ final readonly class CatalogueRecipeUsageRegistry implements RecipeUsageRegistry
             return;
         }
 
-        $recipes->whereExists(function (QueryBuilder $sub) use ($cookedKind, $sellingStatus): void {
-            $this->sellersOf($sub);
+        $recipes->where(function (Builder $either) use ($cookedKind, $sellingStatus): void {
+            $either->whereExists(function (QueryBuilder $sub) use ($cookedKind, $sellingStatus): void {
+                $this->sellersOf($sub);
 
-            if ($cookedKind !== null) {
-                $sub->where('ci.item_type', $cookedKind);
-            }
+                if ($cookedKind !== null) {
+                    $sub->where('ci.item_type', $cookedKind);
+                }
 
-            if ($sellingStatus !== null) {
-                $sub->where('ci.status', $sellingStatus);
+                if ($sellingStatus !== null) {
+                    $sub->where('ci.status', $sellingStatus);
+                }
+            });
+
+            // A recipe nothing sells stands under the kind it is filed as; it has no sale status.
+            if ($cookedKind !== null && $sellingStatus === null) {
+                $either->orWhere(function (Builder $unsold) use ($cookedKind): void {
+                    $unsold->where('recipes.filed_kind', $cookedKind)
+                        ->whereNotExists(function (QueryBuilder $sub): void {
+                            $this->sellersOf($sub);
+                        });
+                });
             }
         });
     }

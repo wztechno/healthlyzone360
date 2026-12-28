@@ -21,6 +21,7 @@ use Healthy360\Procurement\Models\WeeklyPricePublication;
 use Healthy360\Procurement\Services\GoodsReceiptService;
 use Healthy360\Procurement\Services\WeeklyPricePublisher;
 use Healthy360\QualityControl\Models\QualityCheck;
+use Healthy360\Recipes\Services\DraftCostService;
 use Healthy360\ReferenceData\Database\Seeders\ReferenceDataSeeder;
 use Healthy360\ReferenceData\Models\MeasurementUnit;
 use Healthy360\Tenancy\TenantContext;
@@ -344,6 +345,40 @@ it('leaves an ingredient nobody bought on its most recent price, with its own ef
         ->and($standing->effectiveFrom)->toBe('2026-08-31')
         ->and($standing->source)->toBe('computed')
         ->and(IngredientWeeklyPrice::withoutTenancy()->count())->toBe(1);
+});
+
+it('says what an ingredient cost the week before, and puts it beside the draft line', function (): void {
+    [$ingredient, $item] = weeklyIngredient('PST', $this->kg);
+    [$steady, $steadyItem] = weeklyIngredient('SGR', $this->kg);
+    $organisationId = (string) $this->organisation->getKey();
+    $buy = fn (StockItem $of, string $price): array => ['stock_item_id' => (string) $of->getKey(), 'quantity' => '10', 'unit_id' => (string) $this->kg->getKey(), 'unit_price_amount' => $price, 'cost_currency_code' => 'USD'];
+
+    weeklyReceipt([$buy($item, '20.00')], '2026-08-25');
+    $this->publisher->publishWeek($organisationId, $this->weekStart->subWeek());
+
+    // One priced week: nothing to compare with.
+    $lookup = app(IngredientWeeklyPriceLookup::class);
+    expect($lookup->previousFor($organisationId, [(string) $ingredient->getKey()]))->toBe([]);
+
+    weeklyReceipt([$buy($item, '24.00'), $buy($steadyItem, '1.00')], '2026-09-01');
+    $this->publisher->publishWeek($organisationId, $this->weekStart);
+
+    $previous = $lookup->previousFor($organisationId, [(string) $ingredient->getKey(), (string) $steady->getKey()]);
+    expect(array_keys($previous))->toBe([(string) $ingredient->getKey()])
+        ->and($previous[(string) $ingredient->getKey()]->amount)->toBe('20.000000');
+
+    // In the line's own unit: $20 a kilo is two cents a gram.
+    $costed = app(DraftCostService::class)->cost(
+        [
+            ['ingredient_id' => (string) $ingredient->getKey(), 'quantity' => '350', 'unit_id' => (string) $this->g->getKey()],
+            ['ingredient_id' => (string) $steady->getKey(), 'quantity' => '1', 'unit_id' => (string) $this->kg->getKey()],
+        ],
+        [], '1', (string) $this->kg->getKey(), null, null, null,
+    );
+
+    expect($costed['production_lines'][0]['unit_cost_amount'])->toBe('0.024000')
+        ->and($costed['production_lines'][0]['previous_unit_cost_amount'])->toBe('0.020000')
+        ->and($costed['production_lines'][1]['previous_unit_cost_amount'])->toBeNull();
 });
 
 it('hands back nothing at all for an ingredient with no usable price', function (): void {

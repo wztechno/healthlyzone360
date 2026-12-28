@@ -55,6 +55,52 @@ class ChannelCatalogueItem extends BaseModel implements OrganisationScoped
     }
 
     /**
+     * The packs of these items that none of these channels sells today, though the item is on sale
+     * there — a tray sold to businesses only, a bottle kept for the counter.
+     *
+     * An offer row naming a pack offers that pack alone, and a row naming none offers them all: the
+     * rule checkout reads (`LineProbe::offeredOn`). A listing asks this before it shows a pack's
+     * price, or it would show one the basket then refuses. An item with no open row at all is not
+     * this method's question, and none of its packs is named.
+     *
+     * @param  list<string>  $itemIds
+     * @param  list<string>  $channelIds
+     * @return list<string> pack ids
+     */
+    public static function packsNotSoldOn(array $itemIds, array $channelIds, CarbonImmutable $on): array
+    {
+        if ($itemIds === [] || $channelIds === []) {
+            return [];
+        }
+
+        $day = $on->toDateString();
+        $offers = [];
+
+        foreach (self::withoutTenancy()
+            ->whereIn('catalogue_item_id', $itemIds)
+            ->whereIn('sales_channel_id', $channelIds)
+            ->where('is_available', true)
+            ->where(static fn ($query) => $query->whereNull('available_from')->orWhere('available_from', '<=', $day))
+            ->where(static fn ($query) => $query->whereNull('available_to')->orWhere('available_to', '>=', $day))
+            ->get(['catalogue_item_id', 'catalogue_item_variant_id']) as $row) {
+            $offers[$row->catalogue_item_id][] = $row->catalogue_item_variant_id;
+        }
+
+        $byPack = array_filter($offers, static fn (array $packs): bool => ! in_array(null, $packs, true));
+
+        if ($byPack === []) {
+            return [];
+        }
+
+        return array_values(CatalogueItemVariant::withoutTenancy()
+            ->whereIn('catalogue_item_id', array_keys($byPack))
+            ->whereNotIn('id', array_values(array_unique(array_merge(...array_values($byPack)))))
+            ->pluck('id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
+    }
+
+    /**
      * @return BelongsTo<SalesChannel, $this>
      */
     public function channel(): BelongsTo

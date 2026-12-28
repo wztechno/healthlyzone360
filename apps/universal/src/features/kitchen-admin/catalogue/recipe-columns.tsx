@@ -150,13 +150,14 @@ export interface RecipeColumnDeps {
     readonly sells: boolean;
 }
 
-/** The heading each kind is read under, singular — "Sauce", "Preparation". */
+/** The heading each kind is read under, singular — "Sauce", "Dessert". */
 export const RECIPE_KIND_LABEL_KEYS: Readonly<Record<RecipeKind, string>> = {
     meal: 'kitchen:meals.viewKind',
     sauce: 'kitchen:sauces.viewKind',
     dressing: 'kitchen:dressings.viewKind',
     frozen_meal: 'kitchen:frozenMeals.viewKind',
-    preparation: 'kitchen:recipes.kindPreparation',
+    dessert: 'kitchen:desserts.viewKind',
+    preparation: 'kitchen:recipes.onlyInRecipes',
 };
 
 /**

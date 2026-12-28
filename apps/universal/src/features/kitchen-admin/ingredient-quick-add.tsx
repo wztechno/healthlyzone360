@@ -10,39 +10,35 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
-import { toFailure } from '../../data/hooks.ts';
-import {
-    useCreateIngredientMutation,
-    useIngredientAssist,
-} from '../../data/kitchen-admin-hooks.ts';
+import { useIngredientAssist } from '../../data/kitchen-admin-hooks.ts';
 import { queryKeys } from '../../data/query-keys.ts';
 import { useRepositories } from '../../data/repository-provider.tsx';
 import { displayName } from './format.ts';
+import { NewIngredientDialog } from './new-ingredient-dialog.tsx';
 
 type QuickAddState =
     | { readonly kind: 'idle' }
-    | { readonly kind: 'checking' | 'creating'; readonly name: string }
+    | { readonly kind: 'checking'; readonly name: string }
+    | {
+          readonly kind: 'form';
+          readonly name: string;
+          readonly result: IngredientAssistSuggestion | null;
+      }
     | {
           readonly kind: 'matches' | 'duplicates';
           readonly name: string;
           readonly result: IngredientAssistSuggestion;
       }
-    | { readonly kind: 'exists' | 'failed'; readonly name: string };
+    | { readonly kind: 'failed'; readonly name: string };
 
 /**
  * The recipe line picker's **Add**: a typed name the library does not have becomes an ingredient
- * in the background and lands on the line, with no form and no navigation.
+ * and lands on the line, without leaving the recipe.
  *
  * The assistant runs first. An exact match is never created again — the cook is offered the
  * existing row instead — and the assistant's possible duplicates are shown before anything is
- * written. Otherwise the row is created with what the assistant could fill (Arabic, category pair,
- * a USDA pick it did not call a different food), owing its confirmed nutrition reference: the
- * server keeps the pick as a suggestion and a recipe on the row cannot publish until the cook
- * confirms it on the ingredient. With the assistant down the row goes in with its English name
- * alone and the caller is told it needs its details.
- *
- * The server refuses a name that exists with a 409, so a race between two Adds — or an assist call
- * that failed outright — still cannot make a duplicate; the caller refreshes its list instead.
+ * written. Otherwise {@link NewIngredientDialog} opens with what the assistant found, and the cook
+ * completes it: no food is saved without its nutrition and an allergen answer.
  *
  * A hook rather than a component because the trigger and the answer live in different places: the
  * **Add** is drawn inside the picker's panel when its search matches nothing (`noResultsAction`),
@@ -52,14 +48,11 @@ type QuickAddState =
 export function useIngredientQuickAdd({
     onPick,
     onCreated,
-    onRefresh,
     testID,
 }: {
     /** An existing row the cook chose instead — fetched, so the line takes its unit. */
     readonly onPick: (ingredient: IngredientAdmin) => void;
-    readonly onCreated: (ingredient: IngredientAdmin, needsDetails: boolean) => void;
-    /** The name turned out to exist after all: search again so it can be picked. */
-    readonly onRefresh: () => void;
+    readonly onCreated: (ingredient: IngredientAdmin) => void;
     readonly testID: string;
 }) {
     const { t } = useTranslation();
@@ -67,58 +60,14 @@ export function useIngredientQuickAdd({
     const repositories = useRepositories();
     const queryClient = useQueryClient();
     const assist = useIngredientAssist();
-    const create = useCreateIngredientMutation();
     const [state, setState] = useState<QuickAddState>({ kind: 'idle' });
 
-    const busy = state.kind === 'checking' || state.kind === 'creating';
+    const busy = state.kind === 'checking';
     const shown = state.kind === 'idle' ? null : state;
 
-    const createFor = (typed: string, result: IngredientAssistSuggestion | null) => {
-        const assisted = result !== null && !result.unavailable.includes('assistant');
-        const nutrition = result?.nutrition ?? null;
-        // Never a pick the assistant itself says is a different food.
-        const pick =
-            nutrition === null || nutrition.pick === null || nutrition.relation === 'different'
-                ? undefined
-                : nutrition.candidates[nutrition.pick];
-
-        setState({ kind: 'creating', name: typed });
-        create.mutate(
-            {
-                name: { en: typed, ar: assisted ? (result.nameAr ?? '') : '' },
-                categoryCode: assisted ? (result.categoryCode ?? '') : '',
-                ...(assisted && result.subcategoryCode !== null
-                    ? { subcategoryCode: result.subcategoryCode }
-                    : {}),
-                // The assistant's unit when it gave one (bought and stocked alike), with the mass
-                // of one litre or piece; otherwise the new-ingredient form's default.
-                measurementUnit: assisted && result.unit !== null ? result.unit : 'g',
-                ...(assisted && result.unit !== null ? { purchaseUnit: result.unit } : {}),
-                ...(assisted && result.gramsPerUnit !== null
-                    ? { gramsPerUnit: result.gramsPerUnit }
-                    : {}),
-                // The assistant's diets, so the recipe being written can work out its own.
-                ...(assisted && result.diets !== null ? { dietClassifications: result.diets } : {}),
-                nutritionPending: {
-                    suggestion:
-                        pick === undefined ? null : { ref: pick.ref, sourceHash: pick.source_hash },
-                },
-            },
-            {
-                onSuccess: (ingredient) => {
-                    setState({ kind: 'idle' });
-                    onCreated(ingredient, !assisted);
-                },
-                onError: (error) => {
-                    if (toFailure(error)?.code === 'resource.conflict') {
-                        onRefresh();
-                        setState({ kind: 'exists', name: typed });
-                    } else {
-                        setState({ kind: 'failed', name: typed });
-                    }
-                },
-            },
-        );
+    // Shown even when the assistant is down: the cook fills what it could not.
+    const openForm = (name: string, result: IngredientAssistSuggestion | null) => {
+        setState({ kind: 'form', name, result });
     };
 
     const start = (typed: string) => {
@@ -131,12 +80,12 @@ export function useIngredientQuickAdd({
                 } else if (result.possibleDuplicates.length > 0) {
                     setState({ kind: 'duplicates', name: typed, result });
                 } else {
-                    createFor(typed, result);
+                    openForm(typed, result);
                 }
             },
-            // No answer at all is the assistant being down; the server still refuses a duplicate.
+            // No answer at all is the assistant being down.
             onError: () => {
-                createFor(typed, null);
+                openForm(typed, null);
             },
         });
     };
@@ -193,12 +142,27 @@ export function useIngredientQuickAdd({
                         testID={`${testID}-busy`}
                         size="sm"
                         variant="secondary"
-                        label={t('kitchen:recipes.quickAdd')}
+                        label={t('kitchen:recipes.quickAddChecking', { name: shown?.name ?? '' })}
                         iconStart={<Icon name="plus" size="sm" />}
                         loading
                         disabled
                     />
                 </View>
+            ) : null}
+
+            {shown?.kind === 'form' ? (
+                <NewIngredientDialog
+                    testID={testID}
+                    name={shown.name}
+                    result={shown.result}
+                    onClose={() => {
+                        setState({ kind: 'idle' });
+                    }}
+                    onCreated={(ingredient) => {
+                        setState({ kind: 'idle' });
+                        onCreated(ingredient);
+                    }}
+                />
             ) : null}
 
             {shown?.kind === 'matches' ? (
@@ -231,7 +195,7 @@ export function useIngredientQuickAdd({
                                     variant="secondary"
                                     label={t('kitchen:recipes.quickAddAnyway')}
                                     onPress={() => {
-                                        createFor(shown.name, shown.result);
+                                        openForm(shown.name, shown.result);
                                     }}
                                 />
                                 {cancel}
@@ -243,19 +207,10 @@ export function useIngredientQuickAdd({
                 </View>
             ) : null}
 
-            {shown?.kind === 'exists' || shown?.kind === 'failed' ? (
+            {shown?.kind === 'failed' ? (
                 <View className="w-full">
-                    <Text
-                        testID={`${testID}-${shown.kind}`}
-                        variant="caption"
-                        tone={shown.kind === 'failed' ? 'danger' : 'secondary'}
-                    >
-                        {t(
-                            shown.kind === 'failed'
-                                ? 'kitchen:recipes.quickAddFailed'
-                                : 'kitchen:recipes.quickAddExists',
-                            { name: shown.name },
-                        )}
+                    <Text testID={`${testID}-${shown.kind}`} variant="caption" tone="danger">
+                        {t('kitchen:recipes.quickAddFailed', { name: shown.name })}
                     </Text>
                 </View>
             ) : null}

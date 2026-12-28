@@ -6,16 +6,27 @@ import type {
     RecipeLineCost,
 } from '@healthy360/api-client/contracts';
 import { PACKAGING_CATEGORY_CODE } from '@healthy360/api-client/contracts';
-import { Badge, Button, DataTable, growWeights, Icon, IconButton, inputControlClass, inputFrameClassName, Select, Text, UNDROPPABLE_PRIORITY } from '@healthy360/design-system';
+import {
+    Badge,
+    Button,
+    DataTable,
+    Icon,
+    IconButton,
+    inputControlClass,
+    inputFrameClassName,
+    Select,
+    Text,
+    UNDROPPABLE_PRIORITY,
+} from '@healthy360/design-system';
 import type { DataListColumn, SelectOption } from '@healthy360/design-system';
 import { useFormatter, useLocale } from '@healthy360/i18n';
 import type { MeasureUnit } from '@healthy360/nutrition';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text as RNText, TextInput, View } from 'react-native';
 
 import { useIngredientWholeSetQuery } from '../../data/kitchen-admin-hooks.ts';
+import { focusField } from './field-focus.ts';
 import { displayName, formatMoney, humaniseCode, parseQuantity, unitShortKey } from './format.ts';
 import { useIngredientQuickAdd } from './ingredient-quick-add.tsx';
 
@@ -52,6 +63,8 @@ export interface PickerEntry {
      * {@link RecipeLineTableProps.costs}).
      */
     readonly unitPrice: CostAmount | null;
+    /** What one {@link unit} weighs, in grams; `null` when nobody has said. See `recipe-weight.ts`. */
+    readonly gramsPerUnit?: number | null | undefined;
     /**
      * How much product one item holds, in the recipe's own unit. `null` on everything but packaging
      * that holds something measurable — the Costing tab's per-package figure is built on it.
@@ -94,12 +107,12 @@ export interface LineDraft {
  * The recipe editor's line table — `Catalogue.dc.html`'s `tabLines`, both of its uses.
  *
  * ```
- * Raw materials  Type to add — the picker stays inline, no modal
- * [ Add an ingredient…            320px ]
- * Designation            Unit  Qty   Unit price  Total   Comments          ⋯
- * Mayonnaise   IG-019    kg    [ 1 ] [ 3.50   ]  3.500   Fine dice         ✕
- * …
- * Total                        3.553             10.636
+ * Raw materials
+ * Item            Quantity     Unit price       Total    Comments
+ * Fresh milk      [ 8.00  L ]  $1.10            $8.80    [ Add a comment ]   🗑
+ * Pistachio       [ 0.35 kg ]  $24.00 (↑ 12%)   $8.40    [ Topping       ]   🗑
+ * ╌╌ ＋ Add an ingredient…                                              ⌄ ╌╌
+ * Total                                                      9.97 kg · $19.52
  * ```
  *
  * Sentence case throughout — the Catalogue's `micro` role dropped its uppercasing, so the header row
@@ -109,12 +122,12 @@ export interface LineDraft {
  * only its title, its hint and its picker placeholder. Two copies would be two chances for the Qty
  * column to drift by a pixel.
  *
- * ## The picker is the design system's `Select` as an action pill
+ * ## The picker is the design system's `Select` as an add row
  *
- * "Type to add — the picker stays inline, no modal" is written on the section itself: a pill that
- * opens a floating card with the filter box inside it — the control every add picker in the kitchen
- * admin uses. It holds no value and always reads as its placeholder, because picking from it is an
- * action: it adds a row.
+ * A dashed row under the last line, where the new one will appear, opening a card with the filter
+ * box inside it. It holds no value and always reads as its placeholder, because picking from it is an
+ * action: it adds a line and puts the cursor in its quantity. Enter there comes back to the add row,
+ * so a sheet can be typed in without the mouse.
  *
  * It filters the catalogue half in hand (`useIngredientWholeSetQuery`) instead of asking the server
  * per keystroke. The bespoke picker it replaced debounced a request per word and re-rendered a
@@ -124,9 +137,8 @@ export interface LineDraft {
  *
  * | column     | source                                    | editable |
  * | ---------- | ----------------------------------------- | -------- |
- * | Designation| the resolved ingredient                   | picker   |
- * | Unit       | `RecipeLine.unit`                         | no       |
- * | Qty        | `RecipeLine.quantity`                     | yes      |
+ * | Item       | the resolved ingredient                   | picker   |
+ * | Quantity   | `RecipeLine.quantity`, its unit inside    | yes      |
  * | Unit price | the server's unit cost, per the line's unit | no       |
  * | Total      | the server's line cost                     | derived  |
  * | Comments   | `RecipeLine.sourceDesignation`            | yes      |
@@ -211,9 +223,11 @@ export interface RecipeLineTableProps {
      * member may not see. A dash and not a zero, because a zero is a measurement.
      */
     readonly costs: RecipeCostHalf | null;
+    /** What every line weighs together, in kilograms; `null` when one cannot be weighed. */
+    readonly totalKg?: number | null | undefined;
     /**
      * A server refusal of one row (BUG-06): `line` for the row as a whole (its ingredient or unit),
-     * or the cell it names. A 24px cell has no room for a sentence, so the cell turns red and the
+     * or the cell it names. A cell has no room for a sentence, so the cell turns red and the
      * message is listed under the table beside the row's designation.
      */
     readonly fieldError?: ((row: LineDraft, column: LineColumn) => string | undefined) | undefined;
@@ -234,6 +248,8 @@ export interface RecipeLineTableProps {
      * reader looks for "what is this, and why is it flagged".
      */
     readonly onOpenIngredient?: ((row: LineDraft) => void) | undefined;
+    /** Shows the ingredient's facts instead, when its name is pressed; what it owes still opens it. */
+    readonly onShowIngredient?: ((row: LineDraft) => void) | undefined;
     /**
      * Opens a preparation's own recipe. With it, a preparation line's name and its Fix lead there
      * rather than to the ingredient form: what a preparation costs is fixed in its recipe.
@@ -250,8 +266,7 @@ export interface RecipeLineTableProps {
      * {@link useIngredientQuickAdd}). Called once the new row exists and its line is on the table,
      * so the screen can say what was created and where to verify it.
      */
-    readonly onIngredientCreated?:
-        ((ingredient: IngredientAdmin, needsDetails: boolean) => void) | undefined;
+    readonly onIngredientCreated?: ((ingredient: IngredientAdmin) => void) | undefined;
     readonly testID: string;
 }
 
@@ -278,6 +293,7 @@ export function ingredientEntry(entry: IngredientAdmin): PickerEntry {
         id: String(entry.id),
         name: entry.name,
         unit: entry.measurementUnit,
+        gramsPerUnit: entry.gramsPerUnit,
         unitPrice: entry.unitPrice,
         capacity: entry.capacity,
         meta: entry.categoryCode === '' ? '' : humaniseCode(entry.categoryCode),
@@ -334,10 +350,12 @@ export function RecipeLineTable({
     flaggedIngredientIds = [],
     warnZeroQuantity = false,
     costs,
+    totalKg,
     fieldError,
     quantityMessage,
     ingredientIssue,
     onOpenIngredient,
+    onShowIngredient,
     onOpenRecipe,
     canManage,
     nextKey,
@@ -349,12 +367,6 @@ export function RecipeLineTable({
     const { t } = useTranslation();
     const { locale } = useLocale();
     const formatter = useFormatter();
-
-    const byId = useMemo(() => {
-        const map = new Map<string, PickerEntry>();
-        for (const entry of ingredients) map.set(String(entry.id), entry);
-        return map;
-    }, [ingredients]);
 
     const wantsIngredients = source === 'ingredients';
 
@@ -373,6 +385,16 @@ export function RecipeLineTable({
             : { categoryCode: PACKAGING_CATEGORY_CODE },
         canManage,
     );
+
+    // The picker's own rows too: a line just picked has its name before the screen has read it.
+    const byId = useMemo(() => {
+        const map = new Map<string, PickerEntry>();
+        for (const row of catalogue.data ?? []) {
+            map.set(String(row.id), wantsIngredients ? ingredientEntry(row) : packagingEntry(row));
+        }
+        for (const entry of ingredients) map.set(String(entry.id), entry);
+        return map;
+    }, [catalogue.data, ingredients, wantsIngredients]);
 
     const offered = useMemo(() => {
         const byOption = new Map<string, PickerEntry>();
@@ -397,15 +419,23 @@ export function RecipeLineTable({
             (preparation ? preparations : raw).push({
                 value: entry.id,
                 label: displayName(entry.name, locale).value,
-                // `Condiments · kg · 3.50`: what kind of thing it is, and what one unit costs.
-                description: [entry.meta, price].filter((part) => part !== '').join(' · '),
+                // What kind of thing it is under the name, and what one unit costs at the row's end.
+                ...(entry.meta === '' ? {} : { description: entry.meta }),
+                ...(price === ''
+                    ? {}
+                    : {
+                          trailing: t('kitchen:recipes.pricePerUnit', {
+                              price,
+                              unit: t(unitShortKey(entry.unit)),
+                          }),
+                      }),
                 // What the server's search matched on: both names, the reference and the aliases.
                 keywords: [row.name.en, row.name.ar, row.reference ?? '', ...row.aliases].join(' '),
                 ...(wantsIngredients
                     ? {
                           section: t(
                               preparation
-                                  ? 'kitchen:recipes.kindPreparations'
+                                  ? 'kitchen:recipes.sectionYourRecipes'
                                   : 'kitchen:recipes.sectionRawMaterials',
                           ),
                       }
@@ -449,8 +479,6 @@ export function RecipeLineTable({
         );
     };
 
-    const totalQuantity = rows.reduce((sum, row) => sum + (parseQuantity(row.quantity) ?? 0), 0);
-
     const money = (amount: CostAmount | null, digits: Intl.NumberFormatOptions): string =>
         amount === null
             ? t('kitchen:list.noValue')
@@ -464,13 +492,38 @@ export function RecipeLineTable({
     const latestRows = useRef(rows);
     useEffect(() => {
         latestRows.current = rows;
-    });
+    }, [rows]);
+
+    /*
+     * Every edit goes through here. Typing repaints the box at once and the rest of the page a beat
+     * later (`startTransition`), so a digit never waits for the whole editor to redraw. The ref
+     * moves with the edit rather than with the render, so the next key lands on top of this one.
+     */
+    const commit = (next: readonly LineDraft[], typing = false) => {
+        latestRows.current = next;
+        if (typing) {
+            startTransition(() => {
+                onChange(next);
+            });
+        } else onChange(next);
+    };
+
+    /** The line just added: its quantity takes the cursor once the row is on the page. */
+    const added = useRef<string | null>(null);
+    useEffect(() => {
+        const key = added.current;
+        if (key === null || !rows.some((row) => row.key === key)) return;
+        added.current = null;
+        focusField(lineCellId(testID, key, 'qty'));
+    }, [rows, testID]);
 
     const add = (entry: PickerEntry) => {
-        onChange([
+        const key = nextKey();
+        added.current = key;
+        commit([
             ...latestRows.current,
             {
-                key: nextKey(),
+                key,
                 ingredientId: entry.id,
                 quantity: '1',
                 // The ingredient's own unit: a line in a dimension the ingredient cannot convert to
@@ -483,11 +536,14 @@ export function RecipeLineTable({
     };
 
     const patch = (key: string, next: Partial<LineDraft>) => {
-        onChange(rows.map((row) => (row.key === key ? { ...row, ...next } : row)));
+        commit(
+            latestRows.current.map((row) => (row.key === key ? { ...row, ...next } : row)),
+            true,
+        );
     };
 
     const remove = (key: string) => {
-        onChange(rows.filter((row) => row.key !== key));
+        commit(latestRows.current.filter((row) => row.key !== key));
     };
 
     const rowTestId = (row: LineDraft) => `${testID}-row-${row.key}`;
@@ -512,7 +568,7 @@ export function RecipeLineTable({
      * a narrow port scrolls the table rather than thinning it.
      *
      * The two cell inputs are padded off the row's edges, as every DataList control is: a cell has
-     * no vertical padding of its own, so a 24px box in the 28px `sm` row sat on both hairlines.
+     * no vertical padding of its own, so a box as tall as its row sat on both hairlines.
      * `py-hair` makes it the 32px row the design draws.
      */
     const columns: readonly DataListColumn<LineDraft>[] = [
@@ -560,7 +616,10 @@ export function RecipeLineTable({
                                             : 'kitchen:recipes.openIngredient',
                                         { name },
                                     )}
-                                    onPress={open}
+                                    onPress={() => {
+                                        if (opensRecipe || onShowIngredient === undefined) open();
+                                        else onShowIngredient(row);
+                                    }}
                                     className="min-w-0 shrink"
                                 >
                                     <RNText
@@ -590,7 +649,7 @@ export function RecipeLineTable({
                                     testID={`${rowTestId(row)}-preparation`}
                                     tone="neutral"
                                     size="sm"
-                                    label={t('kitchen:recipes.kindPreparation')}
+                                    label={t('kitchen:recipes.madeFromRecipe')}
                                 />
                             )}
                             {row.ingredientId !== null &&
@@ -646,18 +705,6 @@ export function RecipeLineTable({
             },
         },
         {
-            key: 'unit',
-            label: t('kitchen:list.columnUnit'),
-            width: COLUMN_WIDTH.unit,
-            priority: UNDROPPABLE_PRIORITY,
-            grow: false,
-            render: (row) => (
-                <Text tone="secondary" numberOfLines={1}>
-                    {t(unitShortKey(row.unit))}
-                </Text>
-            ),
-        },
-        {
             key: 'quantity',
             label: t('kitchen:recipes.sheetColQuantityShort'),
             width: COLUMN_WIDTH.quantity,
@@ -673,8 +720,13 @@ export function RecipeLineTable({
                             value={row.quantity}
                             disabled={!canManage}
                             error={fieldError?.(row, 'quantity') ?? message}
-                            align="center"
+                            align="start"
                             mono
+                            unit={t(unitShortKey(row.unit))}
+                            // The next thing after a quantity is the next ingredient.
+                            onSubmit={() => {
+                                focusField(`${testID}-picker`);
+                            }}
                             // The zero warning lives here and on the designation's mark: `DataList`
                             // draws its own row, so the old row-wide fill has nowhere to go.
                             caution={isZero(row)}
@@ -710,9 +762,12 @@ export function RecipeLineTable({
             grow: false,
             mono: true,
             render: (row) => (
-                <Text variant="mono" numberOfLines={1} testID={`${rowTestId(row)}-unit-price`}>
-                    {money(figures.get(row.key)?.unitCost ?? null, UNIT_COST)}
-                </Text>
+                <View className="flex-row items-center gap-1.5">
+                    <Text variant="mono" numberOfLines={1} testID={`${rowTestId(row)}-unit-price`}>
+                        {money(figures.get(row.key)?.unitCost ?? null, UNIT_COST)}
+                    </Text>
+                    <PriceRise figure={figures.get(row.key)} testID={rowTestId(row)} />
+                </View>
             ),
         },
         {
@@ -767,9 +822,8 @@ export function RecipeLineTable({
                         testID={`${rowTestId(row)}-remove`}
                         label={removeLabel}
                         variant="ghost"
-                        tone="danger"
                         size="sm"
-                        icon={<Icon name="close" size="sm" />}
+                        icon={<Icon name="trash" size="md" />}
                         onPress={() => {
                             remove(row.key);
                         }}
@@ -783,12 +837,9 @@ export function RecipeLineTable({
         onPick: (ingredient) => {
             add(ingredientEntry(ingredient));
         },
-        onCreated: (ingredient, needsDetails) => {
+        onCreated: (ingredient) => {
             add(ingredientEntry(ingredient));
-            onIngredientCreated?.(ingredient, needsDetails);
-        },
-        onRefresh: () => {
-            void catalogue.refetch();
+            onIngredientCreated?.(ingredient);
         },
     });
     const offersQuickAdd = onIngredientCreated !== undefined && wantsIngredients;
@@ -817,24 +868,6 @@ export function RecipeLineTable({
 
     return (
         <View className="flex-col gap-tight">
-            {canManage ? (
-                // It wraps, so the quick add's answer sits beneath the picker.
-                <View className="flex-row flex-wrap items-center gap-tight">
-                    <Select
-                        trigger="pill"
-                        value={null}
-                        testID={`${testID}-picker`}
-                        label={pickerPlaceholder}
-                        placeholder={pickerPlaceholder}
-                        loading={catalogue.isPending}
-                        options={offered.options}
-                        onChange={pickOption}
-                        {...(noResultsAction === undefined ? {} : { noResultsAction })}
-                    />
-                    {offersQuickAdd ? quickAdd.view : null}
-                </View>
-            ) : null}
-
             <View>
                 {/*
                  * `testID` goes on the list itself rather than on a wrapper, so a row is still
@@ -851,7 +884,7 @@ export function RecipeLineTable({
                     columns={columns}
                     rows={rows}
                     rowKey={(row) => row.key}
-                    density="sm"
+                    density="md"
                     emptyState={
                         <View
                             testID={`${testID}-empty`}
@@ -863,17 +896,47 @@ export function RecipeLineTable({
                         </View>
                     }
                 />
-
-                {rows.length === 0 ? null : (
-                    <TotalsRow
-                        testID={`${testID}-totals`}
-                        columns={columns}
-                        label={t('kitchen:recipes.sheetTotalRow')}
-                        quantity={formatter.formatNumber(totalQuantity, LINE_TOTAL)}
-                        cost={money(costs?.total ?? null, LINE_TOTAL)}
-                    />
-                )}
             </View>
+
+            {canManage ? (
+                // Under the last line, where the new one will appear.
+                <View className="flex-col gap-tight">
+                    <Select
+                        trigger="row"
+                        value={null}
+                        id={`${testID}-picker`}
+                        testID={`${testID}-picker`}
+                        label={pickerPlaceholder}
+                        placeholder={pickerPlaceholder}
+                        loading={catalogue.isPending}
+                        options={offered.options}
+                        onChange={pickOption}
+                        {...(noResultsAction === undefined ? {} : { noResultsAction })}
+                    />
+                    {offersQuickAdd ? quickAdd.view : null}
+                </View>
+            ) : null}
+
+            {rows.length === 0 ? null : (
+                <View
+                    testID={`${testID}-totals`}
+                    className="flex-row items-center justify-between gap-tight px-control-sm py-snug"
+                >
+                    <Text variant="bodyStrong">{t('kitchen:recipes.linesTotal')}</Text>
+                    <Text variant="bodyStrong" testID={`${testID}-totals-cost`}>
+                        {[
+                            totalKg == null
+                                ? null
+                                : t('kitchen:recipes.weightKg', {
+                                      weight: formatter.formatNumber(totalKg, MONEY),
+                                  }),
+                            costs?.total == null ? null : money(costs.total, LINE_TOTAL),
+                        ]
+                            .filter((part) => part !== null)
+                            .join(' · ') || t('kitchen:list.noValue')}
+                    </Text>
+                </View>
+            )}
 
             {/* `nativeID`: a refused save with no cell to land on scrolls here. */}
             {refusals.length === 0 ? null : (
@@ -903,99 +966,62 @@ export function RecipeLineTable({
  * ---------------------------------------------------------------------------------------------- */
 
 /**
- * The design's tracks, in dp, as `DataList` widths — each the design's content width plus the
- * cell's `px-control-sm` either side (16), which stands in for the 8px gap the hand-drawn row put
- * between tracks.
- *
- * Designation and Comments are the two that flex, `1.7fr` / `1.3fr` in the design: they are the
- * only growable columns, and `DataList` shares a row's slack between growable columns in proportion
- * to their widths, so 170 : 130 is that ratio. Everything between them is `grow: false`, because a
- * Qty box that changed width with the window is a column the eye cannot run down. The action track
- * is one `sm` icon button.
+ * The tracks, in dp. Item and Comments flex and share a row's slack; everything between them is
+ * `grow: false`, because a Quantity box that changed width with the window is a column the eye
+ * cannot run down.
  */
 const COLUMN_WIDTH = {
     name: 170,
-    unit: 68,
-    quantity: 84,
-    unitPrice: 96,
+    quantity: 128,
+    unitPrice: 150,
     total: 96,
-    comments: 130,
-    remove: 44,
+    comments: 170,
+    remove: 48,
 } as const;
 
-/** A picker's list price reads at two decimals; a line total at three — the source sheets' own. */
+/** Two decimals, everywhere money or a weight is read on this table. */
 const MONEY: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 /**
  * A row's unit cost, to four. It is per the *line's* unit, so a line written in grams against a
  * per-kilogram price costs 0.0079 a gram — which two decimals would print as 0.01.
  */
 const UNIT_COST: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 4 };
-const LINE_TOTAL: Intl.NumberFormatOptions = {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-};
+const LINE_TOTAL = MONEY;
+
+/** The smallest rise worth a mark: under one percent is rounding, not news. */
+const RISE_FLOOR = 1;
 
 /**
- * The totals line under the list — the one row `DataList` has no slot for.
- *
- * Drawn on the list's own tracks so each total sits under its column: every cell is based on the
- * column's width and grows by the weight `growWeights` gives it, with the same `px-control-sm`
- * inset — the arithmetic `DataList` runs on its header and rows, over the same content width. All
- * columns are pinned, so none is ever dropped there and missing here.
+ * "↑ 12%" beside a unit price that went up since last week — weekly average prices, so one dear
+ * delivery does not shout. Pointing at it says what the price was. A fall says nothing.
  */
-function TotalsRow({
-    columns,
-    label,
-    quantity,
-    cost,
+function PriceRise({
+    figure,
     testID,
 }: {
-    readonly columns: readonly DataListColumn<LineDraft>[];
-    readonly label: string;
-    readonly quantity: string;
-    readonly cost: string;
+    readonly figure: RecipeLineCost | undefined;
     readonly testID: string;
 }) {
-    const weights = growWeights(columns);
-    const trackSum = columns.reduce((sum, column) => sum + column.width, 0);
-    const content: Readonly<Record<string, ReactNode>> = {
-        name: <Text variant="bodyStrong">{label}</Text>,
-        // Centred, as the Quantity boxes above it are — a start-aligned total sat off their axis.
-        quantity: (
-            <Text variant="mono" align="center" testID={`${testID}-quantity`}>
-                {quantity}
-            </Text>
-        ),
-        total: (
-            <Text variant="mono" testID={`${testID}-cost`}>
-                {cost}
-            </Text>
-        ),
-    };
-
+    const { t } = useTranslation();
+    const formatter = useFormatter();
+    const now = figure?.unitCost ?? null;
+    const was = figure?.previousUnitCost ?? null;
+    if (now === null || was === null || was.amount <= 0 || was.currency !== now.currency) {
+        return null;
+    }
+    const percent = Math.round((now.amount / was.amount - 1) * 100);
+    if (percent < RISE_FLOOR) return null;
     return (
-        <View
-            testID={testID}
-            style={{ minWidth: trackSum }}
-            // The design's 2px rule under the totals: the one place in the table where a border
-            // carries emphasis rather than separation.
-            className="h-control-md flex-row items-center border-b-2 border-stroke"
-        >
-            {columns.map((column) => (
-                <View
-                    key={column.key}
-                    style={{
-                        flexBasis: column.width,
-                        flexGrow: weights.get(column.key) ?? 0,
-                        flexShrink: 0,
-                        minWidth: 0,
-                    }}
-                    className="px-control-sm"
-                >
-                    {content[column.key] ?? null}
-                </View>
-            ))}
-        </View>
+        <Badge
+            testID={`${testID}-price-rise`}
+            tone="warning"
+            size="sm"
+            icon="arrowUp"
+            label={t('kitchen:recipes.priceRise', { percent })}
+            hoverText={t('kitchen:recipes.priceWas', {
+                price: formatMoney(formatter, was.amount, was.currency, UNIT_COST),
+            })}
+        />
     );
 }
 
@@ -1008,6 +1034,10 @@ interface CellInputProps {
     /** Accessible name. The column header is a 10px `micro` label, associated with no control. */
     readonly label: string;
     readonly onChangeText: (next: string) => void;
+    /** Enter, in this box. */
+    readonly onSubmit?: (() => void) | undefined;
+    /** Said inside the frame, after the value — never part of it. */
+    readonly unit?: string | undefined;
     readonly disabled: boolean;
     readonly placeholder?: string | undefined;
     /** `end` for a figure, `center` for a short code. Numbers read against the end edge. */
@@ -1021,9 +1051,9 @@ interface CellInputProps {
 }
 
 /**
- * One 24px box inside a 32px row.
+ * One box inside a table row, at the admin field's own height.
  *
- * `inputFrameClassName` at the `xs` step rather than a `TextInputField`: a field carries a visible
+ * `inputFrameClassName` rather than a `TextInputField`: a field carries a visible
  * label and a hint slot, and this table's labels are its column headers. What it must not lose is
  * the *accessible* name, so each cell states one — a screen reader reading down this table gets
  * "Quantity, edit text, 1" rather than "edit text, 1" nine times.
@@ -1032,6 +1062,8 @@ function CellInput({
     value,
     label,
     onChangeText,
+    onSubmit,
+    unit,
     disabled,
     placeholder,
     align,
@@ -1041,6 +1073,12 @@ function CellInput({
     testID,
 }: CellInputProps) {
     const [focused, setFocused] = useState(false);
+    /*
+     * The box's own text while it is being typed in. The draft behind it catches up in a transition,
+     * and a controlled input that waited for it would swallow fast typing.
+     */
+    const [typed, setTyped] = useState<string | null>(null);
+    if (typed !== null && typed === value) setTyped(null);
     const invalid = error !== undefined;
 
     return (
@@ -1051,21 +1089,27 @@ function CellInput({
                 focused,
                 disabled,
                 density: 'compact',
-                size: 'xs',
+                size: 'sm',
             })}
         >
             <TextInput
                 testID={testID}
                 // The same id, so a save that stops on this cell can take the reader to it.
                 nativeID={testID}
-                value={value}
+                value={typed ?? value}
                 editable={!disabled}
                 placeholder={placeholder}
                 accessibilityLabel={label}
                 aria-label={label}
                 aria-invalid={invalid}
                 {...(error === undefined ? {} : { accessibilityHint: error })}
-                onChangeText={onChangeText}
+                onChangeText={(next) => {
+                    setTyped(next);
+                    onChangeText(next);
+                }}
+                {...(onSubmit === undefined
+                    ? {}
+                    : { onSubmitEditing: onSubmit, selectTextOnFocus: true })}
                 onFocus={() => {
                     setFocused(true);
                 }}
@@ -1074,6 +1118,11 @@ function CellInput({
                 }}
                 className={cellControlClass(align, mono)}
             />
+            {unit === undefined ? null : (
+                <Text variant="caption" tone="secondary" className="shrink-0">
+                    {unit}
+                </Text>
+            )}
         </View>
     );
 }

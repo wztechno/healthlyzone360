@@ -5110,7 +5110,7 @@ export function ShowcaseScreen() {
                             />
                         }
                     />
-                    {/* Packs & prices — one pack, costed, priced on both places, Counter ticked. */}
+                    {/* Packs & prices — one pack, costed: a fixed Marketplace price, a margin for Business. */}
                     <PackCard
                         testID="showcase-kitchen-pack-card"
                         pack={{
@@ -5124,6 +5124,9 @@ export function ShowcaseScreen() {
                                 { ingredientId: 'showcase-bottle', quantity: 1, isContainer: true },
                                 { ingredientId: 'showcase-cap', quantity: 1, isContainer: false },
                             ],
+                            sellsIn: ['home', 'business', 'counter'],
+                            pricing: { home: 'fixed', business: 'margin' },
+                            margins: { home: '', business: '40' },
                             prices: { home: '4.50', business: '' },
                             inherited: { home: false, business: false },
                         }}
@@ -5134,7 +5137,12 @@ export function ShowcaseScreen() {
                         amountText={(quantity, unit) => `${String(quantity)} ${unit}`}
                         library={[]}
                         containerOptions={[]}
-                        places={{ home: true, business: true, counter: true }}
+                        placeOptions={[
+                            { value: 'home', label: 'Marketplace' },
+                            { value: 'business', label: 'Business (B2B)' },
+                            { value: 'counter', label: 'Counter' },
+                        ]}
+                        counterFollows
                         currencyOf={() => 'USD'}
                         cost={{
                             key: 'showcase-pack',

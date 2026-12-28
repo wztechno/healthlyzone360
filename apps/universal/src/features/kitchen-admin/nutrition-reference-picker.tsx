@@ -21,6 +21,9 @@ import { View } from 'react-native';
 
 import { useNutritionReferenceSearch } from '../../data/kitchen-admin-hooks.ts';
 import { plainRef } from './allergen-answer.ts';
+import { NutritionTypedFields } from './nutrition-typed-fields.tsx';
+import type { NutritionDraft } from './nutrition-typed.ts';
+import { EMPTY_NUTRITION, draftFromAmounts } from './nutrition-typed.ts';
 
 /** `saturated_fat` → `saturatedFat`: the provider's ids are snake case, the catalogue's keys are not. */
 export function nutrientKey(id: string): string {
@@ -44,6 +47,14 @@ export interface NutritionMatchPanelProps {
     readonly autoSearch?: string | null | undefined;
     /** What a saved record already holds, drawn as the match until another is picked. */
     readonly saved?: { readonly title: string; readonly detail: string } | undefined;
+    /** The figures typed by hand, standing in for a USDA food; `null` while one is searched for. */
+    readonly typed?: NutritionDraft | null | undefined;
+    /** Offers "Fill in by hand". */
+    readonly onTypedChange?: ((next: NutritionDraft | null) => void) | undefined;
+    /** What a record saved without a source holds, for "Edit by hand" to start from. */
+    readonly savedAmounts?: readonly { readonly nutrientId: string; readonly value: number }[];
+    /** Save was pressed. */
+    readonly attempted?: boolean | undefined;
     readonly error?: string | undefined;
     readonly disabled?: boolean | undefined;
 }
@@ -77,6 +88,10 @@ export function NutritionReferencePicker({
     searching = false,
     autoSearch = null,
     saved,
+    typed: typedFigures = null,
+    onTypedChange,
+    savedAmounts,
+    attempted = false,
     error,
     disabled = false,
 }: NutritionMatchPanelProps) {
@@ -184,6 +199,38 @@ export function NutritionReferencePicker({
             </Text>
         );
 
+    const byHandButton = (from: NutritionDraft, key: 'fillByHand' | 'editByHand') =>
+        onTypedChange === undefined ? null : (
+            <View>
+                <Button
+                    testID="nutrition-reference-by-hand"
+                    variant="quiet"
+                    size="sm"
+                    label={t(`kitchen:newIngredient.nutrition.${key}`)}
+                    disabled={disabled}
+                    onPress={() => {
+                        setShowResults(false);
+                        onTypedChange(from);
+                    }}
+                />
+            </View>
+        );
+
+    if (typedFigures !== null && onTypedChange !== undefined) {
+        return (
+            <NutritionTypedFields
+                value={typedFigures}
+                attempted={attempted}
+                disabled={disabled}
+                onChange={onTypedChange}
+                onSearchInstead={() => {
+                    setShowResults(true);
+                    onTypedChange(null);
+                }}
+            />
+        );
+    }
+
     const changeButton = (
         <Button
             testID="nutrition-reference-change"
@@ -218,6 +265,10 @@ export function NutritionReferencePicker({
                     })}
                     action={changeButton}
                 />
+                {byHandButton(
+                    draftFromAmounts(value.candidate.nutrition_per_100g.amounts),
+                    'editByHand',
+                )}
                 {others.length === 0 ? null : (
                     <View>
                         <Button
@@ -254,6 +305,7 @@ export function NutritionReferencePicker({
                     detail={saved.detail}
                     action={changeButton}
                 />
+                {byHandButton(draftFromAmounts(savedAmounts ?? []), 'editByHand')}
             </Stack>
         );
     }
@@ -318,6 +370,10 @@ export function NutritionReferencePicker({
                 />
             ) : null}
             {rows(listed)}
+            {byHandButton(
+                savedAmounts === undefined ? EMPTY_NUTRITION : draftFromAmounts(savedAmounts),
+                savedAmounts === undefined ? 'fillByHand' : 'editByHand',
+            )}
             {errorLine}
         </Stack>
     );

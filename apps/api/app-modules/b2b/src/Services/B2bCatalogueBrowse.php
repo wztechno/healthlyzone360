@@ -57,7 +57,7 @@ final readonly class B2bCatalogueBrowse
             // Every article's candidates — its active packs, default first, then the item-level
             // row — read in one query, and the whole channel priced in one batch (2026-10-21: per
             // article it cost ~4s for thirty). The order of candidates is `resolvePrice()`'s.
-            $packs = $this->activePackIdsFor($items);
+            $packs = $this->activePackIdsFor($items, $channel, $on);
             $candidates = [];
 
             foreach ($items as $item) {
@@ -160,7 +160,7 @@ final readonly class B2bCatalogueBrowse
         CustomerAccount $buyer,
         CarbonImmutable $on,
     ): ?ResolvedPrice {
-        foreach ([...$this->activePackIds($item), null] as $variantId) {
+        foreach ([...$this->activePackIds($item, $channel, $on), null] as $variantId) {
             $price = $this->prices->currentFor(
                 (string) $channel->getKey(),
                 (string) $item->getKey(),
@@ -183,7 +183,7 @@ final readonly class B2bCatalogueBrowse
      * @param  list<CatalogueItem>  $items
      * @return array<string, list<string>> article id → pack ids
      */
-    private function activePackIdsFor(array $items): array
+    private function activePackIdsFor(array $items, SalesChannel $channel, CarbonImmutable $on): array
     {
         $packed = array_values(array_map(
             static fn (CatalogueItem $item): string => (string) $item->getKey(),
@@ -198,6 +198,7 @@ final readonly class B2bCatalogueBrowse
 
         foreach (CatalogueItemVariant::withoutTenancy()
             ->whereIn('catalogue_item_id', $packed)
+            ->whereNotIn('id', ChannelCatalogueItem::packsNotSoldOn($packed, [(string) $channel->getKey()], $on))
             ->where('status', VariantStatus::Active->value)
             ->orderByDesc('is_default')
             ->orderBy('created_at')
@@ -211,7 +212,7 @@ final readonly class B2bCatalogueBrowse
     /**
      * @return list<string>
      */
-    private function activePackIds(CatalogueItem $item): array
+    private function activePackIds(CatalogueItem $item, SalesChannel $channel, CarbonImmutable $on): array
     {
         if ($item->item_type->variantType() !== VariantType::Pack) {
             return [];
@@ -219,6 +220,7 @@ final readonly class B2bCatalogueBrowse
 
         return array_values(CatalogueItemVariant::withoutTenancy()
             ->where('catalogue_item_id', $item->getKey())
+            ->whereNotIn('id', ChannelCatalogueItem::packsNotSoldOn([(string) $item->getKey()], [(string) $channel->getKey()], $on))
             ->where('status', VariantStatus::Active->value)
             ->orderByDesc('is_default')
             ->orderBy('created_at')

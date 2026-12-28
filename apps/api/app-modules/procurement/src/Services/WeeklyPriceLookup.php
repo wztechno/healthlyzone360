@@ -85,7 +85,25 @@ final readonly class WeeklyPriceLookup implements IngredientWeeklyPriceLookup
      * @param  list<string>  $ingredientIds
      * @return array<string, WeeklyIngredientPrice>
      */
-    private function ownStanding(string $organisationId, array $ingredientIds): array
+    public function previousFor(string $organisationId, array $ingredientIds): array
+    {
+        $ingredientIds = array_values(array_unique($ingredientIds));
+
+        return $this->withOriginals(
+            $organisationId,
+            $ingredientIds,
+            fn (array $ids): array => $this->ownStanding($organisationId, $ids, beforeNewest: true),
+        );
+    }
+
+    /**
+     * The newest priced row of each ingredient — or, `$beforeNewest`, the newest one of an earlier
+     * week than that. A recompute shares its week's date, so it is never mistaken for the week before.
+     *
+     * @param  list<string>  $ingredientIds
+     * @return array<string, WeeklyIngredientPrice>
+     */
+    private function ownStanding(string $organisationId, array $ingredientIds, bool $beforeNewest = false): array
     {
         if ($ingredientIds === []) {
             return [];
@@ -94,6 +112,12 @@ final readonly class WeeklyPriceLookup implements IngredientWeeklyPriceLookup
         /** @var list<IngredientWeeklyPrice> $rows */
         $rows = $this->base($organisationId)
             ->whereIn('ingredient_weekly_prices.ingredient_id', $ingredientIds)
+            ->when($beforeNewest, static fn (Builder $query): Builder => $query->whereRaw(
+                'ingredient_weekly_prices.effective_from_date < (SELECT MAX(newest.effective_from_date) FROM ingredient_weekly_prices newest'
+                .' WHERE newest.organisation_id = ingredient_weekly_prices.organisation_id'
+                .' AND newest.ingredient_id = ingredient_weekly_prices.ingredient_id'
+                .' AND newest.average_unit_amount IS NOT NULL)',
+            ))
             ->selectRaw('DISTINCT ON (ingredient_weekly_prices.ingredient_id) ingredient_weekly_prices.*')
             ->orderBy('ingredient_weekly_prices.ingredient_id')
             ->orderByDesc('ingredient_weekly_prices.effective_from_date')

@@ -16,6 +16,12 @@ enum RecordPhotoSubject: string
     case CatalogueItem = 'catalogue_item';
 
     /**
+     * One cooking step. Its rows are replaced wholesale on every save, so the photo is not kept
+     * under the step's id: it is uploaded under an id of its own and the step names it.
+     */
+    case RecipeStep = 'recipe_step';
+
+    /**
      * Whether removing this record's photo also takes its stock picture off.
      *
      * Only an ingredient, the one record whose editor shows the stock picture in its photo slot and

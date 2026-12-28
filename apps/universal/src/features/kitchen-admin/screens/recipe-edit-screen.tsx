@@ -1,20 +1,22 @@
 import type { ApiFailure } from '@healthy360/api-client';
-import { isValidationFailure } from '@healthy360/api-client/contracts';
+import { RECIPE_SELLER_KINDS, isValidationFailure } from '@healthy360/api-client/contracts';
 import type {
     AllergenContainment,
     CostAmount,
     IngredientAdmin,
     LocalisedText,
+    RecipeAssistSuggestion,
     RecipeAdmin,
     RecipeComputedCost,
-    RecipePackCost,
     RecipeLineInput,
     RecipeRollupDraft,
+    RecipeSellerKind,
     RecipeVersionAdmin,
     RecipeVersionSummary,
     ReferenceSeries,
 } from '@healthy360/api-client/contracts';
 import {
+    AiMark,
     Badge,
     BilingualField,
     Button,
@@ -25,7 +27,6 @@ import {
     ConflictDialog,
     Dialog,
     ErrorState,
-    FormGrid,
     FormSection,
     FormSkeleton,
     Icon,
@@ -53,7 +54,6 @@ import type {
     IssueCardItem,
     IssueGroup,
     IssueTrayContent,
-    SelectOption,
     TagTone,
 } from '@healthy360/design-system';
 import { RecipeId } from '@healthy360/domain-types';
@@ -72,6 +72,7 @@ import { View } from 'react-native';
 
 import { Gate, useCan } from '../../../access/gate.tsx';
 import { toFailure } from '../../../data/hooks.ts';
+import { useRecipeAssist } from '../../../data/kitchen-admin-hooks.ts';
 import {
     endProcess,
     endProcessSavedOn,
@@ -94,11 +95,12 @@ import {
     usePublishRecipeMutation,
     useRecipeQuery,
     useRecipeRollupQuery,
-    useRecipeTechnicalSheetQuery,
     useReleaseRecipeVersionMutation,
     useRetireRecipeMutation,
     useSaveRecordPhotoMutation,
     useSetRecipeLinesMutation,
+    useSetRecipeStepsMutation,
+    useUploadRecipeStepPhotoMutation,
     useUpdateRecipeMutation,
 } from '../../../data/kitchen-admin-hooks.ts';
 import { returnCrumbLabel } from '../came-from.ts';
@@ -127,12 +129,28 @@ import { ingredientFixHref, ingredientNeedsById } from '../ingredient-fix.ts';
 import type { IngredientNeed } from '../ingredient-fix.ts';
 import { useFinishDetour } from '../finish-detour.ts';
 import { useKitchenTrailLeaf } from '../kitchen-ops-shell.tsx';
+import {
+    CookingSteps,
+    stepFieldId,
+    stepInputsFrom,
+    stepProblems,
+    stepsFrom,
+    totalMinutes,
+} from '../cooking-steps.tsx';
+import type { StepDraft } from '../cooking-steps.tsx';
+import { costRise } from '../cost-rise.ts';
 import { CostCard } from '../cost-card.tsx';
+import type { CostCardRow } from '../cost-card.tsx';
+import {
+    REFERENCE_SERIES,
+    categoryOf,
+    categoryOptions,
+    subcategoryOptions,
+} from '../recipe-filing.ts';
 import type { ListingText } from '../recipe-listing-sync.ts';
 import {
     PackCostTable,
     massKg,
-    packCostRows,
     packsIssueLabel,
     packsIssuesFromRefusal,
 } from '../packs-prices-section.tsx';
@@ -146,11 +164,18 @@ import {
 } from '../recipe-line-table.tsx';
 import type { LineColumn, PickerEntry } from '../recipe-line-table.tsx';
 import type { LineDraft } from '../recipe-line-table.tsx';
+import { autoWastePercent, goesIn } from '../recipe-weight.ts';
+import { StepsRead } from '../steps-read.tsx';
+import { YieldBar } from '../yield-bar.tsx';
 import { isLineReason, stockGapFieldId, stockGapFieldMessageKey } from '../recipe-stock-gap-fix.ts';
 import { KitchenOnlyMark, RecipeVersionMenu } from '../recipe-version-menu.tsx';
 import type { StockGapFix } from '../recipe-stock-gap-fix.ts';
 import { serverFieldErrors } from '../server-field-errors.ts';
-import { TechnicalSheetPanel } from '../technical-sheet-panel.tsx';
+import { isNetworkOnline } from '../../../online/network.ts';
+import { useOnlineStatus } from '../../../online/online-status.tsx';
+import { IngredientFactsDialog } from '../ingredient-facts-dialog.tsx';
+import { RecipeAssistBar } from '../recipe-assist-bar.tsx';
+import { applyRecipeAssist, heldByAssist } from '../recipe-assist.ts';
 import { useOptimisticConcurrency } from '../use-optimistic-concurrency.ts';
 import { useUnsavedGuard } from '../use-unsaved-guard.ts';
 
@@ -333,12 +358,15 @@ interface DetailsDraft {
     /**
      * The kitchen's own filing word for this formulation — `cooking_sauce`, `marinade_prep`.
      *
-     * Edited only where the host supplies the vocabulary for it: a meal, a preparation or a plain
-     * recipe files nothing, because the book has no one list of words to offer them, while a sauce
-     * is always one of four. The column is free text with no CHECK, so whatever is already stored
+     * Edited only for a category that has a list of words for it: a sauce is always one of four, a
+     * meal files nothing. The column is free text with no CHECK, so whatever is already stored
      * survives a save from a form that would not have offered it.
      */
     readonly recipeCategory: string;
+    /** What it is sold as, or filed under while nothing sells it. `null` until somebody says. */
+    readonly category: RecipeSellerKind | null;
+    /** Nothing sells it: it is only used in other recipes. */
+    readonly onlyInRecipes: boolean;
     /**
      * Days a batch keeps — the recipe's, not the version's (see the module note). Blank is "nobody
      * has said", which the save sends as `null`.
@@ -356,8 +384,13 @@ const EMPTY_DETAILS: DetailsDraft = {
     yieldPieces: '',
     wastePercent: '0',
     recipeCategory: '',
+    category: null,
+    onlyInRecipes: false,
     shelfLifeDays: '',
 };
+
+/** What a published version does not freeze, blanked — these are the recipe's, not the version's. */
+const RECIPE_OWN_FIELDS = { shelfLifeDays: '', category: null, onlyInRecipes: false } as const;
 
 function detailsFrom(recipe: RecipeAdmin): DetailsDraft {
     const version = recipe.currentVersion;
@@ -369,6 +402,8 @@ function detailsFrom(recipe: RecipeAdmin): DetailsDraft {
         yieldPieces: version.yieldPieces === null ? '' : String(version.yieldPieces),
         wastePercent: String(version.wastePercent),
         recipeCategory: recipe.recipeCategory ?? '',
+        category: categoryOf(recipe),
+        onlyInRecipes: recipe.soldAs?.length === 0,
         shelfLifeDays: recipe.shelfLifeDays === null ? '' : String(recipe.shelfLifeDays),
     };
 }
@@ -442,10 +477,12 @@ interface RecipeDetour {
     readonly serverKey: string | null;
     readonly details: DetailsDraft;
     readonly lines: readonly LineDraft[];
+    readonly steps: readonly StepDraft[];
     readonly rowOrdinal: number;
     readonly dirty: {
         readonly details: boolean;
         readonly lines: boolean;
+        readonly steps: boolean;
     };
 }
 
@@ -458,6 +495,7 @@ const recipeDrafts = createSessionDraftStore<RecipeDetour>({
         const value = raw as Partial<RecipeDetour>;
         return typeof value.details === 'object' &&
             Array.isArray(value.lines) &&
+            Array.isArray(value.steps) &&
             typeof value.rowOrdinal === 'number' &&
             typeof value.dirty === 'object'
             ? (value as RecipeDetour)
@@ -553,6 +591,13 @@ interface ServerTarget {
  * Screen
  * ---------------------------------------------------------------------------------------------- */
 
+/** What the form holds for the item that will sell the recipe. */
+export interface NewListing {
+    readonly category: RecipeSellerKind;
+    readonly name: LocalisedText;
+    readonly description: LocalisedText;
+}
+
 export interface RecipeEditScreenProps {
     /** The route parameter. `'new'` or absent creates. */
     readonly recipe?: string | undefined;
@@ -563,20 +608,21 @@ export interface RecipeEditScreenProps {
      */
     readonly backTo?: string | undefined;
     /**
-     * The filing the host already knows, and the words it offers for the rest of it.
+     * What this reader may decide about the recipe's category and whether it is sold.
      *
-     * A recipe filed as a sauce knows its category is Sauces & marinations before the form is drawn
-     * — its kind is what files it — so the category is stated rather than asked, and what is left to
-     * choose is the sub-category. Omitted for a meal, a preparation and a plain recipe, where there
-     * is no one list to offer.
+     * The category is asked on Description. It is fixed once an item sells the recipe — an item
+     * cannot change what it is — and `null` for a reader who cannot see what sells it.
      */
-    readonly classification?:
+    readonly filing?:
         | {
-              /** Already decided by the route. Drawn read-only. */
-              readonly categoryLabel: string;
-              readonly subcategoryLabel: string;
-              readonly subcategoryPlaceholder: string;
-              readonly options: readonly SelectOption[];
+              /** What a new recipe starts as — the book's `?kind=`. */
+              readonly initial: RecipeSellerKind | null;
+              /** An item sells it, or is waiting for it: the category is that item's. */
+              readonly fixed: boolean;
+              /** This reader may write catalogue items, so may put a recipe on sale. */
+              readonly canSell: boolean;
+              /** Something on sale sells it, so it cannot be switched to "only in other recipes". */
+              readonly onSale: boolean;
           }
         | undefined;
     /**
@@ -591,21 +637,13 @@ export interface RecipeEditScreenProps {
      * the *item's* description (`description_en` / `description_ar`); the recipe itself stores one
      * language of notes at most, which is why it is not read back off `recipe`.
      */
-    readonly onCreated?:
-        | ((
-              recipe: RecipeAdmin,
-              listing: { readonly description: LocalisedText; readonly name: LocalisedText },
-          ) => void)
-        | undefined;
+    readonly onCreated?: ((recipe: RecipeAdmin, listing: NewListing) => void) | undefined;
     /**
-     * Which reference series this record numbers in. The recipe library's unless a route says
-     * otherwise — a sauce is `SAC-`, a dressing `DRS-`.
-     *
-     * It drives the Ref. box on the create form. For a new sauce or dressing the handle it shows is
-     * the *item's* — `SAC-044` — because that is the sauce's own handle, the one the list prints and
-     * a cook quotes; the recipe behind it keeps a library `RC-` handle of its own.
+     * A saved recipe whose "Only used in other recipes" switch was turned: off makes the item that
+     * sells it, on takes its drafts away. Answers whether it went through.
      */
-    readonly referenceSeries?: ReferenceSeries | undefined;
+    readonly onSellingChange?:
+        ((recipe: RecipeAdmin, listing: NewListing | null) => Promise<boolean>) | undefined;
     /**
      * The catalogue items this formulation is sold as.
      *
@@ -638,8 +676,8 @@ export interface RecipeEditScreenProps {
      * draws it under the `packaging` key, feeds it the live `computed.packs`, sends its draft with
      * the roll-up, counts its publish blockers and runs its save after the listing's.
      *
-     * Absent for a recipe nothing sells — a preparation has no such tab. Present on a new cooked
-     * recipe too, whose item does not exist yet: the host writes the draft once it does.
+     * Present on a recipe nothing sells too, where it says so and what a kilo costs: the switch that
+     * puts it on sale is there. Its item does not exist yet; the host writes the draft once it does.
      */
     readonly packs?: PacksTab | undefined;
     /** `?tab=` — the tab to open on. A stock gap's fix still opens on Production. */
@@ -697,6 +735,7 @@ function splitReference(reference: string): {
 
 /** The line table's root — every row and cell id hangs off it (`lineCellId`). */
 const LINES_TABLE = 'kitchen-recipe-lines-table';
+const STEPS = 'kitchen-recipe-steps-list';
 
 /** The tabs in the order a reader meets them, so a refused save opens the first one at fault. */
 const TAB_ORDER: readonly RecipeTab[] = [
@@ -710,9 +749,9 @@ const TAB_ORDER: readonly RecipeTab[] = [
 function RecipeEditor({
     recipe,
     backTo = '/kitchen/recipes',
-    classification,
+    filing,
     onCreated,
-    referenceSeries = 'RC-',
+    onSellingChange,
     sellsAs,
     packs,
     returnTo,
@@ -755,10 +794,27 @@ function RecipeEditor({
 
     const create = useCreateRecipeMutation();
     const update = useUpdateRecipeMutation();
+    const [details, setDetails] = useState<DetailsDraft>({
+        ...EMPTY_DETAILS,
+        ...(initialName === undefined ? {} : { name: initialName }),
+        category: filing?.initial ?? null,
+        // A reader who cannot write catalogue items can still write a recipe others use.
+        onlyInRecipes: filing !== undefined && !filing.canSell && !filing.fixed,
+    });
+    /*
+     * The series the new record numbers in. For a sauce the handle shown is the *item's* — `SAC-044`
+     * — because that is the one a cook quotes; the recipe behind it keeps an `RC-` of its own.
+     */
+    const referenceSeries: ReferenceSeries =
+        details.category === null || details.onlyInRecipes || filing?.fixed === true
+            ? 'RC-'
+            : REFERENCE_SERIES[details.category];
     // Only while creating: a saved record has a reference of its own, and asking what the *next*
     // one would be while looking at it is a question nobody on this screen is asking.
     const nextReference = useNextReferenceQuery(referenceSeries, isCreating);
     const setLines = useSetRecipeLinesMutation();
+    const setSteps = useSetRecipeStepsMutation();
+    const uploadStepPhoto = useUploadRecipeStepPhotoMutation();
     const publish = usePublishRecipeMutation();
     const retire = useRetireRecipeMutation();
     const release = useReleaseRecipeVersionMutation();
@@ -814,17 +870,20 @@ function RecipeEditor({
     const [photoKey, setPhotoKey] = useState<string | null | undefined>(undefined);
     const [photoDirty, setPhotoDirty] = useState(false);
 
-    const [details, setDetails] = useState<DetailsDraft>(
-        initialName === undefined ? EMPTY_DETAILS : { ...EMPTY_DETAILS, name: initialName },
-    );
     const [lines, setLinesDraft] = useState<readonly LineDraft[]>([]);
+    const [steps, setStepsDraft] = useState<readonly StepDraft[]>([]);
     /*
      * A kind with one sub-category — a dressing's `salad_dressing` — is filed under it whatever the
      * draft holds: the picker shows it fixed, and both saves write it, so a record imported or
      * created without one is filed the next time it is saved.
      */
-    const fixedSubcategory =
-        classification?.options.length === 1 ? (classification.options[0]?.value ?? null) : null;
+    /** Not sold yet, and this form is about to put it on sale. */
+    const willSell =
+        sellsAs === undefined &&
+        !details.onlyInRecipes &&
+        (isCreating ? onCreated !== undefined : onSellingChange !== undefined);
+    const subcategories = filing === undefined ? [] : subcategoryOptions(details.category, t);
+    const fixedSubcategory = subcategories.length === 1 ? (subcategories[0]?.value ?? null) : null;
     const recipeCategory = fixedSubcategory ?? details.recipeCategory;
 
     /*
@@ -835,6 +894,7 @@ function RecipeEditor({
     const [hydratedKey, setHydratedKey] = useState<string | null>(null);
     const [detailsDirty, setDetailsDirty] = useState(false);
     const [linesDirty, setLinesDirty] = useState(false);
+    const [stepsDirty, setStepsDirty] = useState(false);
 
     const [rowOrdinal, setRowOrdinal] = useState(1);
     const [selectedVersionId, setSelectedVersionId] = useState<RecipeVersionId | null>(null);
@@ -857,6 +917,16 @@ function RecipeEditor({
      */
     // Holds the route parameter the create was started for, so a changed parameter releases it.
     const creatingRef = useRef<string | undefined | null>(null);
+    /*
+     * A recipe the server made whose lines or steps were then refused, or never arrived. The next
+     * press finishes that one: creating again would leave two recipes of one name.
+     */
+    const halfCreated = useRef<RecipeAdmin | null>(null);
+    /** The line whose ingredient's facts are open. */
+    const [factsFor, setFactsFor] = useState<string | null>(null);
+    const { online } = useOnlineStatus();
+    const assist = useRecipeAssist();
+    const [assistAnswer, setAssistAnswer] = useState<RecipeAssistSuggestion | null>(null);
     const [creatingNow, setCreatingNow] = useState(false);
     // The router may keep this instance when `new` becomes the created id; start clean either way —
     // adjusted during render, React's pattern for state that follows a prop.
@@ -869,7 +939,7 @@ function RecipeEditor({
     const data = record.data;
     const serverKey =
         data === undefined ? null : `${String(data.id)}:${String(data.meta.lockVersion)}`;
-    const anyDirty = detailsDirty || linesDirty || photoDirty;
+    const anyDirty = detailsDirty || linesDirty || stepsDirty || photoDirty;
 
     /*
      * One rehydration key for the whole record rather than one per section: every write answers with
@@ -884,6 +954,7 @@ function RecipeEditor({
         setHydratedKey(serverKey);
         setDetails(detailsFrom(data));
         setLinesDraft(linesFrom(data.currentVersion));
+        setStepsDraft(stepsFrom(data.currentVersion.steps));
     }
     if (data !== undefined && (data.photoUrl ?? null) !== photoKey && !photoDirty) {
         setPhotoKey(data.photoUrl ?? null);
@@ -896,7 +967,7 @@ function RecipeEditor({
      * Adjusted during render, as the hydration above is; the guard and the word to the reader
      * follow in an effect.
      */
-    const detourKey = isCreating ? `new:${selfHref ?? referenceSeries}` : String(recipe);
+    const detourKey = isCreating ? `new:${selfHref ?? kind ?? 'recipe'}` : String(recipe);
     const [detourChecked, setDetourChecked] = useState(false);
     const [detourRestored, setDetourRestored] = useState(false);
     const [swapped, setSwapped] = useState(false);
@@ -908,6 +979,8 @@ function RecipeEditor({
             setDetails(kept.details);
             setRowOrdinal(kept.rowOrdinal);
             setDetailsDirty(kept.dirty.details);
+            setStepsDraft(kept.steps);
+            setStepsDirty(kept.dirty.steps);
             setDetourRestored(true);
         }
         /*
@@ -958,19 +1031,31 @@ function RecipeEditor({
      */
     useEffect(() => {
         if (!detourChecked || !detourAnnounced.current) return;
-        if (detailsDirty || linesDirty) {
+        if (detailsDirty || linesDirty || stepsDirty) {
             recipeDrafts.write(detourKey, {
                 serverKey,
                 details,
                 lines,
+                steps,
                 rowOrdinal,
-                dirty: { details: detailsDirty, lines: linesDirty },
+                dirty: { details: detailsDirty, lines: linesDirty, steps: stepsDirty },
             });
         } else {
             if (recipeDrafts.read(detourKey) !== null) recipeDrafts.clear(detourKey);
             forgetKeptWork('recipe', detourKey);
         }
-    }, [detourChecked, detourKey, serverKey, details, lines, rowOrdinal, detailsDirty, linesDirty]);
+    }, [
+        detourChecked,
+        detourKey,
+        serverKey,
+        details,
+        lines,
+        steps,
+        rowOrdinal,
+        detailsDirty,
+        linesDirty,
+        stepsDirty,
+    ]);
 
     /**
      * Cancel, and the way back to where the reader came from: a leave without saving, which asks
@@ -986,15 +1071,17 @@ function RecipeEditor({
         return key;
     }, [rowOrdinal]);
 
-    const markDirty = (section: 'details' | 'lines') => {
+    const markDirty = (section: 'details' | 'lines' | 'steps') => {
         if (section === 'details') setDetailsDirty(true);
         if (section === 'lines') setLinesDirty(true);
+        if (section === 'steps') setStepsDirty(true);
         setAllSaved(false);
         guard.markDirty();
     };
 
     const settle = () => {
         setDetailsDirty(false);
+        setStepsDirty(false);
         setLinesDirty(false);
         guard.markClean();
     };
@@ -1138,7 +1225,8 @@ function RecipeEditor({
      */
     const yieldMass = parseQuantity(details.yieldQuantity);
     const yieldPieces = parseQuantity(details.yieldPieces);
-    const rollupPacks = packs?.report.rollup;
+    // Packs a recipe nobody buys keeps are put aside, not costed and not asked about.
+    const rollupPacks = details.onlyInRecipes ? undefined : packs?.report.rollup;
 
     const rollupDraft: RecipeRollupDraft | null = useMemo(
         () =>
@@ -1190,10 +1278,6 @@ function RecipeEditor({
      */
     const computed: RecipeComputedCost | null =
         previewDraft === null ? null : (rollup.data?.computedCost ?? null);
-    const technicalSheet = useRecipeTechnicalSheetQuery(
-        parsed,
-        data === undefined ? null : data.currentVersion.id,
-    );
 
     /* ── option lists ────────────────────────────────────────────────────────────────────────── */
 
@@ -1251,6 +1335,25 @@ function RecipeEditor({
         (): readonly PickerEntry[] => library.map(ingredientEntry),
         [library],
     );
+
+    /* ── what the lines weigh, and what the pan keeps ────────────────────────────────────────── */
+
+    const batchIn = useMemo(() => goesIn(lines, libraryEntries), [lines, libraryEntries]);
+    const batchOutKg =
+        yieldMass !== null && yieldMass > 0 ? massKg(yieldMass, details.yieldUnit) : null;
+    /** Worked out from what goes in and what comes out; never typed. */
+    const autoWaste = autoWastePercent(batchIn.kg, batchOutKg);
+    /*
+     * The rate stored on a recipe from before the waste was worked out. The server still adds it on
+     * top, so it stays on screen, and editable, until somebody sets it to nothing: hiding it would
+     * leave a cost nobody could explain. A recipe made here never has one.
+     */
+    const storedExtraWaste = data === undefined ? 0 : data.currentVersion.wastePercent;
+    const unweighedNames = batchIn.unweighed
+        .map((id) => libraryEntries.find((entry) => entry.id === id))
+        .filter((entry): entry is PickerEntry => entry !== undefined)
+        .map((entry) => displayName(entry.name, locale).value)
+        .join(t('kitchen:common.listSeparator'));
 
     /* ── what the server could not cost ──────────────────────────────────────────────────────── */
 
@@ -1501,6 +1604,22 @@ function RecipeEditor({
      */
     const shelfLifeChanged =
         data !== undefined && shelfLife !== undefined && shelfLife !== data.shelfLifeDays;
+    /*
+     * The category and the switch are the recipe's too, never the version's. What sells a recipe is
+     * its category, so the word is written only for one nothing sells.
+     */
+    const soldNow = (data?.soldAs?.length ?? 0) > 0;
+    const filingChanged =
+        filing !== undefined &&
+        data?.soldAs !== undefined &&
+        (details.onlyInRecipes === soldNow ||
+            (!soldNow && details.category !== (data.filedKind ?? null)));
+    const filingRequest = !filingChanged
+        ? {}
+        : {
+              filedKind: details.category,
+              ...(details.onlyInRecipes && soldNow ? { producesIngredient: true } : {}),
+          };
 
     /* ── readiness ───────────────────────────────────────────────────────────────────────────── */
 
@@ -1508,10 +1627,21 @@ function RecipeEditor({
         (row) => row.ingredientId === null || parseQuantity(row.quantity) === null,
     );
     const nameMissing = details.name.en.trim() === '';
+    // Asked for on a form that can still be written; a published recipe's shelf life saves without it.
+    const categoryMissing =
+        filing !== undefined && details.category === null && (isCreating || isEditable);
     const yieldInvalid = parseQuantity(details.yieldQuantity) === null || servings <= 0;
 
+    const stepFaults = stepProblems(steps);
+
     const saveBlocked =
-        !canManage || nameMissing || yieldInvalid || shelfLifeInvalid || incompleteLines.length > 0;
+        !canManage ||
+        stepFaults.length > 0 ||
+        nameMissing ||
+        categoryMissing ||
+        yieldInvalid ||
+        shelfLifeInvalid ||
+        incompleteLines.length > 0;
 
     /*
      * Everything that stops the save, in tab order, each naming the tab it lives on and the field
@@ -1537,6 +1667,16 @@ function RecipeEditor({
                       key: 'name',
                       tab: 'description' as const,
                       fieldId: 'kitchen-recipe-name-en',
+                      required: true,
+                  },
+              ]
+            : []),
+        ...(categoryMissing
+            ? [
+                  {
+                      key: 'category',
+                      tab: 'description' as const,
+                      fieldId: 'kitchen-recipe-category',
                       required: true,
                   },
               ]
@@ -1567,6 +1707,12 @@ function RecipeEditor({
                   },
               ]
             : []),
+        ...stepFaults.map((fault) => ({
+            key: `step-${fault.key}-${fault.field}`,
+            tab: 'production' as const,
+            fieldId: stepFieldId(STEPS, fault.key, fault.field),
+            required: fault.field === 'text',
+        })),
     ];
 
     const shownBlockers = attempted ? blockers : blockers.filter((entry) => !entry.required);
@@ -1598,6 +1744,11 @@ function RecipeEditor({
         fieldId: 'kitchen-recipe-lines-table-refusals',
         tab: 'production' as const,
     };
+    const stepsTarget = {
+        label: t('kitchen:recipes.sectionSteps'),
+        fieldId: 'kitchen-recipe-steps',
+        tab: 'production' as const,
+    };
     const serverTargets: Readonly<Record<string, ServerTarget>> = {
         name_en: {
             label: t('kitchen:bilingual.englishShort', {
@@ -1613,7 +1764,7 @@ function RecipeEditor({
             fieldId: 'kitchen-recipe-name-ar',
             tab: 'description',
         },
-        ...(isCreating && onCreated !== undefined
+        ...(willSell
             ? {
                   notes: {
                       label: t('kitchen:bilingual.englishShort', {
@@ -1624,11 +1775,11 @@ function RecipeEditor({
                   },
               }
             : {}),
-        ...(classification === undefined || classification.options.length === 0
+        ...(subcategories.length === 0
             ? {}
             : {
                   recipe_category: {
-                      label: classification.subcategoryLabel,
+                      label: t('kitchen:fields.subcategory'),
                       fieldId: 'kitchen-recipe-subcategory',
                       tab: 'description' as const,
                   },
@@ -1650,10 +1801,13 @@ function RecipeEditor({
             tab: 'production',
         },
         waste_coefficient_percent: {
-            label: t('kitchen:recipes.productionWastePercent'),
-            fieldId: 'kitchen-recipe-waste',
+            label: t('kitchen:recipes.extraWaste'),
+            fieldId: 'kitchen-recipe-waste-extra',
             tab: 'production',
         },
+        'steps.*.instruction_en': stepsTarget,
+        'steps.*.minutes': stepsTarget,
+        'steps.*.photo_id': stepsTarget,
         'lines.*.ingredient_id': linesTarget,
         'lines.*.quantity': linesTarget,
         'lines.*.unit_id': linesTarget,
@@ -1773,6 +1927,8 @@ function RecipeEditor({
             explainBlocked({ action: 'save', groups: ['save'] });
             return;
         }
+        // Said by the strip under the tabs, which saves by itself once there is a connection.
+        if (!online) return;
         saveAll();
     };
 
@@ -1951,6 +2107,30 @@ function RecipeEditor({
         return false;
     };
 
+    /**
+     * The method, its new photos first: a step names a photo by the id its upload answers with. Each
+     * id is kept on its row as it arrives, so a save tried again uploads only what is left.
+     */
+    const writeSteps = async (recipeId: RecipeId, lockVersion: number): Promise<RecipeAdmin> => {
+        const ready: StepDraft[] = [];
+        for (const step of steps) {
+            if (step.photoUri === null || step.photoId !== null) {
+                ready.push(step);
+                continue;
+            }
+            const photo = await uploadStepPhoto.mutateAsync(step.photoUri);
+            const uploaded = { ...step, photoId: photo.id, photoUri: photo.url };
+            ready.push(uploaded);
+            setStepsDraft((current) =>
+                current.map((entry) => (entry.key === step.key ? uploaded : entry)),
+            );
+        }
+        return setSteps.mutateAsync({
+            recipeId,
+            request: { lockVersion, steps: stepInputsFrom(ready) },
+        });
+    };
+
     const saveAll = (onDone?: () => void) => {
         if (saveBlocked) return;
         setSaveError(null);
@@ -1973,7 +2153,7 @@ function RecipeEditor({
                 // press before a recipe exists — on the Selling tab, where it says what it needs.
                 if (!(await saveListing())) throw LISTING_REFUSED;
                 if (!(await savePacks())) throw LISTING_REFUSED;
-                const created = await create.mutateAsync({
+                const words = {
                     name: details.name,
                     description: details.description,
                     yieldQuantity: servings,
@@ -1984,10 +2164,33 @@ function RecipeEditor({
                     wastePercent,
                     ...(recipeCategory === '' ? {} : { recipeCategory }),
                     ...(typeof shelfLife === 'number' ? { shelfLifeDays: shelfLife } : {}),
-                    // A preparation gets its own ingredient twin, so other recipes can use it as
-                    // a line. A cooked kind does not: its listing brings the twin.
-                    ...(kind === 'preparation' ? { producesIngredient: true } : {}),
-                });
+                    // Only used in other recipes: it needs an ingredient of its own for their lines
+                    // to name. A sold one does not — its listing brings it.
+                    ...(details.onlyInRecipes ? { producesIngredient: true } : {}),
+                    ...(details.category === null ? {} : { filedKind: details.category }),
+                };
+                const earlier = halfCreated.current;
+                const created =
+                    earlier === null
+                        ? await create.mutateAsync(words)
+                        : await update.mutateAsync({
+                              recipeId: earlier.id,
+                              request: {
+                                  lockVersion: earlier.meta.lockVersion,
+                                  name: details.name,
+                                  description: details.description,
+                                  yieldQuantity: servings,
+                                  yieldUnit: details.yieldUnit,
+                                  yieldPieces: parseQuantity(details.yieldPieces),
+                                  wastePercent,
+                                  recipeCategory: recipeCategory === '' ? null : recipeCategory,
+                                  filedKind: details.category,
+                                  ...(typeof shelfLife === 'number'
+                                      ? { shelfLifeDays: shelfLife }
+                                      : {}),
+                              },
+                          });
+                halfCreated.current = created;
 
                 const drafted = lineInputsFrom(lines);
 
@@ -1998,7 +2201,10 @@ function RecipeEditor({
                         recipeId: created.id,
                         request: { lockVersion: created.meta.lockVersion, lines: drafted },
                     });
+                    halfCreated.current = written;
                 }
+                if (stepsDirty) written = await writeSteps(created.id, written.meta.lockVersion);
+                halfCreated.current = null;
 
                 return written;
             };
@@ -2027,8 +2233,13 @@ function RecipeEditor({
                         });
                         photoSave.reset();
                     }
-                    if (onCreated !== undefined) {
+                    if (
+                        onCreated !== undefined &&
+                        !details.onlyInRecipes &&
+                        details.category !== null
+                    ) {
                         onCreated(created, {
+                            category: details.category,
                             description: details.description,
                             name: created.name,
                         });
@@ -2059,10 +2270,14 @@ function RecipeEditor({
              */
             if (!isEditable) {
                 // Nothing of the recipe's to write: the press was for the listing alone.
-                if (shelfLife === undefined || !shelfLifeChanged) return;
+                if (shelfLife === undefined || (!shelfLifeChanged && !filingChanged)) return;
                 await update.mutateAsync({
                     recipeId,
-                    request: { lockVersion: data.meta.lockVersion, shelfLifeDays: shelfLife },
+                    request: {
+                        lockVersion: data.meta.lockVersion,
+                        ...(shelfLifeChanged ? { shelfLifeDays: shelfLife } : {}),
+                        ...filingRequest,
+                    },
                 });
                 return;
             }
@@ -2084,11 +2299,12 @@ function RecipeEditor({
                         wastePercent,
                         // Only where the form offered it. A route that draws no picker must not
                         // clear a word it never showed the reader.
-                        ...(classification === undefined
+                        ...(filing === undefined
                             ? {}
                             : {
                                   recipeCategory: recipeCategory === '' ? null : recipeCategory,
                               }),
+                        ...filingRequest,
                         // `null` clears it, like the prices above.
                         ...(shelfLife === undefined ? {} : { shelfLifeDays: shelfLife }),
                     },
@@ -2097,17 +2313,59 @@ function RecipeEditor({
             }
 
             if (linesDirty) {
-                await setLines.mutateAsync({
+                const answer = await setLines.mutateAsync({
                     recipeId,
                     request: { lockVersion, lines: lineInputsFrom(lines) },
                 });
+                lockVersion = answer.meta.lockVersion;
             }
+
+            if (stepsDirty) await writeSteps(recipeId, lockVersion);
         };
 
         const savedPhoto = data.photoUrl;
+        // The switch, against what sells it now: off makes an item, on takes its drafts away.
+        const sellingTurned =
+            data.soldAs !== undefined && details.onlyInRecipes !== (data.soldAs.length === 0);
 
         void run().then(
             async () => {
+                if (sellingTurned && onSellingChange !== undefined) {
+                    const turned = await onSellingChange(
+                        data,
+                        details.onlyInRecipes || details.category === null
+                            ? null
+                            : {
+                                  category: details.category,
+                                  name: details.name,
+                                  description: details.description,
+                              },
+                    );
+                    if (!turned) {
+                        // The recipe is saved; the switch is still what the reader asked for.
+                        setLinesDirty(false);
+                        setStepsDirty(false);
+                        guard.markDirty();
+                        setTab('packaging');
+                        return;
+                    }
+                    settle();
+                    endProcessSavedOn(ownPath);
+                    const refusedPhoto = await writePhoto(recipeId, savedPhoto);
+                    if (refusedPhoto !== null) {
+                        guard.markDirty();
+                        setSaveError({ failure: toFailure(refusedPhoto) });
+                        return;
+                    }
+                    if (onDone !== undefined) onDone();
+                    setAllSaved(true);
+                    toast.show({
+                        testID: 'kitchen-recipe-saved-toast',
+                        tone: 'success',
+                        message: t('kitchen:recipes.savedAllToast'),
+                    });
+                    return;
+                }
                 settle();
                 // Saved: the draft the process was keeping is written, so Continue has nothing to keep.
                 endProcessSavedOn(ownPath);
@@ -2151,6 +2409,7 @@ function RecipeEditor({
             attemptSave();
             return;
         }
+        if (!online) return;
         // What the draft on screen still owes before it can be published: said, not a dialog.
         if (publishItems.length > 0) {
             explainBlocked({ action: 'publish', groups: ['publish'] });
@@ -2203,11 +2462,12 @@ function RecipeEditor({
      */
     const versionDirty =
         linesDirty ||
+        stepsDirty ||
         photoDirty ||
         (detailsDirty &&
             (data === undefined ||
-                JSON.stringify({ ...details, shelfLifeDays: '' }) !==
-                    JSON.stringify({ ...detailsFrom(data), shelfLifeDays: '' })));
+                JSON.stringify({ ...details, ...RECIPE_OWN_FIELDS }) !==
+                    JSON.stringify({ ...detailsFrom(data), ...RECIPE_OWN_FIELDS })));
     const draftAsked = useRef(false);
     const askForDraft = useEffectEvent(() => {
         openNewDraft();
@@ -2229,12 +2489,31 @@ function RecipeEditor({
         });
     };
 
+    /*
+     * The connection came back over unsaved work: write it, as the strip said it would. Only a form
+     * that can be saved; one with a blank left keeps saying what it needs.
+     */
+    const wasOffline = useRef(false);
+    const saveOnReturn = useEffectEvent(() => {
+        if ((anyDirty || sideDirty) && blockers.length === 0) saveAll();
+    });
+    useEffect(() => {
+        if (!online) {
+            wasOffline.current = true;
+        } else if (wasOffline.current) {
+            wasOffline.current = false;
+            saveOnReturn();
+        }
+    }, [online]);
+
     // Save and Publish sit in the header; the unsaved mark beside the title.
     const recipeWriting =
         creatingNow ||
         create.isPending ||
         update.isPending ||
         setLines.isPending ||
+        setSteps.isPending ||
+        uploadStepPhoto.isPending ||
         photoSave.isPending ||
         listingSaving ||
         packsSaving;
@@ -2317,9 +2596,10 @@ function RecipeEditor({
      * fields keep their own messages; the strip is so a reader on another tab still sees them.
      */
     const lineBlockers = shownBlockers.filter((entry) => entry.key.startsWith('line-'));
+    const stepBlockers = shownBlockers.filter((entry) => entry.key.startsWith('step-'));
     const saveItems: readonly FormIssueItem[] = [
         ...shownBlockers
-            .filter((entry) => !entry.key.startsWith('line-'))
+            .filter((entry) => !/^(line|step)-/.test(entry.key))
             .map((entry) => ({
                 key: entry.key,
                 label:
@@ -2327,9 +2607,11 @@ function RecipeEditor({
                         ? t('kitchen:bilingual.englishShort', {
                               field: t('kitchen:recipes.kitchenNameLabel'),
                           })
-                        : entry.key === 'yield'
-                          ? t('kitchen:recipes.yieldQuantity')
-                          : t('kitchen:forms.expiryPeriod'),
+                        : entry.key === 'category'
+                          ? t('kitchen:fields.category')
+                          : entry.key === 'yield'
+                            ? t('kitchen:recipes.yieldQuantity')
+                            : t('kitchen:forms.expiryPeriod'),
                 fieldId: entry.fieldId,
                 onPress: () => {
                     goTo(entry.tab, entry.fieldId);
@@ -2348,6 +2630,19 @@ function RecipeEditor({
                       },
                   },
               ]),
+        ...(stepBlockers[0] === undefined
+            ? []
+            : [
+                  {
+                      key: 'steps',
+                      label: t('kitchen:recipes.sectionSteps'),
+                      fieldId: stepBlockers[0].fieldId,
+                      onPress: () => {
+                          if (stepBlockers[0] !== undefined)
+                              goTo('production', stepBlockers[0].fieldId);
+                      },
+                  },
+              ]),
         ...server.items,
     ];
 
@@ -2358,16 +2653,17 @@ function RecipeEditor({
      * `reasons.<code>[.<place>]` fields (`failures.ts`).
      */
     const refusedPackIssues: readonly PacksIssue[] =
-        packs === undefined ? [] : packsIssuesFromRefusal(publishFields, packs.report.draft);
+        packs === undefined || details.onlyInRecipes
+            ? []
+            : packsIssuesFromRefusal(publishFields, packs.report.draft);
     const packIssues: readonly PacksIssue[] = [
-        ...(packs?.report.issues ?? []),
+        ...(details.onlyInRecipes ? [] : (packs?.report.issues ?? [])),
         ...refusedPackIssues.filter(
             (refused) => !(packs?.report.issues ?? []).some((issue) => issue.key === refused.key),
         ),
     ];
     const openPackIssue = (issue: PacksIssue) => {
-        if (issue.section) goToSection('packaging', issue.targetId);
-        else goTo('packaging', issue.targetId);
+        goTo('packaging', issue.targetId);
     };
 
     /*
@@ -2408,6 +2704,22 @@ function RecipeEditor({
                             },
                         ]
                       : []),
+                  // A dish sold by the plate takes its stock per piece: no count, nothing to divide by.
+                  ...(details.category === 'meal' &&
+                  !details.onlyInRecipes &&
+                  !(yieldPieces !== null && yieldPieces > 0)
+                      ? [
+                            {
+                                key: 'pieces',
+                                tab: 'production' as const,
+                                label: t('kitchen:recipes.yieldPieces'),
+                                fieldId: 'kitchen-recipe-yield-pieces',
+                                onPress: () => {
+                                    goTo('production', 'kitchen-recipe-yield-pieces');
+                                },
+                            },
+                        ]
+                      : []),
                   ...(lines.length > 0 && uncostedCount > 0
                       ? [
                             {
@@ -2444,12 +2756,99 @@ function RecipeEditor({
                       key: `packs-${issue.key}`,
                       tab: 'packaging' as const,
                       label: packsIssueLabel(issue, t),
-                      ...(issue.section ? {} : { fieldId: issue.targetId }),
+                      fieldId: issue.targetId,
                       onPress: () => {
                           openPackIssue(issue);
                       },
                   })),
               ];
+
+    const factsIngredient =
+        factsFor === null ? undefined : library.find((entry) => String(entry.id) === factsFor);
+
+    /** The opened ingredient's own row in the costing, so the pop-up and the row say one price. */
+    const factsCost = computed?.production.lines.find(
+        (line) => String(line.ingredientId) === factsFor,
+    );
+
+    /** The first ingredient on the recipe that carries an allergen, for a label that gained one. */
+    const allergenSource = (code: string): string | undefined => {
+        const source = library.find(
+            (entry) =>
+                lines.some((row) => row.ingredientId === String(entry.id)) &&
+                entry.allergens.some((mapping) => String(mapping.allergenCode) === code),
+        );
+        return source === undefined ? undefined : displayName(source.name, locale).value;
+    };
+
+    /* ── the assistant's words ───────────────────────────────────────────────────────────────── */
+
+    const blank: LocalisedText = { en: '', ar: '' };
+    const listed = listingDescription ?? sellsAs?.listing?.description ?? blank;
+    const wordsNow = {
+        nameAr: details.name.ar,
+        category: details.category,
+        description: sellsAs === undefined ? details.description : listed,
+    };
+    const held = heldByAssist(wordsNow, assistAnswer);
+    const canFile = filing !== undefined && !filing.fixed && !soldNow;
+    const fillWithAi = () => {
+        const last = assistAnswer;
+        assist.mutate(
+            {
+                nameEn: details.name.en.trim(),
+                ingredients: lines.flatMap((row) => {
+                    const entry = libraryEntries.find(
+                        (candidate) => candidate.id === String(row.ingredientId),
+                    );
+                    return entry === undefined ? [] : [entry.name.en];
+                }),
+            },
+            {
+                onSuccess: (answer) => {
+                    if (answer === null) return;
+                    const given = canFile ? answer : { ...answer, category: null };
+                    setAssistAnswer(given);
+                    // Over the form as it is now: the cook may have typed while it was working.
+                    setDetails((now) => {
+                        const next = applyRecipeAssist(
+                            {
+                                nameAr: now.name.ar,
+                                category: now.category,
+                                description: now.description,
+                            },
+                            given,
+                            last,
+                        );
+                        return {
+                            ...now,
+                            name: { ...now.name, ar: next.nameAr },
+                            category: next.category,
+                            // The sub-category's words belong to the category it was picked under.
+                            recipeCategory:
+                                next.category === now.category ? now.recipeCategory : '',
+                            ...(sellsAs === undefined && willSell
+                                ? { description: next.description }
+                                : {}),
+                        };
+                    });
+                    if (sellsAs !== undefined && sellsAs.listing !== null) {
+                        setListingDescription(
+                            (now) =>
+                                applyRecipeAssist(
+                                    { ...wordsNow, description: now ?? listed },
+                                    given,
+                                    last,
+                                ).description,
+                        );
+                    }
+                    markDirty('details');
+                },
+            },
+        );
+    };
+    const aiMark = (field: keyof typeof held) =>
+        held[field] ? <AiMark testID={`kitchen-recipe-ai-${field}`} /> : undefined;
 
     /** The stock gap, named: its reason, and the ingredient when the gap is about one. */
     const fixIngredientName =
@@ -2477,10 +2876,33 @@ function RecipeEditor({
     const sheetMoney = (amount: CostAmount | null | undefined, digits: Intl.NumberFormatOptions) =>
         amount == null ? noValue : formatMoney(formatter, amount.amount, amount.currency, digits);
 
+    /** The loss as the reader is told it: worked out, plus an older recipe's stored rate. */
+    const wasteParts = [
+        ...(autoWaste === null ? [] : [autoWaste]),
+        ...(wastePercent > 0 ? [wastePercent] : []),
+    ];
+    const wasteText =
+        wasteParts.length === 0
+            ? null
+            : wasteParts
+                  .map((part) => `${formatter.formatNumber(part, TWO_DECIMALS)}%`)
+                  .join(' + ');
+    // Not memoised: this stands under the page's early returns, where a hook may not.
+    const rise = costRise(computed?.production ?? null, libraryEntries, locale);
+    const stepsMinutesBadge = (testID: string) => {
+        const minutes = totalMinutes(steps);
+        return minutes === 0 ? null : (
+            <Badge
+                testID={testID}
+                tone="neutral"
+                label={t('kitchen:recipes.minutesCount', { count: minutes })}
+            />
+        );
+    };
+
     /*
      * The sheet's figures, off the draft rather than the saved version, so the reading answers
-     * while the recipe is still being written. The money rows are the server's cascade and are
-     * left off for a reader who may not see costs at all, exactly as the header's line is.
+     * while the recipe is still being written. What it costs is on the tab before.
      */
     const sheetRows: readonly {
         readonly key: string;
@@ -2496,12 +2918,13 @@ function RecipeEditor({
             mono: false,
         },
         {
-            key: 'reference',
-            label: t('kitchen:list.columnReference'),
+            key: 'category',
+            label: t('kitchen:fields.category'),
             value:
-                (isCreating ? nextReference.data : (sellsAs?.reference ?? data?.reference)) ??
-                noValue,
-            mono: true,
+                categoryOptions(RECIPE_SELLER_KINDS, t).find(
+                    (option) => option.value === details.category,
+                )?.label ?? noValue,
+            mono: false,
         },
         {
             key: 'yield',
@@ -2520,44 +2943,18 @@ function RecipeEditor({
                     }),
             mono: true,
         },
-        ...(!canViewCosts
-            ? []
-            : [
-                  {
-                      key: 'production-cost',
-                      label: t('kitchen:recipes.sheetCostTotal'),
-                      value: sheetMoney(computed?.production.total, CASCADE_DIGITS),
-                      mono: true,
-                  },
-                  {
-                      key: 'production-per-unit',
-                      label: t('kitchen:recipes.sheetProductionAfterWaste', {
-                          unit: yieldUnitLabel,
-                      }),
-                      value: sheetMoney(
-                          computed?.production.costPerYieldUnitWithWaste,
-                          PER_UNIT_DIGITS,
-                      ),
-                      mono: true,
-                  },
-              ]),
         {
-            key: 'allergens',
-            label: t('kitchen:recipes.sheetAllergensDerived'),
-            value:
-                allergenSources.length === 0
-                    ? t('kitchen:recipes.noAllergens')
-                    : allergenSources
-                          .map((source) => String(source.allergenCode))
-                          .join(t('kitchen:common.listSeparator')),
-            mono: false,
+            key: 'waste',
+            label: t('kitchen:recipes.productionWaste'),
+            value: wasteText ?? noValue,
+            mono: true,
         },
         {
-            key: 'restricted',
-            label: t('kitchen:recipes.restricted'),
-            // Every recipe, for the reason the header's badge gives.
-            value: t('kitchen:recipes.sheetRestrictedValue'),
-            mono: false,
+            key: 'expiry',
+            label: t('kitchen:forms.expiryPeriod'),
+            value:
+                shelfLife == null ? noValue : t('kitchen:recipes.daysCount', { count: shelfLife }),
+            mono: true,
         },
     ];
 
@@ -2645,7 +3042,7 @@ function RecipeEditor({
     };
     /** The tab a save chip's field is on — a blocker's own, or the refused field's target's. */
     const saveItemTab = (item: FormIssueItem): RecipeTab | null => {
-        if (item.key === 'lines') return 'production';
+        if (item.key === 'lines' || item.key === 'steps') return 'production';
         if (item.key.startsWith('server-')) {
             return serverTargets[item.key.slice('server-'.length)]?.tab ?? null;
         }
@@ -2671,21 +3068,21 @@ function RecipeEditor({
             action: fixCard(item, saveItemTab(item)),
             testID: `kitchen-recipe-issues-errors-${item.key}`,
         })),
-        // What has no field to sit on: a network failure, a refused photo, an unplaced refusal.
-        ...(saveError === null || (server.isValidation && server.unplaced === null)
-            ? []
-            : [
-                  {
-                      key: 'save-error',
-                      tone: 'danger' as const,
-                      label:
-                          server.unplaced ??
-                          saveFailure?.message ??
-                          t('kitchen:recipes.saveFailed'),
-                      testID: 'kitchen-recipe-save-error',
-                  },
-              ]),
     ];
+
+    /*
+     * A Save that did not go through, said under the tabs with the reason and the way to try again.
+     * The server not answering is not a refusal: nothing is wrong with the recipe.
+     */
+    const unreachable =
+        saveFailure !== null && (saveFailure.code === 'network' || saveFailure.code === 'server');
+    const refusedReason =
+        server.unplaced ??
+        (saveFailure !== null && isValidationFailure(saveFailure)
+            ? Object.values(saveFailure.fields).flat()[0]
+            : undefined) ??
+        saveFailure?.message ??
+        t('kitchen:recipes.saveFailed');
 
     const releaseFailure = toFailure(release.error);
     const publishCards: IssueCardItem[] = [
@@ -3012,7 +3409,7 @@ function RecipeEditor({
             issues: tabIssues('production'),
             testID: 'kitchen-recipe-tab-production',
         },
-        // Packs & prices, only for a recipe something sells. The key stays `packaging`: deep links
+        // Packs & prices. The key stays `packaging`: deep links
         // and suites name it.
         ...(packs === undefined
             ? []
@@ -3090,7 +3487,14 @@ function RecipeEditor({
                                         </Text>
                                     ) : null}
                                     {guard.isDirty ? (
-                                        <UnsavedMark testID="kitchen-recipe-editor-screen-dirty" />
+                                        <UnsavedMark
+                                            testID="kitchen-recipe-editor-screen-dirty"
+                                            {...(!online || unreachable
+                                                ? { label: t('kitchen:recipes.notSavedYet') }
+                                                : saveError !== null
+                                                  ? { label: t('kitchen:recipes.notSaved') }
+                                                  : {})}
+                                        />
                                     ) : allSaved ? (
                                         // What the last Save did, said where the unsaved flag was, until
                                         // the next edit: every tab, the listing included, is on the server.
@@ -3160,7 +3564,10 @@ function RecipeEditor({
                                                 !canManage ||
                                                 openDraft.isPending ||
                                                 (livePublished && versionDirty) ||
-                                                (!isEditable && !shelfLifeChanged && !sideDirty)
+                                                (!isEditable &&
+                                                    !shelfLifeChanged &&
+                                                    !filingChanged &&
+                                                    !sideDirty)
                                             }
                                             onPress={attemptSave}
                                         />
@@ -3174,7 +3581,9 @@ function RecipeEditor({
                                             variant={publishLeads ? 'primary' : 'secondary'}
                                             label={t('kitchen:publish.action')}
                                             disabled={
-                                                saveItems.length > 0 || publishItems.length > 0
+                                                !online ||
+                                                saveItems.length > 0 ||
+                                                publishItems.length > 0
                                             }
                                             onPress={savePublish}
                                         />
@@ -3214,6 +3623,60 @@ function RecipeEditor({
                             onChange={setTab}
                             variant="pills"
                         />
+                        {!online && guard.isDirty ? (
+                            <Callout
+                                testID="kitchen-recipe-offline"
+                                role="status"
+                                size="compact"
+                                tone="warning"
+                                icon="offline"
+                                title={t('kitchen:recipes.offlineKept')}
+                                actions={
+                                    <Button
+                                        testID="kitchen-recipe-offline-retry"
+                                        variant="secondary"
+                                        size="sm"
+                                        iconStart={<Icon name="refresh" size="sm" />}
+                                        label={t('kitchen:recipes.tryAgain')}
+                                        onPress={() => {
+                                            if (isNetworkOnline()) {
+                                                saveAll();
+                                                return;
+                                            }
+                                            toast.show({
+                                                testID: 'kitchen-recipe-still-offline-toast',
+                                                tone: 'warning',
+                                                message: t('kitchen:recipes.stillOffline'),
+                                            });
+                                        }}
+                                    />
+                                }
+                            />
+                        ) : saveError === null ? null : (
+                            <Callout
+                                testID="kitchen-recipe-save-error"
+                                role="alert"
+                                size="compact"
+                                tone={unreachable ? 'warning' : 'danger'}
+                                title={
+                                    unreachable
+                                        ? t('kitchen:recipes.serverDownKept')
+                                        : t('kitchen:recipes.saveRefused', {
+                                              reason: refusedReason,
+                                          })
+                                }
+                                actions={
+                                    <Button
+                                        testID="kitchen-recipe-save-retry"
+                                        variant="secondary"
+                                        size="sm"
+                                        label={t('kitchen:recipes.tryAgain')}
+                                        loading={recipeWriting}
+                                        onPress={attemptSave}
+                                    />
+                                }
+                            />
+                        )}
                         <IssueUnanchored testID="kitchen-recipe-issues-loose" />
 
                         {/*
@@ -3264,23 +3727,15 @@ function RecipeEditor({
                                         }}
                                     />
                                     {/*
-                                     * Four half tracks beside the photo — two 280px fields: the designation
-                                     * pair on the first row, the filing and the handle under it.
-                                     *
-                                     * The classification cells are two children of the grid, never one
-                                     * wrapper around both: `FormGrid` gives each *element* child its own
-                                     * cell, and a fragment is one child. Drawn only where the route knows
-                                     * the vocabulary — the category is stated, not asked, because a form
-                                     * reached through Sauces & marinades cannot be filed anywhere else.
+                                     * Beside the photo, filling the card (board PO-1): the name pair,
+                                     * the assistant, the filing, then the description pair.
                                      */}
-                                    <FormGrid
-                                        track="half"
-                                        maxColumns={4}
+                                    <View
                                         testID="kitchen-recipe-identity-grid"
+                                        className="z-auto min-w-[260px] flex-1 flex-col gap-base"
                                     >
                                         <BilingualField
-                                            span={4}
-                                            layout="row"
+                                            layout="wide"
                                             testID="kitchen-recipe-name"
                                             fieldLabel={t('kitchen:recipes.kitchenNameLabel')}
                                             placeholder={{
@@ -3290,6 +3745,7 @@ function RecipeEditor({
                                             value={details.name}
                                             requiredEnglish
                                             disabled={!editable}
+                                            arabicAside={aiMark('nameAr')}
                                             {...(shows('name')
                                                 ? { englishError: t('kitchen:forms.required') }
                                                 : server.errorFor('name_en') === undefined
@@ -3303,58 +3759,120 @@ function RecipeEditor({
                                                 markDirty('details');
                                             }}
                                         />
-                                        {classification === undefined ? null : (
-                                            <TextInputField
-                                                span={2}
-                                                testID="kitchen-recipe-category"
-                                                id="kitchen-recipe-category"
-                                                label={t('kitchen:fields.category')}
-                                                size="sm"
-                                                value={classification.categoryLabel}
-                                                disabled
-                                                onChangeText={() => undefined}
-                                            />
-                                        )}
-                                        {/*
-                                         * Beside the category. A frozen meal passes no options, so it
-                                         * draws none; a dressing's one option is drawn chosen and fixed.
-                                         */}
-                                        {classification === undefined ||
-                                        classification.options.length === 0 ? null : (
-                                            <Select
-                                                span={2}
-                                                testID="kitchen-recipe-subcategory"
-                                                id="kitchen-recipe-subcategory"
-                                                label={classification.subcategoryLabel}
-                                                placeholder={classification.subcategoryPlaceholder}
-                                                disabled={!editable || fixedSubcategory !== null}
-                                                options={classification.options}
-                                                value={
-                                                    recipeCategory === '' ? null : recipeCategory
+                                        {!editable ? null : (
+                                            <RecipeAssistBar
+                                                name={details.name.en}
+                                                state={
+                                                    assist.isPending
+                                                        ? 'working'
+                                                        : assist.isError || assist.data === null
+                                                          ? 'down'
+                                                          : assistAnswer === null
+                                                            ? 'idle'
+                                                            : 'done'
                                                 }
-                                                {...server.flag('recipe_category')}
-                                                onChange={(next) => {
-                                                    setDetails({
-                                                        ...details,
-                                                        recipeCategory: next,
-                                                    });
-                                                    markDirty('details');
+                                                held={held}
+                                                onFill={fillWithAi}
+                                                onJump={(target) => {
+                                                    focusField(
+                                                        target === 'nameAr'
+                                                            ? 'kitchen-recipe-name-ar'
+                                                            : target === 'category'
+                                                              ? 'kitchen-recipe-category'
+                                                              : 'kitchen-recipe-description-en',
+                                                    );
                                                 }}
                                             />
                                         )}
+                                        <View className="relative z-raised flex-row flex-wrap gap-base">
+                                            {filing === undefined ? null : (
+                                                <View className="z-auto min-w-[240px] flex-1">
+                                                    <Select<RecipeSellerKind>
+                                                        testID="kitchen-recipe-category"
+                                                        id="kitchen-recipe-category"
+                                                        label={t('kitchen:fields.category')}
+                                                        labelAside={aiMark('category')}
+                                                        placeholder={t(
+                                                            'kitchen:fields.categoryPlaceholder',
+                                                        )}
+                                                        required
+                                                        // What an item is never changes, so neither does the
+                                                        // category of a recipe one sells.
+                                                        disabled={
+                                                            !editable || filing.fixed || soldNow
+                                                        }
+                                                        options={categoryOptions(
+                                                            RECIPE_SELLER_KINDS,
+                                                            t,
+                                                        )}
+                                                        value={details.category}
+                                                        {...(shows('category')
+                                                            ? { error: t('kitchen:forms.required') }
+                                                            : {})}
+                                                        onChange={(next) => {
+                                                            setDetails({
+                                                                ...details,
+                                                                category: next,
+                                                                // The words belong to the old category.
+                                                                recipeCategory: '',
+                                                            });
+                                                            markDirty('details');
+                                                        }}
+                                                    />
+                                                </View>
+                                            )}
+                                            {/*
+                                             * Beside the category, for the ones that have a list; a dressing's
+                                             * one option is drawn chosen and fixed.
+                                             */}
+                                            {subcategories.length === 0 ? (
+                                                <View
+                                                    aria-hidden
+                                                    className="min-w-[240px] flex-1"
+                                                />
+                                            ) : (
+                                                <View className="z-auto min-w-[240px] flex-1">
+                                                    <Select
+                                                        testID="kitchen-recipe-subcategory"
+                                                        id="kitchen-recipe-subcategory"
+                                                        label={t('kitchen:fields.subcategory')}
+                                                        placeholder={t(
+                                                            'kitchen:fields.subcategoryPlaceholder',
+                                                        )}
+                                                        disabled={
+                                                            !editable || fixedSubcategory !== null
+                                                        }
+                                                        options={subcategories}
+                                                        value={
+                                                            recipeCategory === ''
+                                                                ? null
+                                                                : recipeCategory
+                                                        }
+                                                        {...server.flag('recipe_category')}
+                                                        onChange={(next) => {
+                                                            setDetails({
+                                                                ...details,
+                                                                recipeCategory: next,
+                                                            });
+                                                            markDirty('details');
+                                                        }}
+                                                    />
+                                                </View>
+                                            )}
+                                        </View>
                                         {/*
                                          * Whenever something sells it: the description is its catalogue
                                          * item's — what the admin and the web shop show — written with it
                                          * on the first save and by every Save after.
                                          */}
-                                        {sellsAs === undefined &&
-                                        (!isCreating || onCreated === undefined) ? null : (
+                                        {sellsAs === undefined && !willSell ? null : (
                                             <BilingualField
-                                                span={4}
-                                                layout="row"
+                                                layout="wide"
                                                 multiline
                                                 testID="kitchen-recipe-description"
                                                 fieldLabel={t('kitchen:products.descriptionLabel')}
+                                                englishAside={aiMark('descriptionEn')}
+                                                arabicAside={aiMark('descriptionAr')}
                                                 placeholder={{
                                                     en: t(
                                                         'kitchen:fields.descriptionPlaceholderEn',
@@ -3400,7 +3918,6 @@ function RecipeEditor({
                                          */}
                                         {sellsAs?.listing == null ? null : (
                                             <TvaSwitch
-                                                fullWidth
                                                 testID="kitchen-recipe-tva"
                                                 checked={listingTva ?? sellsAs.listing.tvaApplies}
                                                 disabled={!editable}
@@ -3419,7 +3936,6 @@ function RecipeEditor({
                                          */}
                                         {isCreating ? null : (
                                             <TextInputField
-                                                span={2}
                                                 testID="kitchen-recipe-reference"
                                                 id="kitchen-recipe-reference"
                                                 label={t('kitchen:list.columnReference')}
@@ -3442,7 +3958,7 @@ function RecipeEditor({
                                                 onChangeText={() => undefined}
                                             />
                                         )}
-                                    </FormGrid>
+                                    </View>
                                 </View>
                             </FormSection>
 
@@ -3493,10 +4009,8 @@ function RecipeEditor({
                     {tab !== 'production' ? null : (
                         <View className="relative z-raised flex-col gap-loose">
                             {/*
-                             * Yield & waste above the formulation, as one reading: a yield is only
-                             * meaningful beside the lines it is divided into — "1.7 kg from these nine
-                             * rows" — and the production loss is a property of the same pan. The packaging
-                             * loss sits above the packaging lines the same way.
+                             * One row, read left to right: what goes in, what comes out, so what was
+                             * lost. The bar under it draws the same three figures.
                              */}
                             <FormSection
                                 first
@@ -3504,99 +4018,156 @@ function RecipeEditor({
                                 testID="kitchen-recipe-yield"
                                 title={t('kitchen:forms.yieldAndWaste')}
                             >
-                                <FormGrid track="half" testID="kitchen-recipe-yield-grid">
-                                    {/*
-                                     * The unit rides on the field as a suffix rather than sitting in a
-                                     * picker beside it. Every recipe in this kitchen yields a mass, the cost
-                                     * cascade divides by kilograms, and a unit selector whose other options
-                                     * all produce a cost per portion the costing tab cannot read is a choice
-                                     * offered only to be wrong. `kg` is stated, not chosen.
-                                     */}
-                                    <QuantityInput
-                                        testID="kitchen-recipe-yield-quantity"
-                                        id="kitchen-recipe-yield-quantity"
-                                        label={t('kitchen:recipes.yieldQuantity')}
-                                        placeholder={t('kitchen:fields.quantityPlaceholder')}
-                                        size="sm"
-                                        required
-                                        unit={t(unitShortKey('kg'))}
-                                        value={details.yieldQuantity}
-                                        disabled={!editable}
-                                        {...(shows('yield')
-                                            ? {
-                                                  error:
-                                                      details.yieldQuantity.trim() === ''
-                                                          ? t('kitchen:forms.required')
-                                                          : t('kitchen:recipes.yieldRequired'),
-                                              }
-                                            : {})}
-                                        {...server.flag('yield_quantity')}
-                                        {...server.flag('yield_unit_id')}
-                                        onChangeText={(next) => {
-                                            setDetails({ ...details, yieldQuantity: next });
-                                            markDirty('details');
-                                        }}
+                                <View
+                                    testID="kitchen-recipe-yield-grid"
+                                    className="flex-row flex-wrap items-start gap-base"
+                                >
+                                    <View className={YIELD_CELL}>
+                                        <QuantityInput
+                                            testID="kitchen-recipe-goes-in"
+                                            id="kitchen-recipe-goes-in"
+                                            label={t('kitchen:recipes.goesIn')}
+                                            hint={t('kitchen:recipes.goesInHint')}
+                                            unit={t(unitShortKey('kg'))}
+                                            value={
+                                                batchIn.kg === null
+                                                    ? ''
+                                                    : formatter.formatNumber(
+                                                          batchIn.kg,
+                                                          TWO_DECIMALS,
+                                                      )
+                                            }
+                                            disabled
+                                            onChangeText={() => undefined}
+                                        />
+                                    </View>
+                                    <View className={YIELD_CELL}>
+                                        <QuantityInput
+                                            testID="kitchen-recipe-yield-quantity"
+                                            id="kitchen-recipe-yield-quantity"
+                                            label={t('kitchen:recipes.yieldQuantity')}
+                                            placeholder={t('kitchen:fields.quantityPlaceholder')}
+                                            required
+                                            unit={t(unitShortKey('kg'))}
+                                            value={details.yieldQuantity}
+                                            disabled={!editable}
+                                            {...(shows('yield')
+                                                ? {
+                                                      error:
+                                                          details.yieldQuantity.trim() === ''
+                                                              ? t('kitchen:forms.required')
+                                                              : t('kitchen:recipes.yieldRequired'),
+                                                  }
+                                                : {})}
+                                            {...server.flag('yield_quantity')}
+                                            {...server.flag('yield_unit_id')}
+                                            onChangeText={(next) => {
+                                                setDetails({ ...details, yieldQuantity: next });
+                                                markDirty('details');
+                                            }}
+                                        />
+                                    </View>
+                                    <View className={YIELD_CELL}>
+                                        <QuantityInput
+                                            testID="kitchen-recipe-waste"
+                                            id="kitchen-recipe-waste"
+                                            label={t('kitchen:recipes.productionWaste')}
+                                            labelAside={
+                                                <Badge
+                                                    testID="kitchen-recipe-waste-auto"
+                                                    size="sm"
+                                                    tone="success"
+                                                    label={t('kitchen:recipes.auto')}
+                                                />
+                                            }
+                                            unit="%"
+                                            value={
+                                                autoWaste === null
+                                                    ? ''
+                                                    : formatter.formatNumber(
+                                                          autoWaste,
+                                                          TWO_DECIMALS,
+                                                      )
+                                            }
+                                            disabled
+                                            {...(unweighedNames === ''
+                                                ? {}
+                                                : {
+                                                      warning: t('kitchen:recipes.wasteUnknown', {
+                                                          names: unweighedNames,
+                                                      }),
+                                                  })}
+                                            onChangeText={() => undefined}
+                                        />
+                                    </View>
+                                    {storedExtraWaste <= 0 ? null : (
+                                        <View className={YIELD_CELL}>
+                                            <QuantityInput
+                                                testID="kitchen-recipe-waste-extra"
+                                                id="kitchen-recipe-waste-extra"
+                                                label={t('kitchen:recipes.extraWaste')}
+                                                placeholder={t('kitchen:fields.percentPlaceholder')}
+                                                unit="%"
+                                                value={details.wastePercent}
+                                                disabled={!editable}
+                                                {...server.flag('waste_coefficient_percent')}
+                                                onChangeText={(next) => {
+                                                    setDetails({
+                                                        ...details,
+                                                        wastePercent: withoutMinus(next),
+                                                    });
+                                                    markDirty('details');
+                                                }}
+                                            />
+                                        </View>
+                                    )}
+                                    <View className={YIELD_CELL}>
+                                        <QuantityInput
+                                            testID="kitchen-recipe-yield-pieces"
+                                            id="kitchen-recipe-yield-pieces"
+                                            label={t('kitchen:recipes.yieldPieces')}
+                                            placeholder={t('kitchen:fields.quantityPlaceholder')}
+                                            value={details.yieldPieces}
+                                            disabled={!editable}
+                                            // What a stock gap opened this page for, until there is a count.
+                                            // Otherwise the field is optional (board v2) and says nothing.
+                                            {...(piecesFixMessage !== undefined
+                                                ? { error: piecesFixMessage }
+                                                : {})}
+                                            {...server.flag('yield_piece_count')}
+                                            onChangeText={(next) => {
+                                                setDetails({ ...details, yieldPieces: next });
+                                                markDirty('details');
+                                            }}
+                                        />
+                                    </View>
+                                    <View className={YIELD_CELL}>
+                                        <QuantityInput
+                                            testID="kitchen-recipe-expiry"
+                                            id="kitchen-recipe-expiry"
+                                            label={t('kitchen:forms.expiryPeriod')}
+                                            placeholder={t('kitchen:fields.quantityPlaceholder')}
+                                            unit={t('kitchen:forms.days')}
+                                            value={details.shelfLifeDays}
+                                            disabled={!canManage}
+                                            {...(shows('shelf-life')
+                                                ? { error: t('kitchen:forms.shelfLifeInvalid') }
+                                                : {})}
+                                            {...server.flag('shelf_life_days')}
+                                            onChangeText={(next) => {
+                                                setDetails({ ...details, shelfLifeDays: next });
+                                                markDirty('details');
+                                            }}
+                                        />
+                                    </View>
+                                </View>
+                                {batchIn.kg === null || batchOutKg === null ? null : (
+                                    <YieldBar
+                                        testID="kitchen-recipe-yield-bar"
+                                        inKg={batchIn.kg}
+                                        outKg={batchOutKg}
                                     />
-                                    <QuantityInput
-                                        testID="kitchen-recipe-yield-pieces"
-                                        id="kitchen-recipe-yield-pieces"
-                                        label={t('kitchen:recipes.yieldPieces')}
-                                        placeholder={t('kitchen:fields.quantityPlaceholder')}
-                                        size="sm"
-                                        value={details.yieldPieces}
-                                        disabled={!editable}
-                                        // What a stock gap opened this page for, until there is a count.
-                                        // Otherwise the field is optional (board v2) and says nothing.
-                                        {...(piecesFixMessage !== undefined
-                                            ? { error: piecesFixMessage }
-                                            : {})}
-                                        {...server.flag('yield_piece_count')}
-                                        onChangeText={(next) => {
-                                            setDetails({ ...details, yieldPieces: next });
-                                            markDirty('details');
-                                        }}
-                                    />
-                                    <QuantityInput
-                                        testID="kitchen-recipe-waste"
-                                        id="kitchen-recipe-waste"
-                                        label={t('kitchen:recipes.productionWastePercent')}
-                                        placeholder={t('kitchen:fields.percentPlaceholder')}
-                                        size="sm"
-                                        unit="%"
-                                        value={details.wastePercent}
-                                        disabled={!editable}
-                                        {...server.flag('waste_coefficient_percent')}
-                                        onChangeText={(next) => {
-                                            setDetails({
-                                                ...details,
-                                                wastePercent: withoutMinus(next),
-                                            });
-                                            markDirty('details');
-                                        }}
-                                    />
-                                    {/*
-                                     * How long a batch keeps. The recipe's, not the version's, so it
-                                     * stays open on a published version (see the docblock).
-                                     */}
-                                    <QuantityInput
-                                        testID="kitchen-recipe-expiry"
-                                        id="kitchen-recipe-expiry"
-                                        size="sm"
-                                        label={t('kitchen:forms.expiryPeriod')}
-                                        placeholder={t('kitchen:fields.daysPlaceholder')}
-                                        unit={t('kitchen:forms.days')}
-                                        value={details.shelfLifeDays}
-                                        disabled={!canManage}
-                                        {...(shows('shelf-life')
-                                            ? { error: t('kitchen:forms.shelfLifeInvalid') }
-                                            : {})}
-                                        {...server.flag('shelf_life_days')}
-                                        onChangeText={(next) => {
-                                            setDetails({ ...details, shelfLifeDays: next });
-                                            markDirty('details');
-                                        }}
-                                    />
-                                </FormGrid>
+                                )}
                             </FormSection>
 
                             <FormSection
@@ -3614,6 +4185,7 @@ function RecipeEditor({
                                     ingredients={libraryEntries}
                                     flaggedIngredientIds={flaggedIngredientIds}
                                     costs={computed?.production ?? null}
+                                    totalKg={batchIn.kg}
                                     fieldError={lineFieldError}
                                     quantityMessage={(row) =>
                                         incompleteLineMessage(row) ?? fixLineMessage(row)
@@ -3628,6 +4200,9 @@ function RecipeEditor({
                                             openIngredient(row.ingredientId, 'ingredients');
                                         }
                                     }}
+                                    onShowIngredient={(row) => {
+                                        setFactsFor(row.ingredientId);
+                                    }}
                                     onOpenRecipe={openRecipe}
                                     canManage={editable}
                                     nextKey={nextKey}
@@ -3638,35 +4213,36 @@ function RecipeEditor({
                                         setLinesDraft(next);
                                         markDirty('lines');
                                     }}
-                                    onIngredientCreated={(ingredient, needsDetails) => {
-                                        const name = displayName(ingredient.name, locale).value;
-                                        // Not blocking, and kept until dismissed: its link is the route to
-                                        // the confirmation this recipe's publication now waits on, and a
-                                        // timed toast was gone before a cook had read it.
+                                    onIngredientCreated={(ingredient) => {
                                         toast.show({
                                             testID: 'kitchen-recipe-quick-add-toast',
-                                            tone: needsDetails ? 'warning' : 'info',
-                                            durationMs: 0,
-                                            message: t(
-                                                needsDetails
-                                                    ? 'kitchen:recipes.quickAddNeedsDetailsToast'
-                                                    : 'kitchen:recipes.quickAddCreatedToast',
-                                                { name },
-                                            ),
-                                            action: {
-                                                testID: 'kitchen-recipe-quick-add-review',
-                                                label: t('kitchen:recipes.quickAddReview'),
-                                                // Opened to fix, with the way back to this tab — and
-                                                // what is typed here kept for the trip.
-                                                onPress: () => {
-                                                    openIngredient(
-                                                        String(ingredient.id),
-                                                        'ingredients',
-                                                        needsDetails ? ['nutrition'] : [],
-                                                    );
-                                                },
-                                            },
+                                            tone: 'success',
+                                            message: t('kitchen:recipes.quickAddCreatedToast', {
+                                                name: displayName(ingredient.name, locale).value,
+                                            }),
                                         });
+                                    }}
+                                />
+                            </FormSection>
+
+                            <FormSection
+                                variant="panel"
+                                testID="kitchen-recipe-steps"
+                                nativeID="kitchen-recipe-steps"
+                                title={t('kitchen:recipes.sectionSteps')}
+                                aside={stepsMinutesBadge('kitchen-recipe-steps-minutes')}
+                            >
+                                <CookingSteps
+                                    testID={STEPS}
+                                    steps={steps}
+                                    canManage={editable}
+                                    nextKey={nextKey}
+                                    problems={stepFaults.filter((fault) =>
+                                        shows(`step-${fault.key}-${fault.field}`),
+                                    )}
+                                    onChange={(next) => {
+                                        setStepsDraft(next);
+                                        markDirty('steps');
                                     }}
                                 />
                             </FormSection>
@@ -3700,6 +4276,26 @@ function RecipeEditor({
                                             : null,
                                     computed: computed?.packs ?? null,
                                     canViewCosts,
+                                    onlyInRecipes: {
+                                        value: details.onlyInRecipes,
+                                        // Something on sale sells it: take that off sale first.
+                                        disabled:
+                                            !editable ||
+                                            filing === undefined ||
+                                            filing.fixed ||
+                                            filing.onSale ||
+                                            !filing.canSell,
+                                        ...(filing?.onSale === true
+                                            ? { reason: t('kitchen:packs.onlyInRecipesOnSale') }
+                                            : {}),
+                                        unitCost:
+                                            computed?.production.costPerYieldUnitWithWaste ?? null,
+                                        unit: details.yieldUnit,
+                                        onChange: (next) => {
+                                            setDetails({ ...details, onlyInRecipes: next });
+                                            markDirty('details');
+                                        },
+                                    },
                                 })}
                             </View>
                         </CascadeItem>
@@ -3713,7 +4309,7 @@ function RecipeEditor({
                                 variant="panel"
                                 testID="kitchen-recipe-cost-cascade"
                                 nativeID="kitchen-recipe-cost-cascade"
-                                title={t('kitchen:recipes.sectionCostCascade')}
+                                title={t('kitchen:recipes.tabCosting')}
                                 aside={
                                     <Badge
                                         variant="label"
@@ -3722,37 +4318,33 @@ function RecipeEditor({
                                     />
                                 }
                             >
-                                {/* Printed, as the board has it: it says which price the figures are
-                                built on, so a number that moves tomorrow can be traced. */}
-                                <Text
-                                    variant="body"
-                                    tone="secondary"
-                                    testID="kitchen-recipe-cost-cascade-note"
-                                >
-                                    {t('kitchen:recipes.costCascadeHint')}
-                                </Text>
                                 {canViewCosts ? (
                                     <Stack space="sm">
+                                        {rise === null ? null : (
+                                            <Callout
+                                                testID="kitchen-recipe-cost-rise"
+                                                tone="warning"
+                                                icon="arrowUp"
+                                                title={t('kitchen:recipes.costRise', {
+                                                    amount: sheetMoney(rise.total, TWO_DECIMALS),
+                                                    name: rise.name,
+                                                    part: sheetMoney(rise.part, TWO_DECIMALS),
+                                                })}
+                                            />
+                                        )}
                                         <CostCascade
                                             testID="kitchen-recipe-cost-cards"
                                             computed={computed}
                                             yieldUnit={t(unitShortKey(details.yieldUnit))}
-                                            productionWaste={details.wastePercent}
-                                            lineCount={lines.length}
-                                            firstPack={
-                                                packs === undefined ||
-                                                packs.report.summary[0] === undefined
+                                            waste={wasteText}
+                                            // What came out as a share of what went in: a figure per
+                                            // kilo made, times this, is the figure per kilo put in.
+                                            kept={
+                                                batchIn.kg === null || batchOutKg === null
                                                     ? null
-                                                    : {
-                                                          name: packs.report.summary[0].name,
-                                                          cost:
-                                                              computed?.packs?.find(
-                                                                  (entry) =>
-                                                                      entry.key ===
-                                                                      packs.report.summary[0]?.key,
-                                                              ) ?? null,
-                                                      }
+                                                    : Math.min(1, batchOutKg / batchIn.kg)
                                             }
+                                            lineCount={lines.length}
                                             t={t}
                                             formatter={formatter}
                                         />
@@ -3772,10 +4364,12 @@ function RecipeEditor({
                             {/*
                              * After the cascade, because that is the order the question is asked in: what
                              * does a kilogram cost, what does one of the things we actually sell cost, what
-                             * do we charge for it and what does that leave. One row per pack Packs & prices
-                             * holds, priced off the draft; no Counter column — it charges the Home shop's.
+                             * do we charge for it and what does that leave. One row per price of each pack on
+                             * Packs & prices, worked out off the draft.
                              */}
-                            {!canViewCosts || packs === undefined ? null : (
+                            {!canViewCosts ||
+                            packs === undefined ||
+                            details.onlyInRecipes ? null : (
                                 <FormSection
                                     variant="panel"
                                     testID="kitchen-recipe-pack-costs"
@@ -3804,7 +4398,25 @@ function RecipeEditor({
                                     first
                                     variant="panel"
                                     testID="kitchen-recipe-sheet-summary"
-                                    title={t('kitchen:recipes.sheetTitle')}
+                                    title={t('kitchen:recipes.sheetSummary')}
+                                    // Printed from the saved version: a sheet carries a version's
+                                    // number, and there is none until the recipe is saved.
+                                    {...(data === undefined
+                                        ? {}
+                                        : {
+                                              actions: (
+                                                  <Button
+                                                      testID="kitchen-recipe-sheet-print"
+                                                      variant="secondary"
+                                                      label={t('kitchen:transfer.print.action')}
+                                                      onPress={() => {
+                                                          router.push(
+                                                              `/kitchen/recipes/sheets?recipes=${String(data.id)}` as never,
+                                                          );
+                                                      }}
+                                                  />
+                                              ),
+                                          })}
                                 >
                                     <View className="flex-col">
                                         {sheetRows.map((row) => (
@@ -3921,8 +4533,8 @@ function RecipeEditor({
                                                         : 'warning';
                                                 const via = source.ingredientIds
                                                     .map((id) => {
-                                                        const found = ingredients.find(
-                                                            (entry) => entry.id === id,
+                                                        const found = libraryEntries.find(
+                                                            (entry) => String(entry.id) === id,
                                                         );
                                                         return found === undefined
                                                             ? null
@@ -3978,8 +4590,8 @@ function RecipeEditor({
                                                 count: ingredientsWithoutDiets.length,
                                                 names: ingredientsWithoutDiets
                                                     .map((id) => {
-                                                        const found = ingredients.find(
-                                                            (entry) => entry.id === id,
+                                                        const found = libraryEntries.find(
+                                                            (entry) => String(entry.id) === id,
                                                         );
                                                         return found === undefined
                                                             ? null
@@ -4015,35 +4627,23 @@ function RecipeEditor({
                                     )}
                                 </FormSection>
 
-                                {/*
-                                 * The print view is the one thing here that genuinely needs a saved record: a
-                                 * technical sheet is a snapshot of a version, with its number on it, and there
-                                 * is no version to snapshot until the recipe exists.
-                                 */}
-                                <FormSection
-                                    variant="panel"
-                                    testID="kitchen-recipe-sheet"
-                                    title={t('kitchen:recipes.sheetPrintTitle')}
-                                >
-                                    {data === undefined ? (
-                                        <Text
-                                            testID="kitchen-recipe-sheet-unsaved"
-                                            tone="secondary"
-                                            variant="caption"
-                                        >
-                                            {t('kitchen:recipes.sheetAfterSave')}
-                                        </Text>
-                                    ) : (
-                                        <TechnicalSheetPanel
-                                            testID="kitchen-recipe-technical-sheet"
-                                            recipe={data}
-                                            version={data.currentVersion}
-                                            sheet={technicalSheet.data}
-                                            diets={recipeDiets}
-                                            isLoading={technicalSheet.isPending}
+                                {steps.length === 0 ? null : (
+                                    <FormSection
+                                        variant="panel"
+                                        testID="kitchen-recipe-sheet-steps"
+                                        title={t('kitchen:recipes.sectionSteps')}
+                                        aside={stepsMinutesBadge('kitchen-recipe-sheet-minutes')}
+                                    >
+                                        <StepsRead
+                                            testID="kitchen-recipe-sheet-steps-list"
+                                            steps={steps.map((step) => ({
+                                                instruction: step.instruction,
+                                                minutes: parseQuantity(step.minutes),
+                                                photoUrl: step.photoUri,
+                                            }))}
                                         />
-                                    )}
-                                </FormSection>
+                                    </FormSection>
+                                )}
                             </View>
                         </View>
                     )}
@@ -4386,6 +4986,12 @@ function RecipeEditor({
                                 entries={(currentVersion?.allergens ?? []).map((declaration) => ({
                                     code: String(declaration.allergenCode),
                                     containment: declaration.containment,
+                                    from:
+                                        currentVersion?.previousLabel == null ||
+                                        String(declaration.allergenCode) in
+                                            currentVersion.previousLabel
+                                            ? undefined
+                                            : allergenSource(String(declaration.allergenCode)),
                                 }))}
                                 testID="kitchen-recipe-release-new"
                             />
@@ -4479,6 +5085,25 @@ function RecipeEditor({
 
                     {/* ── the two safety dialogs ───────────────────────────────────────────────────── */}
                     <LeaveDialog guard={guard} testID="kitchen-recipe-editor-screen" />
+                    {factsIngredient === undefined ? null : (
+                        <IngredientFactsDialog
+                            testID="kitchen-recipe-ingredient-facts"
+                            ingredient={factsIngredient}
+                            unitCost={factsCost?.unitCost ?? null}
+                            unit={
+                                lines.find((line) => line.ingredientId === factsFor)?.unit ??
+                                factsIngredient.measurementUnit
+                            }
+                            previousUnitCost={factsCost?.previousUnitCost ?? null}
+                            onClose={() => {
+                                setFactsFor(null);
+                            }}
+                            onOpen={() => {
+                                setFactsFor(null);
+                                openIngredient(String(factsIngredient.id), 'ingredients');
+                            }}
+                        />
+                    )}
 
                     <ConflictDialog
                         open={concurrency.conflict !== null}
@@ -4502,28 +5127,29 @@ const YIELD_DIGITS: Intl.NumberFormatOptions = {
     maximumFractionDigits: 2,
 };
 /** Money is shown to the cent everywhere on the page (board v2): the server keeps the precision. */
-const CASCADE_DIGITS: Intl.NumberFormatOptions = {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-};
-const PER_UNIT_DIGITS: Intl.NumberFormatOptions = {
+/** The kitchen's money and weights, everywhere on this page. */
+const TWO_DECIMALS: Intl.NumberFormatOptions = {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
 };
 
+/** One of the five figures on the yield row; they share the width and wrap on a narrow page. */
+const YIELD_CELL = 'min-w-[150px] flex-1';
+
 /**
- * The Production card on the field grid. The Packaging and Total cards went with the per-batch
- * packaging table: what a sold thing costs is per pack now, in the "Each pack" table below it.
+ * Three tiles: the batch, a kilo of it, and a piece of it.
  *
- * `CardGrid` is not the container: the card is the width of a *field*, not of a content card, so
- * it sits on the 280px track `FormGrid` draws.
+ * The waste is counted once. What the batch cost was paid for everything that went in, so a kilo
+ * *before waste* divides by what went in and a kilo *with waste* by what came out — the server's own
+ * figure. `kept` is the one over the other; without it (a line nobody can weigh) only the with-waste
+ * row is drawn, because it is the only one known.
  */
 function CostCascade({
     computed,
     yieldUnit,
-    productionWaste,
+    waste,
+    kept,
     lineCount,
-    firstPack,
     t,
     formatter,
     testID,
@@ -4532,83 +5158,88 @@ function CostCascade({
     readonly computed: RecipeComputedCost | null;
     /** How many raw-material lines the batch total adds up. */
     readonly lineCount: number;
-    /** The first pack and its cost, for the Per pack card; `null` with no pack. */
-    readonly firstPack: { readonly name: string; readonly cost: RecipePackCost | null } | null;
     readonly yieldUnit: string;
-    /** The rate as typed, for the labels. The figures carry the rate the server applied. */
-    readonly productionWaste: string;
+    /** The loss, written out; `null` when it is not known. */
+    readonly waste: string | null;
+    readonly kept: number | null;
     readonly t: TFunction;
     readonly formatter: Formatter;
     readonly testID: string;
 }) {
     /** Each figure in its own currency, or the dash — never a zero, which would be a measurement. */
-    const money = (amount: CostAmount | null | undefined, digits: Intl.NumberFormatOptions) =>
+    const money = (amount: CostAmount | null | undefined, share = 1) =>
         amount == null
             ? t('kitchen:list.noValue')
-            : formatMoney(formatter, amount.amount, amount.currency, digits);
+            : formatMoney(formatter, amount.amount * share, amount.currency, TWO_DECIMALS);
 
     const production = computed?.production;
+    const rows = (
+        before: CostAmount | null | undefined,
+        after: CostAmount | null | undefined,
+    ): readonly CostCardRow[] => [
+        ...(kept === null
+            ? []
+            : [
+                  {
+                      label: t('kitchen:recipes.costBeforeWaste'),
+                      value: money(before, kept),
+                      lead: false,
+                  },
+              ]),
+        {
+            label:
+                waste === null
+                    ? t('kitchen:recipes.costWithWastePlain')
+                    : t('kitchen:recipes.costWithWaste', { waste }),
+            value: money(after),
+            lead: true,
+        },
+    ];
+    // The server gives a piece's cost with everything on it; the stored extra comes off the same way
+    // it went on, so "before waste" is the same recipe on both tiles.
+    const extra =
+        production?.costPerYieldUnit == null ||
+        production.costPerYieldUnitWithWaste == null ||
+        production.costPerYieldUnitWithWaste.amount <= 0
+            ? 1
+            : production.costPerYieldUnit.amount / production.costPerYieldUnitWithWaste.amount;
+    const piece = production?.costPerPieceWithWaste ?? null;
 
     return (
-        <View testID={testID} className="flex-row gap-2.5">
+        <View testID={testID} className="flex-row flex-wrap gap-tight">
             <CostCard
-                className="min-w-0 flex-1"
+                className="min-w-[240px] flex-1"
                 testID={`${testID}-batch`}
                 title={t('kitchen:recipes.costBatchTitle')}
                 tone="raised"
                 rows={[
                     {
                         label: t('kitchen:recipes.costRawMaterials', { count: lineCount }),
-                        value: money(production?.total, CASCADE_DIGITS),
+                        value: money(production?.total),
                         lead: false,
                     },
                     {
                         label: t('kitchen:recipes.costTotal'),
-                        value: money(production?.total, CASCADE_DIGITS),
+                        value: money(production?.total),
                         lead: true,
                     },
                 ]}
             />
             <CostCard
-                className="min-w-0 flex-1"
+                className="min-w-[240px] flex-1"
                 testID={`${testID}-production`}
                 title={t('kitchen:recipes.costUnitTitle', { unit: yieldUnit })}
                 tone="raised"
-                rows={[
-                    {
-                        label: t('kitchen:recipes.costPerUnit', { unit: yieldUnit }),
-                        value: money(production?.costPerYieldUnit, PER_UNIT_DIGITS),
-                        lead: false,
-                    },
-                    {
-                        label: t('kitchen:recipes.costWithWaste', { percent: productionWaste }),
-                        value: money(production?.costPerYieldUnitWithWaste, PER_UNIT_DIGITS),
-                        lead: true,
-                    },
-                    /*
-                     * Per piece, where the yield counts pieces as well as weighing them. Absent
-                     * rather than a dash when the version never said how many pieces a batch makes.
-                     */
-                    ...(production?.costPerPieceWithWaste == null
-                        ? []
-                        : [
-                              {
-                                  label: t('kitchen:recipes.costPerPieceWithWaste', {
-                                      percent: productionWaste,
-                                  }),
-                                  value: money(production.costPerPieceWithWaste, PER_UNIT_DIGITS),
-                                  lead: false,
-                              },
-                          ]),
-                ]}
+                rows={rows(production?.costPerYieldUnit, production?.costPerYieldUnitWithWaste)}
             />
-            {firstPack === null ? null : (
+            {/* Absent, not a dash, when nobody said how many pieces a batch makes. */}
+            {piece === null ? null : (
                 <CostCard
-                    className="min-w-0 flex-1"
-                    testID={`${testID}-pack`}
-                    title={t('kitchen:recipes.costPackTitle', { name: firstPack.name })}
+                    className="min-w-[240px] flex-1"
+                    testID={`${testID}-piece`}
+                    title={t('kitchen:recipes.costPieceTitle')}
                     tone="brand"
-                    rows={packCostRows(firstPack.cost, t, formatter)}
+                    rows={rows({ ...piece, amount: piece.amount * extra }, piece)}
                 />
             )}
         </View>
@@ -4717,6 +5348,8 @@ function AllergenLabelRow({
     readonly entries: readonly {
         readonly code: string;
         readonly containment: AllergenContainment;
+        /** The ingredient that brought it, on a label that gained it. */
+        readonly from?: string | undefined;
     }[];
     readonly testID: string;
     /** Each tag is `${tagTestID}-${code}`; the row's own id when not given. */
@@ -4735,14 +5368,20 @@ function AllergenLabelRow({
                             key={entry.code}
                             testID={`${tagTestID}-${entry.code}`}
                             tone={entry.containment === 'contains' ? 'danger' : 'warning'}
-                            label={t('kitchen:publish.allergenTag', {
-                                code: entry.code,
-                                containment: t(
-                                    entry.containment === 'contains'
-                                        ? 'kitchen:containment.contains'
-                                        : 'kitchen:containment.mayContain',
-                                ),
-                            })}
+                            label={t(
+                                entry.from === undefined
+                                    ? 'kitchen:publish.allergenTag'
+                                    : 'kitchen:publish.allergenTagFrom',
+                                {
+                                    code: entry.code,
+                                    containment: t(
+                                        entry.containment === 'contains'
+                                            ? 'kitchen:containment.contains'
+                                            : 'kitchen:containment.mayContain',
+                                    ),
+                                    ingredient: entry.from,
+                                },
+                            )}
                         />
                     ))}
                 </Inline>
@@ -4777,8 +5416,9 @@ function recipeIssueAnchor(key: string): string | undefined {
         key === 'allergens'
     )
         return 'kitchen-recipe-lines';
+    if (key === 'steps') return 'kitchen-recipe-steps';
     if (key === 'costs') return 'kitchen-recipe-cost-cascade';
-    if (key === 'packs-no_selling_place') return 'kitchen-packs-places';
+
     if (key.startsWith('packs-')) return 'kitchen-packs-packs';
     return undefined;
 }

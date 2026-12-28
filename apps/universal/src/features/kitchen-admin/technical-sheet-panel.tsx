@@ -24,6 +24,7 @@ import { View } from 'react-native';
 
 import { useIngredientsByIds } from '../../data/kitchen-admin-hooks.ts';
 import { kindsLabel } from './catalogue/recipe-columns.tsx';
+import { StepsRead } from './steps-read.tsx';
 import { dietClassificationKey, displayName, humaniseCode, unitShortKey } from './format.ts';
 
 /**
@@ -382,6 +383,13 @@ export function TechnicalSheetPanel({
                     </Stack>
                 )}
 
+                {version.steps.length === 0 ? null : (
+                    <Stack space="xs" testID={`${testID}-steps`}>
+                        <Heading level={3}>{t('kitchen:recipes.sectionSteps')}</Heading>
+                        <StepsRead testID={`${testID}-steps-list`} steps={version.steps} />
+                    </Stack>
+                )}
+
                 {showCosts ? (
                     figures === null ? (
                         <Text variant="caption" testID={`${testID}-cost-absent`}>
@@ -414,7 +422,9 @@ export function TechnicalSheetPanel({
                                     testID={`${testID}-cost-per-unit`}
                                 />
                             ) : null}
-                            {figures.costPerYieldUnitWithWaste !== null ? (
+                            {/* No extra rate, no second line saying the same figure. */}
+                            {figures.costPerYieldUnitWithWaste !== null &&
+                            figures.wastePercent > 0 ? (
                                 <DescriptionRow
                                     label={t('kitchen:recipes.sheetCostWithWaste', {
                                         percent: formatter.formatNumber(figures.wastePercent),
@@ -430,7 +440,7 @@ export function TechnicalSheetPanel({
                                     testID={`${testID}-cost-per-piece`}
                                 />
                             ) : null}
-                            {figures.costPerPieceWithWaste !== null ? (
+                            {figures.costPerPieceWithWaste !== null && figures.wastePercent > 0 ? (
                                 <DescriptionRow
                                     label={t('kitchen:recipes.sheetCostWithWaste', {
                                         percent: formatter.formatNumber(figures.wastePercent),

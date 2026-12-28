@@ -63,6 +63,7 @@ use Healthy360\Recipes\Services\RecipeSummaries;
  *     confidentiality: string,
  *     status: string,
  *     notes: string|null,
+ *     filed_kind: string|null,
  *     shelf_life_days: int|null,
  *     published_version_number: int|null,
  *     current_version_status: string|null,
@@ -112,6 +113,7 @@ final class RecipeAdminPresenter
             'confidentiality' => $recipe->confidentiality->value,
             'status' => $recipe->status->value,
             'notes' => $recipe->notes,
+            'filed_kind' => $recipe->filed_kind,
             'shelf_life_days' => $recipe->shelf_life_days,
 
             // The answer to "what is live" without a second request, and
@@ -169,11 +171,12 @@ final class RecipeAdminPresenter
              * can only tell the two apart if the shapes differ.
              *
              * `kinds` is every seller's type once, in the sellers' own slug order, so a recipe sold
-             * as a meal and as a sauce reads both — the same set the `kind` filter matches on.
+             * as a meal and as a sauce reads both — the same set the `kind` filter matches on. With
+             * no seller it is what the recipe is filed under.
              */
             $kinds = array_values(array_unique(array_column($sellers, 'item_type')));
 
-            $row['kinds'] = $kinds === [] ? [RecipeUsageRegistry::PREPARATION] : $kinds;
+            $row['kinds'] = $kinds === [] ? [$recipe->filed_kind ?? RecipeUsageRegistry::PREPARATION] : $kinds;
             $row['sold_as'] = $sellers;
         }
 

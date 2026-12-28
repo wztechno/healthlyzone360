@@ -3,6 +3,7 @@ import type {
     LocalisedText,
     MeasurementUnitOption,
     ProductAdmin,
+    ProductItemType,
     ProductPackVariant,
 } from '@healthy360/api-client/contracts';
 import {
@@ -372,7 +373,7 @@ export interface ProductEditScreenProps {
      * cooked seller's kind and its own address when it embeds this as a Selling tab; the default is
      * products.
      */
-    readonly itemType?: 'product' | 'sauce' | 'dressing' | 'frozen_meal';
+    readonly itemType?: ProductItemType;
     readonly routeBase?: '/kitchen/products' | '/kitchen/recipes';
     /**
      * Drawn as a cooked item's Selling tab rather than as a page — a sauce's or a dressing's listing,
@@ -2397,7 +2398,6 @@ function productIssueAnchor(key: string, packsHosted: boolean): string | undefin
     if (key === 'name' || key === 'category') return 'kitchen-product-details';
     if (key === 'channels' || key === 'channels-error') return 'kitchen-product-channels';
     // The shared packs section's own sections, where a host page draws it; else the item's packs.
-    if (packsHosted && key === 'packs-no_selling_place') return 'kitchen-packs-places';
     if (packsHosted && key.startsWith('packs-')) return 'kitchen-packs-packs';
     if (
         key === 'packs' ||

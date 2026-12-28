@@ -909,6 +909,20 @@ export type IngredientAssistReference = {
  */
 export type IngredientDietCode = 'vegan' | 'vegetarian' | 'pescatarian' | 'halal_friendly' | 'keto' | 'gluten_free' | 'dairy_free' | 'nut_free';
 
+export type RecipeAssistSuggestion = {
+    /**
+     * False when the assistant did not answer; everything else is then null.
+     */
+    available: boolean;
+    name_ar: string | null;
+    /**
+     * The kind the recipe is filed under. Null when the name does not say.
+     */
+    category: 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert' | null;
+    description_en: string | null;
+    description_ar: string | null;
+};
+
 export type IngredientDietSuggestion = {
     /**
      * The diets the assistant picked. Null when it did not answer; empty means none fits.
@@ -968,24 +982,41 @@ export type ConfirmIngredientAllergensRequest = {
     confirm_no_allergens?: boolean;
 };
 
+/**
+ * The eight per-100 g figures typed by hand, in kcal, grams and (sodium) milligrams. All eight; 0 is an answer.
+ */
+export type TypedNutrition = {
+    energy: number;
+    protein: number;
+    carbohydrate: number;
+    fat: number;
+    fibre: number;
+    sugars: number;
+    saturated_fat: number;
+    sodium: number;
+};
+
 export type CreateIngredientRequest = {
     allergen_reference_token?: string;
     allergen_reference_confirmed?: true;
     /**
-     * Required for new food and packaging-to-food transitions; prohibited on packaging and derived ingredients.
+     * This or `nutrition_typed` is required for new food and packaging-to-food transitions; prohibited on packaging and derived ingredients.
      */
     nutrition_reference?: string;
     nutrition_reference_hash?: string;
     nutrition_reference_confirmed?: true;
+    nutrition_typed?: TypedNutrition;
     /**
-     * Quick add — create a food row owing its nutrition reference. Prohibits `nutrition_reference`.
+     * The classes the ingredient carries, declared by hand. Not with `confirm_no_allergens` or a product.
      */
-    nutrition_pending?: true;
+    allergens?: Array<{
+        allergen_code: string;
+        containment: 'contains' | 'may_contain';
+    }>;
     /**
-     * The assistant's pick, kept as an unconfirmed suggestion. Only with `nutrition_pending`.
+     * The ingredient was checked and contains none of the allergens.
      */
-    nutrition_suggestion?: string;
-    nutrition_suggestion_hash?: string;
+    confirm_no_allergens?: true;
     name_en: string;
     /**
      * Falls back to the English name when absent.
@@ -1063,11 +1094,12 @@ export type CreateIngredientRequest = {
  */
 export type UpdateIngredientRequest = {
     /**
-     * Required for new food and packaging-to-food transitions; prohibited on packaging and derived ingredients.
+     * This or `nutrition_typed` is required for new food and packaging-to-food transitions; prohibited on packaging and derived ingredients.
      */
     nutrition_reference?: string;
     nutrition_reference_hash?: string;
     nutrition_reference_confirmed?: true;
+    nutrition_typed?: TypedNutrition;
     name_en?: string;
     name_ar?: string;
     ingredient_category_id?: Uuid | null;
@@ -1261,6 +1293,12 @@ export type AdminRecipe = {
     status: RecipeStatus;
     notes?: string | null;
     /**
+     * What a recipe nothing sells is filed under. A sold recipe's kind is its
+     * sellers', and this is not read.
+     *
+     */
+    filed_kind?: 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert' | null;
+    /**
      * How many days a batch of this recipe keeps. A batch's use-by date is its
      * production date plus this, computed when the batch is completed. Zero
      * means "use the day it is made". Null means nobody has said, and the
@@ -1360,7 +1398,7 @@ export type AdminRecipe = {
  * step with them.
  *
  */
-export type RecipeKind = 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'preparation';
+export type RecipeKind = 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert' | 'preparation';
 
 /**
  * One catalogue item selling a recipe, as the recipe book draws it beside
@@ -1370,7 +1408,7 @@ export type RecipeKind = 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'prepar
  */
 export type AdminRecipeSoldAs = {
     id: Uuid;
-    item_type: 'meal' | 'sauce' | 'dressing' | 'frozen_meal';
+    item_type: 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert';
     status: CatalogueItemStatus;
     /**
      * The item's own validator — what withdrawing it from sale sends as
@@ -1666,6 +1704,11 @@ export type RecipeStep = {
     instruction_en: string;
     instruction_ar?: string | null;
     minutes?: number | null;
+    /**
+     * The step's own photo, uploaded through `uploadRecipeStepPhoto`.
+     */
+    photo_id?: string | null;
+    photo_url?: string | null;
 };
 
 /**
@@ -2017,6 +2060,13 @@ export type ComputedCostProduction = {
         unit_cost_amount: string | null;
         line_cost_amount: string | null;
         /**
+         * What one unit cost the week before, per the line's own unit, on a draft
+         * preview. Only for a line costed from its weekly price; absent or null
+         * when there is no earlier week to compare with.
+         *
+         */
+        previous_unit_cost_amount?: string | null;
+        /**
          * Where this line's cost came from, on a draft preview: what was
          * paid (`weekly`, `latest_purchase`), the recipe that makes it
          * (`component_recipe`), the typed purchase price
@@ -2149,6 +2199,12 @@ export type CreateRecipeRequest = {
     confidentiality?: RecipeConfidentiality;
     notes?: string | null;
     /**
+     * What a recipe nothing sells is filed under. A sold recipe's kind is its
+     * sellers', and this is not read.
+     *
+     */
+    filed_kind?: 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert' | null;
+    /**
      * Days a batch keeps; see `AdminRecipe.shelf_life_days`.
      */
     shelf_life_days?: number | null;
@@ -2183,9 +2239,21 @@ export type UpdateRecipeRequest = {
     confidentiality?: RecipeConfidentiality;
     notes?: string | null;
     /**
+     * What a recipe nothing sells is filed under. A sold recipe's kind is its
+     * sellers', and this is not read.
+     *
+     */
+    filed_kind?: 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert' | null;
+    /**
      * Days a batch keeps; null clears it. See `AdminRecipe.shelf_life_days`.
      */
     shelf_life_days?: number | null;
+    /**
+     * True gives a recipe with no ingredient twin its own, so other recipes can
+     * use it. False changes nothing: a twin other recipes name is never removed.
+     *
+     */
+    produces_ingredient?: boolean;
 };
 
 /**
@@ -2341,6 +2409,12 @@ export type ReplaceRecipeStepsRequest = {
         instruction_en: string;
         instruction_ar?: string | null;
         minutes?: number | null;
+        /**
+         * The `id` returned by `uploadRecipeStepPhoto`. A photo that is not this
+         * organisation's is a `422`.
+         *
+         */
+        photo_id?: string | null;
     }>;
 };
 
@@ -2458,7 +2532,7 @@ export type UpdateAllergenClassRequest = {
  * around them.
  *
  */
-export type CatalogueItemType = 'product' | 'meal' | 'subscription_plan' | 'sauce' | 'dressing' | 'frozen_meal';
+export type CatalogueItemType = 'product' | 'meal' | 'subscription_plan' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert';
 
 /**
  * The publication lifecycle of a sellable item — the **same** four-state
@@ -3269,6 +3343,20 @@ export type ItemPack = {
         home: ItemPackPrice | null;
         business: ItemPackPrice | null;
     };
+    /**
+     * The margin each price is worked out from (`cost ÷ (1 − margin)`), as a decimal string; the
+     * price then follows the cost. Null is a fixed price. A margin beside a null price is
+     * waiting for the pack's first complete cost.
+     *
+     */
+    margins: {
+        home: string | null;
+        business: string | null;
+    };
+    /**
+     * Where this pack is offered today.
+     */
+    sells_in: Array<'home' | 'business' | 'counter'>;
 };
 
 export type ItemPacksEnvelope = {
@@ -3309,6 +3397,19 @@ export type SetItemPack = {
         home: number | null;
         business: number | null;
     };
+    /**
+     * The margin each price is worked out from. The amount in `prices` is what it works out to
+     * now; from then on the price follows the cost. Absent or null is a fixed price.
+     *
+     */
+    margins?: {
+        home?: number | null;
+        business?: number | null;
+    };
+    /**
+     * The places this pack sells in, of the ones ticked in `places`. Absent is all of them.
+     */
+    sells_in?: Array<'home' | 'business' | 'counter'>;
 };
 
 export type SetItemPacksRequest = {
@@ -4767,7 +4868,7 @@ export type MarketplaceMeal = {
      * `item_types`.
      *
      */
-    item_type: 'meal' | 'product' | 'sauce' | 'dressing' | 'frozen_meal';
+    item_type: 'meal' | 'product' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert';
     /**
      * The customer-facing shelf this listing is published under, from
      * the platform product taxonomy. Null when the kitchen has not
@@ -11139,7 +11240,7 @@ export type DishMargin = {
     /**
      * The recipe kind the dish is sold as. Products and plans are never priced here.
      */
-    item_type: 'meal' | 'sauce' | 'dressing' | 'frozen_meal';
+    item_type: 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert';
     /**
      * The Home shop or Business. The counter charges the Home shop price and has no rows.
      */
@@ -23181,7 +23282,7 @@ export type NextCatalogueReferenceData = {
          * import wrote forty-three sauces and nineteen dressings.
          *
          */
-        prefix: 'ING-' | 'PKG-' | 'RC-' | 'SAC-' | 'DRS-';
+        prefix: 'ING-' | 'PKG-' | 'RC-' | 'SAC-' | 'DRS-' | 'DST-';
     };
     url: '/catalogue/references/next';
 };
@@ -29573,7 +29674,7 @@ export type ListMarketplaceMealsData = {
         category_slug?: string;
         /**
          * Comma-separated catalogue item types to include. Allowed values:
-         * `meal`, `product`, `sauce`, `dressing`, `frozen_meal`. Omit to receive all.
+         * `meal`, `product`, `sauce`, `dressing`, `frozen_meal`, `dessert`. Omit to receive all.
          * Unknown values are `400`.
          *
          */
@@ -38367,6 +38468,119 @@ export type UploadIngredientPhotoResponses = {
 };
 
 export type UploadIngredientPhotoResponse = UploadIngredientPhotoResponses[keyof UploadIngredientPhotoResponses];
+
+export type AssistRecipeData = {
+    body: {
+        name_en: string;
+        /**
+         * English names of what is already on the recipe, so the description names only those.
+         */
+        ingredients?: Array<string>;
+    };
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+    };
+    path?: never;
+    query?: never;
+    url: '/catalogue/recipes/assist';
+};
+
+export type AssistRecipeErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type AssistRecipeError = AssistRecipeErrors[keyof AssistRecipeErrors];
+
+export type AssistRecipeResponses = {
+    /**
+     * Suggestions for the recipe form.
+     */
+    200: {
+        data: RecipeAssistSuggestion;
+        meta?: Meta;
+    };
+};
+
+export type AssistRecipeResponse = AssistRecipeResponses[keyof AssistRecipeResponses];
+
+export type UploadRecipeStepPhotoData = {
+    body: RecordPhotoUploadRequest;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/catalogue/recipe-step-photos';
+};
+
+export type UploadRecipeStepPhotoErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type UploadRecipeStepPhotoError = UploadRecipeStepPhotoErrors[keyof UploadRecipeStepPhotoErrors];
+
+export type UploadRecipeStepPhotoResponses = {
+    /**
+     * The photo was saved.
+     */
+    200: RecordPhotoEnvelope;
+};
+
+export type UploadRecipeStepPhotoResponse = UploadRecipeStepPhotoResponses[keyof UploadRecipeStepPhotoResponses];
 
 export type RemoveRecipePhotoData = {
     body?: never;

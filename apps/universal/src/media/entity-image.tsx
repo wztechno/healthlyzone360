@@ -147,7 +147,8 @@ function manifestKey(placeholderId: string, variant: EntityImageVariant): string
         case 'frozen_meal':
         case 'product':
         case 'sauce':
-        case 'dressing': {
+        case 'dressing':
+        case 'dessert': {
             // The prototype's forty meals are portions of twenty recipes, so they alias onto the
             // dish photograph of the recipe that makes them — the one reuse that is honest.
             // Everything else owns its picture.

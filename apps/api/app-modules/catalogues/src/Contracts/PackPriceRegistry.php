@@ -22,7 +22,9 @@ interface PackPriceRegistry
     /**
      * Default pack first, then in the order they were made. A price is the
      * pack's own standing row, or the item's pack-less one (`inherited`); null
-     * when there is neither, or the place has no channel with a tariff.
+     * when there is neither, or the place has no channel with a tariff. A margin is
+     * what the price is worked out from, null for a fixed price; one with no price beside it
+     * is waiting for the pack's first complete cost.
      *
      * @return list<array{
      *     id: string,
@@ -34,7 +36,15 @@ interface PackPriceRegistry
      *         home: array{amount_minor: int, currency_code: string, inherited: bool}|null,
      *         business: array{amount_minor: int, currency_code: string, inherited: bool}|null,
      *     },
+     *     margins: array{home: array{percent: numeric-string, currency_code: string}|null, business: array{percent: numeric-string, currency_code: string}|null},
      * }>
      */
     public function packPricesOf(CatalogueItem $item): array;
+
+    /**
+     * Write the price a pack's margin now works out to, on one place.
+     *
+     * @param  'home'|'business'  $place
+     */
+    public function followMargin(CatalogueItem $item, string $packId, string $place, int $amountMinor): void;
 }

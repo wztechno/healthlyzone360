@@ -1,12 +1,10 @@
 import { apiFailure, isRecipeKind } from '@healthy360/api-client/contracts';
 import type {
-    LocalisedText,
     MealAdmin,
     ProductAdmin,
     RecipeAdmin,
     RecipeKind,
     RecipeSellerKind,
-    ReferenceSeries,
 } from '@healthy360/api-client/contracts';
 import {
     Callout,
@@ -16,10 +14,8 @@ import {
     Stack,
     useToast,
 } from '@healthy360/design-system';
-import type { SelectOption } from '@healthy360/design-system';
 import { MealId, ProductId, RecipeId } from '@healthy360/domain-types';
 import { useRouter } from 'expo-router';
-import type { TFunction } from 'i18next';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -29,22 +25,27 @@ import { safeReturnTo, withQuery } from '../../../navigation/return-to.ts';
 import { useReturnTo } from '../../../navigation/use-return-to.ts';
 import {
     useAdminMealQuery,
+    useArchiveProductMutation,
     useCreateMealMutation,
     useCreateProductMutation,
     useProductQuery,
     useRecipeQuery,
+    useRetireMealMutation,
     useUpdateMealMutation,
     useUpdateProductMutation,
 } from '../../../data/kitchen-admin-hooks.ts';
+import { useRepositories } from '../../../data/repository-provider.tsx';
 import {
     CATALOGUE_MANAGE_PERMISSION,
     CATALOGUE_VIEW_PERMISSION,
     RECIPE_VIEW_PERMISSION,
 } from '../entity-registry.ts';
 import { usePacksTab, useWritePacksDraft } from '../packs-prices-section.tsx';
+import { ITEM_CATEGORY } from '../recipe-filing.ts';
 import { useRecipeListingSync } from '../recipe-listing-sync.ts';
 import { parseStockGapFix } from '../recipe-stock-gap-fix.ts';
 import { RecipeEditScreen } from './recipe-edit-screen.tsx';
+import type { NewListing } from './recipe-edit-screen.tsx';
 import { BackPill } from '../../../ui/back-pill.tsx';
 
 /**
@@ -95,14 +96,12 @@ import { BackPill } from '../../../ui/back-pill.tsx';
  * kind writes the recipe, then the item that sells it, and lands on the recipe's own address; the
  * Selling tab appears there once the book has read the new seller back.
  *
- * ## Category is stated; sub-category is asked
+ * ## Category, and "Only used in other recipes"
  *
- * A recipe filed as a sauce cannot be filed anywhere else, so the category is drawn read-only rather
- * than as a picker whose every other option would be a mistake. What is left to choose is the
- * sub-category — the four words the v6 sheets file these rows under — stored on the recipe's own
- * `recipe_category`, the free-text column the import already writes `cooking_sauce` into. Dressings
- * and frozen meals state their category and offer no sub-category, and a meal's recipe files
- * nothing: the library has no one list of words for dishes.
+ * The category is picked on Description and is what the recipe is sold as; an item cannot change
+ * what it is, so once one sells the recipe the category is fixed (`recipe-filing.ts`). The switch on
+ * Packs says whether anything sells it: off on Save writes the item, on takes its drafts away. A
+ * recipe something on sale sells cannot be switched on.
  *
  * ## An item with no recipe
  *
@@ -117,61 +116,6 @@ import { BackPill } from '../../../ui/back-pill.tsx';
  * carrying the same `SAC-` handle, which is what a meal's lines name when they use the sauce and the
  * shelf a batch of it lands on. Nothing here asks for it, because there is nothing to decide.
  */
-
-/** The catalogue-item category each packaged kind files into. `ProductCategorySeeder`'s own codes. */
-const ITEM_CATEGORY = {
-    sauce: 'sauce',
-    dressing: 'dressing',
-    frozen_meal: 'frozen_meal',
-} as const;
-
-/** The heading each packaged kind files itself under. */
-const CATEGORY_LABEL_KEY = {
-    sauce: 'kitchen:sauces.title',
-    dressing: 'kitchen:dressings.title',
-    frozen_meal: 'kitchen:frozenMeals.title',
-} as const;
-
-/**
- * The reference series each kind numbers in — `SAC-0016`, `DRS-0015`, and a meal's recipe its own
- * `RC-`.
- *
- * A sauce's handle is the item's, because a cook quotes it off the sauces sheet. Meals carry no
- * series of their own — the sheets do not number them all — so a meal's create form shows the
- * recipe's.
- */
-const REFERENCE_SERIES = {
-    meal: 'RC-',
-    sauce: 'SAC-',
-    dressing: 'DRS-',
-    frozen_meal: 'FRZ-',
-} as const satisfies Record<RecipeSellerKind, ReferenceSeries>;
-
-/**
- * The sub-category words, as the sauces sheet's own filter lists them.
- *
- * Values are the `recipe_category` column's — snake case, matching `cooking_sauce`, which the
- * import already writes for every SC- row. Dressings have one, `salad_dressing` — the value the
- * import writes for every dressing — and it is drawn even so, beside the category, so a dressing is
- * filed the way a sauce is. A frozen meal has no list, and offering an empty select would be a
- * control with nothing behind it.
- */
-function subcategoryOptions(
-    itemType: Exclude<RecipeSellerKind, 'meal'>,
-    t: TFunction,
-): readonly SelectOption[] {
-    if (itemType === 'dressing') {
-        return [{ value: 'salad_dressing', label: t('kitchen:dressings.kindSaladDressing') }];
-    }
-    if (itemType !== 'sauce') return [];
-
-    return [
-        { value: 'cold_sauce_dip', label: t('kitchen:sauces.kindColdSauce') },
-        { value: 'cooking_sauce', label: t('kitchen:sauces.kindCookingSauce') },
-        { value: 'dessert_sauce', label: t('kitchen:sauces.kindDessertSauce') },
-        { value: 'marinade_prep', label: t('kitchen:sauces.kindMarinadePrep') },
-    ];
-}
 
 /** The cooked kind a value names, or `null` — for a preparation, and for anything unrecognised. */
 function sellerKind(value: unknown): RecipeSellerKind | null {
@@ -245,16 +189,20 @@ function RecipeBookEditor({
     const soldAs = record.data?.soldAs ?? [];
 
     const kind: RecipeKind | null = isCreating
-        ? isRecipeKind(requested) && (requested === 'preparation' || canManageItems)
+        ? isRecipeKind(requested)
             ? requested
             : null
         : (record.data?.kinds?.[0] ?? null);
-    const cooked = sellerKind(kind);
 
     const [chosenSeller, setChosenSeller] = useState<string | null>(null);
 
     const createMeal = useCreateMealMutation();
     const createItem = useCreateProductMutation();
+    const repositories = useRepositories();
+    const unlinkMeal = useUpdateMealMutation();
+    const unlinkItem = useUpdateProductMutation();
+    const retireMeal = useRetireMealMutation();
+    const retireItem = useArchiveProductMutation();
 
     const seller = soldAs.find((entry) => entry.id === chosenSeller) ?? soldAs[0];
 
@@ -283,98 +231,112 @@ function RecipeBookEditor({
         seller?.id ?? 'new',
     );
     const writePacksDraft = useWritePacksDraft();
-    const packsShown = seller !== undefined || (isCreating && cooked !== null);
-
-    // Every sold kind shows what it is filed under; a meal is filed as a meal and has no sub-kinds.
-    const classification =
-        cooked === null
-            ? undefined
-            : cooked === 'meal'
-              ? {
-                    categoryLabel: t('kitchen:meals.title'),
-                    subcategoryLabel: t('kitchen:fields.subcategory'),
-                    subcategoryPlaceholder: t('kitchen:fields.subcategoryPlaceholder'),
-                    options: [],
-                }
-              : {
-                    categoryLabel: t(CATEGORY_LABEL_KEY[cooked]),
-                    subcategoryLabel: t('kitchen:fields.subcategory'),
-                    subcategoryPlaceholder: t('kitchen:fields.subcategoryPlaceholder'),
-                    options: subcategoryOptions(cooked, t),
-                };
+    // Shown to whoever can see what sells a recipe: the switch that puts it on sale is on it.
+    const filing =
+        isCreating || record.data?.soldAs !== undefined
+            ? {
+                  initial: isCreating ? sellerKind(kind) : null,
+                  fixed: false,
+                  canSell: canManageItems,
+                  onSale: soldAs.some((entry) => entry.status !== 'draft'),
+              }
+            : undefined;
 
     /*
-     * The recipe is written; this writes the thing that sells it, then lands on the recipe.
-     *
-     * Failure here leaves a recipe with no item pointing at it, which is a real state rather than a
-     * corrupt one — the recipe is in the book, and a listing can be started from there — so the
-     * reader is told, and lands on the recipe all the same rather than on a form whose record
-     * already exists.
+     * The recipe is written; this writes the thing that sells it, and then the packs the form held.
+     * `listing` is the item's half of the form: its category, and the name and description a
+     * customer reads. Answers `false` when there is no item; a refused packs write is a toast, for
+     * the item stands without it.
      */
-    /*
-     * `listing` is what the create form asked for beyond the recipe: the description a customer
-     * reads, typed in both languages. It is the item's, not the recipe's — a recipe stores notes in
-     * one language at most — so it travels here rather than being read back off `created`.
-     */
-    const linkToCatalogue = (
-        created: RecipeAdmin,
-        itemType: RecipeSellerKind,
-        listing: { readonly description: LocalisedText; readonly name: LocalisedText },
-    ) => {
-        const open = () => {
-            router.replace(`/kitchen/recipes/${String(created.id)}` as never);
-        };
-        const keepRecipe = () => {
+    const createListing = async (created: RecipeAdmin, listing: NewListing): Promise<boolean> => {
+        let itemId: MealId | ProductId;
+        try {
+            const shared = {
+                name: listing.name,
+                description: listing.description,
+                recipeId: created.id,
+            };
+            itemId =
+                listing.category === 'meal'
+                    ? (await createMeal.mutateAsync(shared)).id
+                    : (
+                          await createItem.mutateAsync({
+                              ...shared,
+                              categoryCode: ITEM_CATEGORY[listing.category],
+                              itemType: listing.category,
+                          })
+                      ).id;
+        } catch {
             toast.show({
                 testID: 'kitchen-cooked-item-listing-failed-toast',
                 tone: 'warning',
                 message: t('kitchen:recipes.listingFailedToast'),
             });
-            open();
-        };
-        // The item exists now: write what Packs & prices held, then land. Leaving the page, so a
-        // refusal is a toast, as the listing's is.
-        const writePacks = (itemId: MealId | ProductId) => {
-            void writePacksDraft(itemId, packsTab.report.draft).then((error) => {
-                if (error !== null) {
-                    toast.show({
-                        testID: 'kitchen-cooked-item-packs-failed-toast',
-                        tone: 'warning',
-                        message: t('kitchen:packs.draftNotSaved'),
-                    });
-                }
-                open();
-            });
-        };
-
-        if (itemType === 'meal') {
-            createMeal.mutate(
-                { name: listing.name, description: listing.description, recipeId: created.id },
-                {
-                    onSuccess: (meal) => {
-                        writePacks(meal.id);
-                    },
-                    onError: keepRecipe,
-                },
-            );
-            return;
+            return false;
         }
+        if (
+            (await writePacksDraft(itemId, packsTab.report.draft, packsTab.report.computed)) !==
+            null
+        ) {
+            toast.show({
+                testID: 'kitchen-cooked-item-packs-failed-toast',
+                tone: 'warning',
+                message: t('kitchen:packs.draftNotSaved'),
+            });
+        }
+        return true;
+    };
 
-        createItem.mutate(
-            {
-                name: listing.name,
-                description: listing.description,
-                categoryCode: ITEM_CATEGORY[itemType],
-                itemType,
-                recipeId: created.id,
-            },
-            {
-                onSuccess: (item) => {
-                    writePacks(item.id);
-                },
-                onError: keepRecipe,
-            },
-        );
+    /*
+     * "Only used in other recipes" turned on a saved recipe. Off makes its item. On lets go of the
+     * drafts that would have sold it: each is unlinked, then retired, so none waits in the book
+     * looking for a recipe. The recipe is read again either way � what sells it is on its record.
+     */
+    const changeSelling = async (
+        saved: RecipeAdmin,
+        listing: NewListing | null,
+    ): Promise<boolean> => {
+        let done = true;
+        if (listing !== null) {
+            done = await createListing(saved, listing);
+        } else {
+            try {
+                for (const entry of soldAs) {
+                    if (entry.itemType === 'meal') {
+                        const mealId = MealId.unsafe(entry.id);
+                        const fresh = await repositories.kitchenAdmin.getMeal(mealId);
+                        const loose = await unlinkMeal.mutateAsync({
+                            mealId,
+                            request: { lockVersion: fresh.meta.lockVersion, recipeId: null },
+                        });
+                        await retireMeal.mutateAsync({
+                            mealId,
+                            request: { lockVersion: loose.meta.lockVersion },
+                        });
+                    } else {
+                        const productId = ProductId.unsafe(entry.id);
+                        const fresh = await repositories.kitchenAdmin.getProduct(productId);
+                        const loose = await unlinkItem.mutateAsync({
+                            productId,
+                            request: { lockVersion: fresh.meta.lockVersion, recipeId: null },
+                        });
+                        await retireItem.mutateAsync({
+                            productId,
+                            request: { lockVersion: loose.meta.lockVersion },
+                        });
+                    }
+                }
+            } catch {
+                toast.show({
+                    testID: 'kitchen-recipe-unsell-failed-toast',
+                    tone: 'warning',
+                    message: t('kitchen:packs.onlyInRecipesFailed'),
+                });
+                done = false;
+            }
+        }
+        await record.refetch();
+        return done;
     };
 
     return (
@@ -387,16 +349,15 @@ function RecipeBookEditor({
             backTo={kind === null ? '/kitchen/recipes' : `/kitchen/recipes?kind=${kind}`}
             returnTo={returnTo}
             stockGapFix={stockGapFix}
-            classification={classification}
-            referenceSeries={cooked === null ? undefined : REFERENCE_SERIES[cooked]}
-            packs={packsShown ? packsTab : undefined}
-            onCreated={
-                cooked === null
-                    ? undefined
-                    : (created, listing) => {
-                          linkToCatalogue(created, cooked, listing);
-                      }
-            }
+            filing={filing}
+            packs={filing === undefined ? undefined : packsTab}
+            onCreated={(created, listing) => {
+                void createListing(created, listing).then(() => {
+                    // Landed on whether or not the item was made: the recipe exists.
+                    router.replace(`/kitchen/recipes/${String(created.id)}` as never);
+                });
+            }}
+            onSellingChange={changeSelling}
             sellsAs={
                 seller === undefined
                     ? undefined
@@ -635,17 +596,7 @@ function CookedItemEditor({
             initialTab={tab}
             backTo={`/kitchen/recipes?kind=${itemType}`}
             returnTo={returnTo}
-            classification={
-                isMeal
-                    ? undefined
-                    : {
-                          categoryLabel: t(CATEGORY_LABEL_KEY[itemType]),
-                          subcategoryLabel: t('kitchen:fields.subcategory'),
-                          subcategoryPlaceholder: t('kitchen:fields.subcategoryPlaceholder'),
-                          options: subcategoryOptions(itemType, t),
-                      }
-            }
-            referenceSeries={REFERENCE_SERIES.meal}
+            filing={{ initial: itemType, fixed: true, canSell: true, onSale: false }}
             packs={packsTab}
             onCreated={(created) => {
                 linkToItem(created);

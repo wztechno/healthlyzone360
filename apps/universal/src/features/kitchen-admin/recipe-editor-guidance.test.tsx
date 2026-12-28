@@ -1,4 +1,4 @@
-import { throwFailure, validationFailure } from '@healthy360/api-client/contracts';
+import { apiFailure, throwFailure, validationFailure } from '@healthy360/api-client/contracts';
 import type {
     AdminEntityMeta,
     IngredientAdmin,
@@ -47,6 +47,31 @@ import type { RecipeEditScreenProps } from './screens/recipe-edit-screen.tsx';
 
 jest.mock('./field-focus.ts', () => ({ focusField: jest.fn(), focusSection: jest.fn() }));
 
+/** The connection, turned off and on by a test. */
+let mockOnline = true;
+const mockListeners = new Set<() => void>();
+function setOnline(next: boolean) {
+    mockOnline = next;
+    for (const listener of mockListeners) listener();
+}
+jest.mock('../../online/online-status.tsx', () => {
+    const actual = jest.requireActual('../../online/online-status.tsx');
+    const { useSyncExternalStore } = jest.requireActual('react');
+    return {
+        ...actual,
+        useOnlineStatus: () => {
+            const online = useSyncExternalStore(
+                (listener: () => void) => {
+                    mockListeners.add(listener);
+                    return () => mockListeners.delete(listener);
+                },
+                () => mockOnline,
+            );
+            return { online, state: online ? 'online' : 'offline' };
+        },
+    };
+});
+
 jest.mock('expo-router', () => {
     const push = jest.fn();
     const replace = jest.fn();
@@ -89,6 +114,7 @@ const routerMock = require('expo-router') as {
 const focusMock = focusField as jest.Mock;
 
 beforeEach(() => {
+    mockOnline = true;
     routerMock.__push.mockClear();
     routerMock.__back.mockClear();
     routerMock.__dismissTo.mockClear();
@@ -377,8 +403,10 @@ describe('errors at the field', () => {
         );
         expect(tabLabel('production')).toBe('Production, 1 to fix');
         expect(focusMock).toHaveBeenLastCalledWith('kitchen-recipe-yield-pieces');
-        // Placed on its field, so nothing else repeats it.
-        expect(screen.queryByTestId('kitchen-recipe-save-error')).toBeNull();
+        // And once under the tabs, with the way to try again.
+        expect(screen.getByTestId('kitchen-recipe-save-error')).toHaveTextContent(
+            /That save was refused: The pieces produced must be at least 1\./,
+        );
     });
 
     it('takes a refused line to its own cell, by the position it was sent at', async () => {
@@ -778,16 +806,11 @@ function packsTab(draft: PacksDraft): PacksTab {
     return {
         report: { ...EMPTY_PACKS_REPORT, draft, issues: packsIssuesOf(draft) },
         save: async () => true,
-        // The two sections the inline checks sit beside, and nothing else of the real section.
+        // The section the inline checks sit beside, and nothing else of the real one.
         render: () => (
-            <>
-                <FormSection testID="kitchen-packs-places" title="Where it sells">
-                    {null}
-                </FormSection>
-                <FormSection testID="kitchen-packs-packs" title="Packs">
-                    {null}
-                </FormSection>
-            </>
+            <FormSection testID="kitchen-packs-packs" title="Packs">
+                {null}
+            </FormSection>
         ),
     };
 }
@@ -800,24 +823,43 @@ const ONE_PACK: PacksDraft['packs'][number] = {
     fill: '0.3',
     fillUnit: 'kg',
     components: [],
+    sellsIn: [],
+    pricing: { home: 'fixed', business: 'fixed' },
+    margins: { home: '', business: '' },
     prices: { home: '', business: '' },
     inherited: { home: false, business: false },
 };
 
+/** The recipe with something selling it — one nothing sells has no packs to ask about. */
+function soldRecipe(): RecipeAdmin {
+    return {
+        // A dish says how many plates a batch makes, or it cannot be published.
+        ...recipe(version({ yieldPieces: 8 })),
+        kinds: ['meal'],
+        filedKind: 'meal',
+        soldAs: [
+            {
+                itemId: '01935f6d-0000-7000-8000-0000000d0001',
+                itemType: 'meal',
+                name: { en: 'Mujaddara', ar: 'مجدرة' },
+                status: 'draft',
+                imagePlaceholderId: null,
+            } as unknown as NonNullable<RecipeAdmin['soldAs']>[number],
+        ],
+    };
+}
+
 describe('a sold recipe’s Packs & prices blockers', () => {
-    it('says no pack and no place, and each Fix lands on Packs & prices', async () => {
+    it('says there is no pack, and its Fix lands on Packs & prices', async () => {
         await withDeskWidth(async () => {
-            await renderEditor({ packs: packsTab(EMPTY_PACKS_DRAFT) }, () => recipe());
+            await renderEditor({ packs: packsTab(EMPTY_PACKS_DRAFT) }, () => soldRecipe());
 
             await untilVisible('kitchen-recipe-issues-publish-packs-no_pack');
             expect(
                 screen.getByTestId('kitchen-recipe-issues-publish-packs-no_pack'),
             ).toHaveTextContent(/Add a pack/);
-            expect(
-                screen.getByTestId('kitchen-recipe-issues-publish-packs-no_selling_place'),
-            ).toHaveTextContent(/Tick where it sells/);
             // Counted on the tab's pill, as every publish blocker is on its own tab.
-            expect(String(tabLabel('packaging'))).toMatch(/2/);
+            expect(String(tabLabel('packaging'))).toMatch(/1/);
 
             // Publish over them explains rather than opening the dialog.
             await press('kitchen-recipe-publish');
@@ -832,20 +874,25 @@ describe('a sold recipe’s Packs & prices blockers', () => {
         });
     });
 
-    it('asks a price for each ticked place, Counter priced by the Home shop', async () => {
+    it('asks where a pack sells, and a price for each place it does', async () => {
         await withDeskWidth(async () => {
-            // Counter alone is ticked: it charges the Home shop's price, so that is the one owed.
+            // Counter charges the Marketplace's price, so that is the one the first pack owes.
             await renderEditor(
                 {
                     packs: packsTab({
-                        places: { home: false, business: false, counter: true },
-                        packs: [ONE_PACK],
+                        packs: [
+                            { ...ONE_PACK, sellsIn: ['counter'] },
+                            { ...ONE_PACK, key: 'pack-2', id: 'pack-2' },
+                        ],
                     }),
                 },
-                () => recipe(),
+                () => soldRecipe(),
             );
 
             await untilVisible('kitchen-recipe-issues-publish-packs-place_unpriced-home');
+            expect(
+                screen.getByTestId('kitchen-recipe-issues-publish-packs-no_selling_place'),
+            ).toHaveTextContent(/Choose where the pack sells/);
             expect(
                 screen.queryByTestId('kitchen-recipe-issues-publish-packs-place_unpriced-business'),
             ).toBeNull();
@@ -863,10 +910,15 @@ describe('a sold recipe’s Packs & prices blockers', () => {
         await withDeskWidth(async () => {
             // Priced on the draft, so the card comes from the refusal alone.
             const priced: PacksDraft = {
-                places: { home: true, business: true, counter: false },
-                packs: [{ ...ONE_PACK, prices: { home: '3.00', business: '9.00' } }],
+                packs: [
+                    {
+                        ...ONE_PACK,
+                        sellsIn: ['home', 'business'],
+                        prices: { home: '3.00', business: '9.00' },
+                    },
+                ],
             };
-            await renderEditor({ packs: packsTab(priced) }, () => recipe(), {
+            await renderEditor({ packs: packsTab(priced) }, () => soldRecipe(), {
                 publishRecipe: async () =>
                     throwFailure(
                         validationFailure({
@@ -890,6 +942,170 @@ describe('a sold recipe’s Packs & prices blockers', () => {
             expect(
                 screen.getByTestId('kitchen-recipe-issues-publish-packs-place_unpriced-business'),
             ).toHaveTextContent(/Price a pack for Business/);
+        });
+    });
+});
+
+/* ------------------------------------------------------------------------------------------------
+ * A Save that did not go through, and what is kept meanwhile
+ * ---------------------------------------------------------------------------------------------- */
+
+describe('a save that did not go through', () => {
+    it('keeps the work while there is no internet, and saves it when it is back', async () => {
+        const stored = recipe();
+        const { repositories } = await renderEditor({}, () => stored, {
+            updateRecipe: async () => stored,
+        });
+        await untilVisible('kitchen-recipe-name-en-input');
+        await type('kitchen-recipe-name-en-input', 'Mujadara');
+        await act(async () => {
+            setOnline(false);
+        });
+
+        expect(screen.getByTestId('kitchen-recipe-offline')).toHaveTextContent(
+            /No internet connection\. Your changes are kept/,
+        );
+        expect(screen.getByTestId('kitchen-recipe-editor-screen-dirty')).toHaveTextContent(
+            /Not saved yet/,
+        );
+        await press('kitchen-recipe-editor-screen-save');
+        expect(repositories.kitchenAdmin.updateRecipe).not.toHaveBeenCalled();
+        expect(screen.getByTestId('kitchen-recipe-name-en-input').props.value).toBe('Mujadara');
+
+        await act(async () => {
+            setOnline(true);
+        });
+        await waitFor(() => {
+            expect(repositories.kitchenAdmin.updateRecipe).toHaveBeenCalledTimes(1);
+        });
+        expect(screen.queryByTestId('kitchen-recipe-offline')).toBeNull();
+    });
+
+    it('says the server is not answering, keeps the work, and tries again on a press', async () => {
+        const stored = recipe();
+        let down = true;
+        const { repositories } = await renderEditor({}, () => stored, {
+            updateRecipe: async () => (down ? throwFailure(apiFailure('network')) : stored),
+        });
+        await untilVisible('kitchen-recipe-name-en-input');
+        await type('kitchen-recipe-name-en-input', 'Mujadara');
+        await press('kitchen-recipe-editor-screen-save');
+
+        await untilVisible('kitchen-recipe-save-error');
+        expect(screen.getByTestId('kitchen-recipe-save-error')).toHaveTextContent(
+            /The server is not answering\. Your changes are kept/,
+        );
+        expect(screen.getByTestId('kitchen-recipe-name-en-input').props.value).toBe('Mujadara');
+
+        down = false;
+        await press('kitchen-recipe-save-retry');
+        await waitFor(() => {
+            expect(repositories.kitchenAdmin.updateRecipe).toHaveBeenCalledTimes(2);
+        });
+        await waitFor(() => {
+            expect(screen.queryByTestId('kitchen-recipe-save-error')).toBeNull();
+        });
+    });
+
+    it('finishes a new recipe whose cooking steps did not arrive instead of making it twice', async () => {
+        const stored = recipe(version({ lines: [] }));
+        let down = true;
+        const { repositories } = await renderEditor({ recipe: 'new' }, () => stored, {
+            nextReference: async () => 'RC-0008',
+            createRecipe: async () => stored,
+            updateRecipe: async () => stored,
+            setRecipeSteps: async () => (down ? throwFailure(apiFailure('network')) : stored),
+        });
+        await untilVisible('kitchen-recipe-name-en-input');
+        await type('kitchen-recipe-name-en-input', 'Mujaddara');
+        await press('kitchen-recipe-tab-production');
+        await type('kitchen-recipe-yield-quantity-input', '4');
+        await press('kitchen-recipe-steps-list-add');
+        await act(async () => {
+            fireEvent.changeText(
+                screen.getAllByTestId(/^kitchen-recipe-steps-list-.*-text-en-input$/)[0]!,
+                'Boil the lentils.',
+            );
+        });
+        await press('kitchen-recipe-editor-screen-save');
+        await untilVisible('kitchen-recipe-save-error');
+
+        down = false;
+        await press('kitchen-recipe-save-retry');
+        await waitFor(() => {
+            expect(repositories.kitchenAdmin.setRecipeSteps).toHaveBeenCalledTimes(2);
+        });
+        expect(repositories.kitchenAdmin.createRecipe).toHaveBeenCalledTimes(1);
+        expect(repositories.kitchenAdmin.updateRecipe).toHaveBeenCalledTimes(1);
+    });
+});
+
+/* ------------------------------------------------------------------------------------------------
+ * The assistant, and an ingredient's facts
+ * ---------------------------------------------------------------------------------------------- */
+
+describe('the recipe assistant', () => {
+    it('fills what is blank from the name and the ingredients, and marks it', async () => {
+        const stored = { ...recipe(), name: { en: 'Mujaddara', ar: '' } };
+        const { repositories } = await renderEditor({}, () => stored, {
+            assistRecipe: async () => ({
+                nameAr: 'مجدرة',
+                category: 'meal',
+                descriptionEn: 'Lentils and burghul.',
+                descriptionAr: 'عدس وبرغل.',
+            }),
+        });
+        await untilVisible('kitchen-recipe-assist-fill');
+        await press('kitchen-recipe-assist-fill');
+
+        await untilVisible('kitchen-recipe-ai-nameAr');
+        expect(repositories.kitchenAdmin.assistRecipe).toHaveBeenCalledWith({
+            nameEn: 'Mujaddara',
+            ingredients: ['Burghul', 'Olive oil'],
+        });
+        expect(screen.getByTestId('kitchen-recipe-name-ar-input').props.value).toBe('مجدرة');
+        expect(screen.getByTestId('kitchen-recipe-assist-chip-prices')).toHaveTextContent(
+            /yours to set/,
+        );
+
+        // Typed over: it is the cook's now.
+        await type('kitchen-recipe-name-ar-input', 'مجدّرة البيت');
+        expect(screen.queryByTestId('kitchen-recipe-ai-nameAr')).toBeNull();
+    });
+
+    it('says so when it is not answering, and changes nothing', async () => {
+        await renderEditor({}, () => recipe(), { assistRecipe: async () => null });
+        await untilVisible('kitchen-recipe-assist-fill');
+        await press('kitchen-recipe-assist-fill');
+        await waitFor(() => {
+            expect(screen.getByTestId('kitchen-recipe-assist')).toHaveTextContent(
+                /AI is not answering/,
+            );
+        });
+        expect(screen.getByTestId('kitchen-recipe-name-en-input').props.value).toBe('Mujaddara');
+    });
+});
+
+describe('an ingredient on a recipe line', () => {
+    it('shows its facts when its name is pressed, and opens the ingredient from there', async () => {
+        await renderEditor({ initialTab: 'production' }, () => recipe());
+        await waitFor(() => {
+            expect(screen.getAllByTestId(/^kitchen-recipe-lines-table-.*-open$/)).toHaveLength(2);
+        });
+        await act(async () => {
+            fireEvent.press(screen.getAllByTestId(/^kitchen-recipe-lines-table-.*-open$/)[0]!);
+        });
+        await untilVisible('kitchen-recipe-ingredient-facts-facts');
+        expect(screen.getByTestId('kitchen-recipe-ingredient-facts-facts')).toHaveTextContent(
+            /No allergens/,
+        );
+        expect(routerMock.__push).not.toHaveBeenCalled();
+
+        await press('kitchen-recipe-ingredient-facts-open');
+        await waitFor(() => {
+            expect(routerMock.__push).toHaveBeenCalledWith(
+                expect.stringContaining(`/kitchen/ingredients/${String(BURGHUL.id)}`),
+            );
         });
     });
 });

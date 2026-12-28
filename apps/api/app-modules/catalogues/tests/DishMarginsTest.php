@@ -482,3 +482,42 @@ it('runs every trading kitchen from the schedule', function (): void {
 
     expect(DishMargin::withoutTenancy()->count())->toBe(1);
 });
+
+it('moves a price set as a margin with the cost, both ways, and leaves a fixed price alone', function (): void {
+    costedAt($this, '6.000000');
+    // 3.40 at a 40% margin is 5.67.
+    PricingWorld::price($this->tradeList, $this->item, $this->pack, 567);
+    CatalogueItemPackVariant::withoutTenancy()->whereKey($this->pack->getKey())->sole()
+        ->forceFill(['business_margin_percent' => '40', 'business_margin_amount_minor' => 567])->save();
+    $standing = fn (object $list): int => (int) PriceListItem::withoutTenancy()->where('price_list_id', $list->getKey())->where('catalogue_item_variant_id', $this->pack->getKey())->confirmedOpenRows()->sole()->unit_amount_minor;
+
+    app(DishMargins::class)->refresh($this->orgId);
+    expect($standing($this->tradeList))->toBe(567);
+
+    costedAt($this, '8.000000');
+    app(DishMargins::class)->refresh($this->orgId);
+    expect($standing($this->tradeList))->toBe(733)
+        ->and($standing($this->retailList))->toBe(500)
+        ->and(DishMargin::withoutTenancy()->where('channel', 'business')->sole()->margin_percent)->toBe('39.97');
+
+    costedAt($this, null);
+    app(DishMargins::class)->refresh($this->orgId);
+    expect($standing($this->tradeList))->toBe(733);
+
+    costedAt($this, '6.000000');
+    app(DishMargins::class)->refresh($this->orgId);
+    expect($standing($this->tradeList))->toBe(567);
+});
+
+it('prices a pack left on a margin with no cost, once its cost is complete', function (): void {
+    costedAt($this, null);
+    PriceListItem::withoutTenancy()->delete();
+    CatalogueItemPackVariant::withoutTenancy()->whereKey($this->pack->getKey())->sole()->forceFill(['home_margin_percent' => '50'])->save();
+
+    app(DishMargins::class)->refresh($this->orgId);
+    expect(PriceListItem::withoutTenancy()->count())->toBe(0);
+
+    costedAt($this, '6.000000');
+    expect(refreshMargins($this)->margin_percent)->toBe('50.00')
+        ->and(PriceListItem::withoutTenancy()->sole()->unit_amount_minor)->toBe(680);
+});

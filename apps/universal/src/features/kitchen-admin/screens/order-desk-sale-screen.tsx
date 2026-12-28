@@ -266,10 +266,10 @@ const HIDDEN = { display: 'none' } as const;
 /**
  * The menu's sections, in the order they are drawn.
  *
- * Each is a real read rather than a pass over one loaded page: meals are one endpoint and the four
+ * Each is a real read rather than a pass over one loaded page: meals are one endpoint and the
  * packaged kinds are the product endpoint's `itemType`, which is how the Catalogue itself files them.
  */
-const MENU_SECTIONS = ['meals', 'product', 'sauce', 'dressing', 'frozen_meal'] as const;
+const MENU_SECTIONS = ['meals', 'product', 'sauce', 'dressing', 'frozen_meal', 'dessert'] as const;
 type MenuSection = (typeof MENU_SECTIONS)[number];
 
 const SECTION_LABEL_KEYS: Readonly<Record<MenuSection, string>> = {
@@ -278,6 +278,7 @@ const SECTION_LABEL_KEYS: Readonly<Record<MenuSection, string>> = {
     sauce: 'kitchen:desk.sale.section.sauces',
     dressing: 'kitchen:desk.sale.section.dressings',
     frozen_meal: 'kitchen:desk.sale.section.frozenMeals',
+    dessert: 'kitchen:desserts.title',
 };
 
 const SECTION_ICONS: Readonly<Record<MenuSection, IconName>> = {
@@ -286,6 +287,7 @@ const SECTION_ICONS: Readonly<Record<MenuSection, IconName>> = {
     sauce: 'droplet',
     dressing: 'salad',
     frozen_meal: 'snowflake',
+    dessert: 'cakeSlice',
 };
 
 const SECTION_TINTS: Readonly<Record<MenuSection, SectionTint>> = {
@@ -294,6 +296,7 @@ const SECTION_TINTS: Readonly<Record<MenuSection, SectionTint>> = {
     sauce: 'danger',
     dressing: 'warning',
     frozen_meal: 'info',
+    dessert: 'neutral',
 };
 
 /**
@@ -316,12 +319,14 @@ function useSectionCounts(
     const sauce = useMemo(() => ({ ...base, itemType: 'sauce' as const }), [base]);
     const dressing = useMemo(() => ({ ...base, itemType: 'dressing' as const }), [base]);
     const frozen = useMemo(() => ({ ...base, itemType: 'frozen_meal' as const }), [base]);
+    const dessert = useMemo(() => ({ ...base, itemType: 'dessert' as const }), [base]);
     const reads = {
         meals: useAdminMealPageQuery(base, 1, enabled, 1),
         product: useProductPageQuery(product, 1, enabled, 1),
         sauce: useProductPageQuery(sauce, 1, enabled, 1),
         dressing: useProductPageQuery(dressing, 1, enabled, 1),
         frozen_meal: useProductPageQuery(frozen, 1, enabled, 1),
+        dessert: useProductPageQuery(dessert, 1, enabled, 1),
     };
     return {
         meals: reads.meals.data?.totalCount ?? null,
@@ -329,6 +334,7 @@ function useSectionCounts(
         sauce: reads.sauce.data?.totalCount ?? null,
         dressing: reads.dressing.data?.totalCount ?? null,
         frozen_meal: reads.frozen_meal.data?.totalCount ?? null,
+        dessert: reads.dessert.data?.totalCount ?? null,
     };
 }
 

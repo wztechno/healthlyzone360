@@ -137,7 +137,7 @@ final readonly class CatalogueItemReadiness
         // fact `no_active_variant` states, with a fix attached: with the selling
         // rule on it speaks for the four, and `no_active_variant` is reported
         // only where it would be alone — a product, or a run with the rule off.
-        $packKinds = [CatalogueItemType::Product, CatalogueItemType::Sauce, CatalogueItemType::Dressing];
+        $packKinds = [CatalogueItemType::Product, CatalogueItemType::Sauce, CatalogueItemType::Dressing, CatalogueItemType::Dessert];
 
         if ($applySellingRule && in_array($item->item_type->value, RecipeUsageRegistry::KINDS, true)) {
             $reasons = [...$reasons, ...$this->selling->reasons($item)];
@@ -149,12 +149,12 @@ final readonly class CatalogueItemReadiness
             ];
         }
 
-        $labelledKinds = [CatalogueItemType::Meal, CatalogueItemType::Sauce, CatalogueItemType::Dressing];
+        $labelledKinds = [CatalogueItemType::Meal, CatalogueItemType::Sauce, CatalogueItemType::Dressing, CatalogueItemType::Dessert];
 
         if (in_array($item->item_type, $labelledKinds, true) && ! $this->hasAllergenBasis($item)) {
             $reasons[] = [
                 'code' => 'no_allergen_basis',
-                'detail' => 'A meal, sauce or dressing must link a recipe with a published version, list its own ingredients, or be exactly one ingredient. An item that can answer none of these cannot say what is in it, and silence is not a statement of absence.',
+                'detail' => 'A meal, sauce, dressing or dessert must link a recipe with a published version, list its own ingredients, or be exactly one ingredient. An item that can answer none of these cannot say what is in it, and silence is not a statement of absence.',
                 'context' => [],
             ];
         }

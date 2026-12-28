@@ -8,10 +8,13 @@ use Healthy360\Audit\Services\AuditRecorder;
 use Healthy360\Ingredients\Allergens\AllergenReferenceService;
 use Healthy360\Ingredients\Assistant\IngredientAssistService;
 use Healthy360\Ingredients\Contracts\IngredientUsageRegistry;
+use Healthy360\Ingredients\Enums\AllergenMarketScope;
+use Healthy360\Ingredients\Enums\AllergenVerificationStatus;
 use Healthy360\Ingredients\Enums\AvailabilityTier;
 use Healthy360\Ingredients\Enums\IngredientStatus;
 use Healthy360\Ingredients\Enums\IngredientVerificationStatus;
 use Healthy360\Ingredients\Exceptions\PlatformRowImmutable;
+use Healthy360\Ingredients\Http\Requests\StoreIngredientRequest;
 use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Ingredients\Models\IngredientAlias;
 use Healthy360\Ingredients\Models\IngredientAllergen;
@@ -111,28 +114,38 @@ final readonly class IngredientCatalogueService
      *     nutrition_reference_confirmed?: bool,
      *     allergen_reference_token?: string,
      *     allergen_reference_confirmed?: bool,
-     *     nutrition_pending?: bool,
-     *     nutrition_suggestion?: string,
-     *     nutrition_suggestion_hash?: string
+     *     nutrition_typed?: array<string, float|int|string>,
+     *     allergens?: list<array{allergen_code: string, containment: string}>,
+     *     confirm_no_allergens?: bool
      * }  $attributes
+     *
+     * A food row is never created without its nutrition and an allergen answer (2026-12-28):
+     * the recipes built on it would otherwise carry the gap. Packaging has neither.
      */
     public function createPublic(array $attributes): Ingredient
     {
         $organisationId = $this->requireOrganisation();
-        $pending = filter_var($attributes['nutrition_pending'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $isPackaging = in_array($attributes['ingredient_category_id'] ?? null, $this->packaging->categoryIds(), true);
         $this->assertReferenceGate($attributes, null);
-        $facts = $pending ? ['pending_nutrition' => $this->pendingNutrition($attributes)] : $this->resolveReferenceAttributes($attributes);
+        $this->assertAllergenAnswer($attributes, $isPackaging);
+        $facts = $this->resolveReferenceAttributes($attributes);
         $allergenReference = isset($attributes['allergen_reference_token']) ? $this->allergenReferences->resolve($attributes['allergen_reference_token']) : null;
 
-        return DB::transaction(function () use ($facts, $attributes, $allergenReference, $pending, $organisationId): Ingredient {
-            if ($pending) {
-                $this->assertNoExistingMatch($attributes['name_en'], $organisationId);
-            } elseif (! in_array($attributes['ingredient_category_id'] ?? null, $this->packaging->categoryIds(), true)) {
+        return DB::transaction(function () use ($facts, $attributes, $allergenReference, $isPackaging, $organisationId): Ingredient {
+            if (! $isPackaging) {
                 $this->assertNameIsFree($attributes['name_en'], $organisationId);
             }
             $ingredient = $this->create($facts + $attributes);
             if ($allergenReference !== null) {
                 $ingredient = $this->allergenMappings->importReference($ingredient, $this->allergenMappings->reviewToken($ingredient), $allergenReference);
+            } elseif (! $isPackaging) {
+                // Said by the person creating it, so it stands as checked; an empty set is "none".
+                $this->allergenMappings->replace($ingredient, AllergenMarketScope::All, array_map(static fn (array $entry): array => [
+                    'allergen_code' => $entry['allergen_code'],
+                    'containment' => $entry['containment'],
+                    'verification_status' => AllergenVerificationStatus::Verified->value,
+                ], $attributes['allergens'] ?? []));
+                $ingredient->refresh();
             }
 
             return $ingredient;
@@ -143,7 +156,7 @@ final readonly class IngredientCatalogueService
     public function updatePublic(Ingredient $ingredient, array $attributes, int $expectedLockVersion, bool $fresh = false): Ingredient
     {
         $this->assertWritable($ingredient);
-        if (array_key_exists('nutrition_reference', $attributes)) {
+        if (array_key_exists('nutrition_reference', $attributes) || isset($attributes['nutrition_typed'])) {
             $this->assertNutritionNotDerived($ingredient, ['nutrition_per_100g' => []]);
         }
         $this->assertReferenceGate($attributes, $ingredient);
@@ -179,64 +192,40 @@ final readonly class IngredientCatalogueService
             $category = $attributes['ingredient_category_id'];
         }
         $isPackaging = in_array($category, $this->packaging->categoryIds(), true);
-        // A quick add owes its reference rather than carrying one: food may go ahead, packaging may not.
         $hasReference = array_key_exists($resolved ? 'nutrition_source' : 'nutrition_reference', $attributes)
-            || filter_var($attributes['nutrition_pending'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            || isset($attributes['nutrition_typed']);
         if ($isPackaging && ($hasReference || array_key_exists('allergen_reference_token', $attributes))) {
             throw new ReferenceUnsuitable(['Packaging cannot carry a food nutrition reference.']);
         }
         $wasPackaging = $ingredient !== null && in_array($ingredient->ingredient_category_id, $this->packaging->categoryIds(), true);
         if (! $isPackaging && ($ingredient === null || $wasPackaging) && ! $hasReference) {
-            throw new ReferenceUnsuitable(['Select a suitable nutrition reference for this food ingredient.']);
+            throw new ReferenceUnsuitable(['Select a suitable nutrition reference for this food ingredient, or type its figures.']);
         }
     }
 
     /**
-     * The marker a quick add lands with: the assistant's USDA pick, re-fetched and checked here so
-     * the client's word is never stored, or null when there was none or it no longer checks out.
-     * It is only ever shown — the figures arrive when the cook confirms a reference.
-     *
      * @param  array<string, mixed>  $attributes
-     * @return array{suggestion: array<string, mixed>|null}
-     */
-    private function pendingNutrition(array $attributes): array
-    {
-        if (! isset($attributes['nutrition_suggestion'])) {
-            return ['suggestion' => null];
-        }
-
-        try {
-            $reference = $this->references->suggestion((string) $attributes['nutrition_suggestion'], (string) ($attributes['nutrition_suggestion_hash'] ?? ''));
-        } catch (ApiException) {
-            // A changed, unsuitable or unreachable pick is no suggestion; the row still owes one.
-            return ['suggestion' => null];
-        }
-
-        return ['suggestion' => $reference->candidate];
-    }
-
-    /**
-     * A quick add never creates a second row for a name the kitchen already sees — its English
-     * name, Arabic name or alias. Serialised per name, so two Adds racing cannot both pass.
      *
-     * @throws ApiException
+     * @throws ValidationException
      */
-    private function assertNoExistingMatch(string $nameEn, string $organisationId): void
+    private function assertAllergenAnswer(array $attributes, bool $isPackaging): void
     {
-        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['ingredient-quick-add:'.$organisationId.':'.IngredientAlias::normalise($nameEn)]);
-        $existing = $this->assistant->existingMatches($nameEn);
+        $answered = isset($attributes['allergen_reference_token'])
+            || ($attributes['allergens'] ?? []) !== []
+            || filter_var($attributes['confirm_no_allergens'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-        if ($existing->isNotEmpty()) {
-            throw new ApiException(ErrorCode::ResourceConflict, 'An ingredient with this name already exists.', [
-                'existing_matches' => $existing->map(fn (Ingredient $row): array => $this->assistant->reference($row))->values()->all(),
-            ]);
+        if ($isPackaging === $answered) {
+            throw ValidationException::withMessages(['allergens' => [
+                $isPackaging ? 'Packaging carries no allergens.' : 'Say which allergens this ingredient contains, or that it contains none.',
+            ]]);
         }
     }
 
     /**
      * Two food ingredients never share a name. A name the kitchen already sees — its own row or a
      * shared-library row it has not copied, by English name, Arabic name or alias — is refused on
-     * the name field, on create and on rename. Serialised per name, like the quick add's check.
+     * the name field, on create and on rename. Serialised per
+     * name, so two creates racing cannot both pass.
      *
      * @throws ValidationException
      */
@@ -261,6 +250,10 @@ final readonly class IngredientCatalogueService
      */
     private function resolveReferenceAttributes(array $attributes, bool $fresh = false): array
     {
+        if (isset($attributes['nutrition_typed'])) {
+            // A declaration, not an estimate, and no source to cite.
+            return ['nutrition_per_100g' => StoreIngredientRequest::typedNutrition($attributes['nutrition_typed'])];
+        }
         if (! array_key_exists('nutrition_reference', $attributes)) {
             return [];
         }
@@ -742,7 +735,7 @@ final readonly class IngredientCatalogueService
         // A quick-added row stops owing its reference once a confirmed one lands, or once it is
         // re-filed as packaging, which never carries one.
         if ($ingredient->pending_nutrition !== null && (
-            is_array($changes['nutrition_source'] ?? null)
+            is_array($changes['nutrition_per_100g'] ?? null)
             || in_array($changes['ingredient_category_id'] ?? null, $this->packaging->categoryIds(), true)
         )) {
             $changes['pending_nutrition'] = null;

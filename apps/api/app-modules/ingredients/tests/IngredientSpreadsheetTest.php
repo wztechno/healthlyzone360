@@ -7,6 +7,7 @@ use Healthy360\Audit\Models\AuditLog;
 use Healthy360\Ingredients\Enums\IngredientStatus;
 use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Ingredients\Models\IngredientAlias;
+use Healthy360\Ingredients\Models\IngredientAllergen;
 use Healthy360\Ingredients\Models\IngredientCategory;
 use Healthy360\Ingredients\Services\IngredientSpreadsheetService;
 use Healthy360\Organisations\Database\Seeders\OrganisationTypeSeeder;
@@ -26,6 +27,11 @@ use Illuminate\Testing\TestResponse;
 | without stopping the rest.
 |
 */
+
+const SHEET_NUTRITION = [
+    'Energy (kcal/100 g)', 'Protein (g/100 g)', 'Carbohydrate (g/100 g)', 'Fat (g/100 g)',
+    'Fibre (g/100 g)', 'Sugars (g/100 g)', 'Saturates (g/100 g)', 'Sodium (mg/100 g)',
+];
 
 beforeEach(function (): void {
     $this->seed([ReferenceDataSeeder::class, OrganisationTypeSeeder::class, AccessControlSeeder::class]);
@@ -60,10 +66,13 @@ function ingredientSheetDownload(TestResponse $response): array
     return readXlsx($response->baseResponse->getFile()->getPathname());
 }
 
-it('creates a food row owing its nutrition reference, numbered ING-, audited per row and once for the import', function (): void {
+it('creates a food row with its nutrition and allergens, numbered ING-, audited per row and once for the import', function (): void {
+    RecipeWorld::allergen('milk');
+    RecipeWorld::allergen('sesame');
+
     $response = ingredientSheetImport($this->headers, [
-        ['Name (EN)', 'Unit', 'Unit price', 'Price currency'],
-        ['Sheet sumac', 'KG', 4.5, 'usd'],
+        ['Name (EN)', 'Unit', 'Unit price', 'Price currency', ...SHEET_NUTRITION, 'Allergens'],
+        ['Sheet sumac', 'KG', 4.5, 'usd', 300, 4, 60, 11, 30, 0, 2, 40, 'milk, SESAME (may contain)'],
     ])->assertOk()
         ->assertJsonPath('data.created', 1)
         ->assertJsonPath('data.failed', 0)
@@ -74,7 +83,11 @@ it('creates a food row owing its nutrition reference, numbered ING-, audited per
 
     $created = Ingredient::withoutTenancy()->where('name_en', 'Sheet sumac')->sole();
 
-    expect($created->pending_nutrition)->not->toBeNull()
+    expect($created->pending_nutrition)->toBeNull()
+        ->and(array_column($created->nutrition_per_100g['amounts'], 'value', 'nutrient_id'))->toMatchArray(['energy' => 300, 'sugars' => 0, 'sodium' => 40])
+        ->and($created->nutrition_estimated)->toBeFalse()
+        ->and(IngredientAllergen::withoutTenancy()->where('ingredient_id', $created->id)->orderBy('allergen_code')->get()->map(fn (IngredientAllergen $row): string => $row->allergen_code.':'.$row->containment->value)->all())
+        ->toBe(['milk:contains', 'sesame:may_contain'])
         ->and($created->source_ref)->toBe($response->json('data.rows.0.reference'))
         ->and($created->default_unit_id)->toBe(RecipeWorld::unit('kg'))
         ->and($created->unit_price_amount)->toBe('4.500000')
@@ -84,6 +97,38 @@ it('creates a food row owing its nutrition reference, numbered ING-, audited per
     $summary = AuditLog::query()->where('action', 'catalogue.ingredients_imported')->sole();
 
     expect($summary->metadata)->toMatchArray(['row_count' => 1, 'created' => 1, 'updated' => 0, 'failed' => 0]);
+});
+
+it('refuses a new food row without its nutrition or its allergens, naming what is missing', function (): void {
+    $figures = [300, 4, 60, 11, 30, 0, 2, 40];
+
+    $rows = ingredientSheetImport($this->headers, [
+        ['Name (EN)', 'Unit', ...SHEET_NUTRITION, 'Allergens'],
+        ['Sheet no facts', 'kg', null, null, null, null, null, null, null, null, 'none'],
+        ['Sheet no fat', 'kg', 300, 4, 60, null, 30, 0, 2, 40, 'none'],
+        ['Sheet no answer', 'kg', ...[...$figures, null]],
+        ['Sheet typo', 'kg', ...[...$figures, 'mlik']],
+        ['Sheet clear', 'kg', ...[...$figures, 'None']],
+    ])->assertOk()->assertJsonPath('data.failed', 4)->assertJsonPath('data.created', 1)->json('data.rows');
+
+    expect($rows[0]['message'])->toContain('Energy (kcal/100 g)')
+        ->and($rows[1]['message'])->toContain('Fat (g/100 g)')->not->toContain('Energy')
+        ->and($rows[2]['message'])->toContain('Allergens is missing')
+        ->and($rows[3]['message'])->toContain('mlik')
+        ->and(Ingredient::withoutTenancy()->where('name_en', 'Sheet clear')->sole()->verification_status->value)->toBe('verified');
+});
+
+it('writes changed figures on an existing row as typed, and leaves unchanged ones alone', function (): void {
+    $row = ingredientSheetIngredient($this->a, ['name_en' => 'Sheet oats', 'source_ref' => 'ING-020']);
+    $import = fn (array $figures): TestResponse => ingredientSheetImport($this->headers, [
+        ['Reference', 'Name (EN)', ...SHEET_NUTRITION], ['ING-020', 'Sheet oats', ...$figures],
+    ])->assertOk();
+
+    $import([389, 17, 66, 7, 11, 0, 1, 2])->assertJsonPath('data.updated', 1);
+    $import([389, 17, 66, 7, 11, 0, 1, 2])->assertJsonPath('data.unchanged', 1);
+    $import([390, null, null, null, null, null, null, null])->assertJsonPath('data.failed', 1);
+
+    expect(array_column($row->refresh()->nutrition_per_100g['amounts'], 'value', 'nutrient_id')['energy'])->toEqual(389);
 });
 
 it('creates packaging in the PKG- series without a pending-nutrition marker', function (): void {
@@ -270,7 +315,7 @@ it('re-imports its own export as all unchanged, without moving a lock version', 
         ->and($byName['Sheet freekeh'][9])->toBe('3.125')
         ->and($byName['Sheet freekeh'][19])->toBe('yes')
         ->and($byName['Sheet freekeh'][21])->toBe('=SUM(A1)')
-        ->and($byName['Sheet yoghurt'][24])->toBe('milk');
+        ->and($byName['Sheet yoghurt'][30])->toBe('milk');
 
     $copy = (string) tempnam(sys_get_temp_dir(), 'h360-test-roundtrip-');
     copy($export->baseResponse->getFile()->getPathname(), $copy);

@@ -33,6 +33,7 @@ final readonly class AllergenAssessment
         CatalogueItemType::Sauce,
         CatalogueItemType::Dressing,
         CatalogueItemType::FrozenMeal,
+        CatalogueItemType::Dessert,
     ];
 
     public function __construct(

@@ -1,6 +1,21 @@
 import { isValidationFailure } from '@healthy360/api-client/contracts';
 import type { ChannelAvailability } from '@healthy360/api-client/contracts';
-import { Badge, Button, Callout, Cascade, Dialog, ErrorState, FormIssueScope, FormSkeleton, Icon, IssueTrayFrame, Stack, Text, useIssueTrayController, useToast } from '@healthy360/design-system';
+import {
+    Badge,
+    Button,
+    Callout,
+    Cascade,
+    Dialog,
+    ErrorState,
+    FormIssueScope,
+    FormSkeleton,
+    Icon,
+    IssueTrayFrame,
+    Stack,
+    Text,
+    useIssueTrayController,
+    useToast,
+} from '@healthy360/design-system';
 import type { FormIssueItem, IssueCardItem, IssueTrayContent } from '@healthy360/design-system';
 import { PriceListId } from '@healthy360/domain-types';
 import { useFormatter, useLocale } from '@healthy360/i18n';
@@ -162,11 +177,11 @@ function PriceListEditor({ priceList, returnTo }: PriceListEditScreenProps) {
 
     const record = usePriceListQuery(parsed);
     /*
-     * The catalogue, asked for only once the list itself has arrived. The six reads are the
+     * The catalogue, asked for only once the list itself has arrived. The seven reads are the
      * heaviest on the page and only name the rows and fill the picker; sent alongside the list they
      * took the server's workers first and the page sat on its skeleton behind them.
      *
-     * Sauces, dressings and frozen meals are priced as products — same packs, same pricing — but
+     * Sauces, dressings, frozen meals and desserts are priced as products — same packs, same pricing — but
      * each is its own item type on the wire, so each is listed on its own.
      */
     const catalogueWanted = record.data !== undefined;
@@ -174,13 +189,14 @@ function PriceListEditor({ priceList, returnTo }: PriceListEditScreenProps) {
     const sauces = useProductsQuery({ limit: 100, itemType: 'sauce' }, catalogueWanted);
     const dressings = useProductsQuery({ limit: 100, itemType: 'dressing' }, catalogueWanted);
     const frozenMeals = useProductsQuery({ limit: 100, itemType: 'frozen_meal' }, catalogueWanted);
+    const desserts = useProductsQuery({ limit: 100, itemType: 'dessert' }, catalogueWanted);
     const meals = useAdminMealsQuery({ limit: 100 }, catalogueWanted);
     const plans = useAdminPlansQuery({ limit: 100 }, catalogueWanted);
     // The listing has no configurations, and a plan is priced per configuration — see below.
     const planRecords = useAdminPlansByIds(
         useMemo(() => plansFromPages(plans.data?.pages).map((row) => row.id), [plans.data]),
     );
-    const catalogueReads = [products, sauces, dressings, frozenMeals, meals, plans];
+    const catalogueReads = [products, sauces, dressings, frozenMeals, desserts, meals, plans];
     const catalogueResolving = catalogueReads.some((read) => read.isPending);
 
     const save = useSetPriceListEntriesMutation();
@@ -285,13 +301,14 @@ function PriceListEditor({ priceList, returnTo }: PriceListEditScreenProps) {
         const soldHere = (availability: readonly ChannelAvailability[]) =>
             availability.some((row) => row.isAvailable && channels.includes(row.channel));
 
-        // One row per article however many of the four reads returned it.
+        // One row per article however many of the reads returned it.
         const productRows = new Map(
             [
                 ...productsFromPages(products.data?.pages),
                 ...productsFromPages(sauces.data?.pages),
                 ...productsFromPages(dressings.data?.pages),
                 ...productsFromPages(frozenMeals.data?.pages),
+                ...productsFromPages(desserts.data?.pages),
             ].map((row) => [String(row.id), row]),
         );
         const productOptions = [...productRows.values()]
@@ -374,6 +391,7 @@ function PriceListEditor({ priceList, returnTo }: PriceListEditScreenProps) {
         sauces.data,
         dressings.data,
         frozenMeals.data,
+        desserts.data,
         meals.data,
         plans.data,
         planRecords,

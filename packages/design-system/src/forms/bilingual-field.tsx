@@ -202,7 +202,7 @@ export interface BilingualFieldProps extends GridSpanProps {
      * pair of 280px boxes under a 900px panel reads as a form that failed to load rather than as a
      * restrained one. Nothing else on the page stretches, and no other editor opts in.
      */
-    readonly layout?: 'stacked' | 'row' | 'fill' | undefined;
+    readonly layout?: 'stacked' | 'row' | 'wide' | 'fill' | undefined;
     /**
      * `fill` only: both halves keep their accessible names and draw no label — for a pair that sits
      * under a table's column header (the delivery window table).
@@ -218,6 +218,8 @@ export interface BilingualFieldProps extends GridSpanProps {
     readonly onEnglishBlur?: (() => void) | undefined;
     /** A mark beside the Arabic label — `AiMark` while the box holds the assistant's translation. */
     readonly arabicAside?: ReactNode;
+    /** The same beside the English label. */
+    readonly englishAside?: ReactNode;
     readonly testID: string;
 }
 
@@ -236,6 +238,7 @@ export function BilingualField({
     placeholder,
     onEnglishBlur,
     arabicAside,
+    englishAside,
     testID,
 }: BilingualFieldProps) {
     const { t } = useTranslation();
@@ -245,7 +248,9 @@ export function BilingualField({
     };
     // The English copied across is not a translation, and publication treats it the same way.
     const arabicMissing = value.ar.trim() === '' || value.ar.trim() === value.en.trim();
-    const row = layout === 'row';
+    // `wide` is `row` with both halves growing to fill the card.
+    const row = layout === 'row' || layout === 'wide';
+    const half = layout === 'wide' ? 'z-auto min-w-[240px] flex-1' : 'w-field';
 
     if (layout === 'fill') {
         return (
@@ -267,6 +272,7 @@ export function BilingualField({
                             onChange({ ...value, en: next });
                         }}
                         direction="ltr"
+                        labelAside={englishAside}
                         onBlur={onEnglishBlur}
                         {...hintFor('en')}
                         required={requiredEnglish}
@@ -309,7 +315,7 @@ export function BilingualField({
              * and no second opinion about how many fit.
              */
             <View testID={testID} className="flex-row flex-wrap gap-base">
-                <View className="w-field">
+                <View className={half}>
                     <BilingualHalf
                         testID={`${testID}-en`}
                         label={t('designSystem:bilingual.englishShort', { field: fieldLabel })}
@@ -318,6 +324,7 @@ export function BilingualField({
                             onChange({ ...value, en: next });
                         }}
                         direction="ltr"
+                        labelAside={englishAside}
                         onBlur={onEnglishBlur}
                         {...hintFor('en')}
                         required={requiredEnglish}
@@ -326,7 +333,7 @@ export function BilingualField({
                         {...(englishError === undefined ? {} : { error: englishError })}
                     />
                 </View>
-                <View className="w-field">
+                <View className={half}>
                     <BilingualHalf
                         testID={`${testID}-ar`}
                         label={t('designSystem:bilingual.arabicShort', { field: fieldLabel })}
@@ -357,6 +364,7 @@ export function BilingualField({
                     onChange({ ...value, en: next });
                 }}
                 direction="ltr"
+                labelAside={englishAside}
                 onBlur={onEnglishBlur}
                 {...hintFor('en')}
                 required={requiredEnglish}

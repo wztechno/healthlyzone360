@@ -31,15 +31,16 @@ class ReplaceRecipeStepsRequest extends FormRequest
             'steps.*.instruction_en' => ['required', 'string', 'max:4000'],
             'steps.*.instruction_ar' => ['nullable', 'string', 'max:4000'],
             'steps.*.minutes' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'steps.*.photo_id' => ['nullable', 'uuid'],
         ];
     }
 
     /**
-     * @return list<array{instruction_en: string, instruction_ar?: string|null, minutes?: int|null}>
+     * @return list<array{instruction_en: string, instruction_ar?: string|null, minutes?: int|null, photo_id?: string|null}>
      */
     public function steps(): array
     {
-        /** @var list<array{instruction_en: string, instruction_ar?: string|null, minutes?: int|null}> $steps */
+        /** @var list<array{instruction_en: string, instruction_ar?: string|null, minutes?: int|null, photo_id?: string|null}> $steps */
         $steps = $this->validated('steps') ?? [];
 
         return $steps;

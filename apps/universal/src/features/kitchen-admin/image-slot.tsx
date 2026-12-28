@@ -46,6 +46,8 @@ export interface ImageSlotProps {
     readonly disabled?: boolean | undefined;
     /** The slot's side. 168 unless a form draws a smaller one. */
     readonly size?: number | undefined;
+    /** The word in the empty slot. "Image" unless the slot is about something narrower. */
+    readonly label?: string | undefined;
     readonly testID: string;
 }
 
@@ -58,6 +60,7 @@ export function ImageSlot({
     onChange,
     disabled = false,
     size = SLOT_SIZE,
+    label,
     testID,
 }: ImageSlotProps) {
     const { t } = useTranslation();
@@ -148,7 +151,7 @@ export function ImageSlot({
                             <Icon name="plus" size="sm" className="text-content-on-brand-subtle" />
                         </View>
                         <RNText className="text-role-caption text-content-secondary">
-                            {t('kitchen:forms.image')}
+                            {label ?? t('kitchen:forms.image')}
                         </RNText>
                     </>
                 )}

@@ -833,16 +833,33 @@ export type IngredientAdminSort =
  */
 export type IngredientReferenceSeries = 'ING-' | 'PKG-';
 
+/** The eight per-100 g figures typed by hand: kcal, grams, and milligrams of sodium. 0 is an answer. */
+export interface TypedNutrition {
+    readonly energy: number;
+    readonly protein: number;
+    readonly carbohydrate: number;
+    readonly fat: number;
+    readonly fibre: number;
+    readonly sugars: number;
+    readonly saturatedFat: number;
+    readonly sodium: number;
+}
+
 export interface CreateIngredientRequest {
     readonly allergenReference?: AllergenReferenceSelection | undefined;
     readonly nutritionReference?: NutritionReferenceSelection | undefined;
+    /** The figures typed by hand, in place of {@link nutritionReference}. Food needs one of the two. */
+    readonly nutritionTyped?: TypedNutrition | undefined;
     /**
-     * The recipe editor's quick add, in place of {@link nutritionReference}: the row is created
-     * owing its reference, with the assistant's pick kept as an unconfirmed suggestion. A name the
-     * kitchen already has answers 409 with the existing rows rather than creating a second one.
+     * The allergens answered by hand, in place of {@link allergenReference}: `[]` says "none".
+     * Food needs one of the two; packaging takes neither.
      */
-    readonly nutritionPending?:
-        { readonly suggestion: Omit<NutritionReferenceSelection, 'confirmed'> | null } | undefined;
+    readonly allergens?:
+        | readonly {
+              readonly allergenCode: string;
+              readonly containment: AllergenContainment;
+          }[]
+        | undefined;
     readonly name: LocalisedText;
     readonly categoryCode: string;
     /** Must be a child of `categoryCode`; the server refuses a leaf from another branch. */
@@ -870,6 +887,7 @@ export interface CreateIngredientRequest {
 
 export interface UpdateIngredientRequest extends LockedRequest {
     readonly nutritionReference?: NutritionReferenceSelection | undefined;
+    readonly nutritionTyped?: TypedNutrition | undefined;
     readonly name?: LocalisedText | undefined;
     readonly categoryCode?: string | undefined;
     /** `null` files the ingredient at the top level. Must be a child of the effective category. */
@@ -1003,6 +1021,9 @@ export interface RecipeStepAdmin {
     readonly index: number;
     readonly instruction: LocalisedText;
     readonly minutes: number | null;
+    /** The step's own photo, and where to read it. Both null when it has none. */
+    readonly photoId?: string | null | undefined;
+    readonly photoUrl?: string | null | undefined;
 }
 
 /** Where a version's allergen label came from. */
@@ -1095,14 +1116,43 @@ export interface RecipeVersionAdmin {
  * What a recipe is, to the person reading the recipe book: the kind of thing it is sold as.
  *
  * Derived on the server from the catalogue items whose `recipe_id` names the recipe — never
- * stored, so it cannot drift from the items. `preparation` is the kind of a recipe nothing sells:
- * a marination, a patty, a component another recipe uses.
+ * stored, so it cannot drift from the items. A recipe nothing sells is the kind somebody filed it
+ * under ({@link RecipeAdminSummary.filedKind}). `preparation` is only the wire's word: on a row, a
+ * recipe nothing sells and nobody filed; as a filter, every recipe nothing sells. It is never
+ * offered as a category.
  */
-export const RECIPE_KINDS = ['meal', 'sauce', 'dressing', 'frozen_meal', 'preparation'] as const;
+export const RECIPE_KINDS = [
+    'meal',
+    'sauce',
+    'dressing',
+    'frozen_meal',
+    'dessert',
+    'preparation',
+] as const;
 export type RecipeKind = (typeof RECIPE_KINDS)[number];
+
+/** The categories a recipe can be filed under and sold as. */
+export const RECIPE_SELLER_KINDS = ['meal', 'sauce', 'dressing', 'frozen_meal', 'dessert'] as const;
 
 /** The cooked catalogue kinds — every {@link RecipeKind} but `preparation`, which sells nothing. */
 export type RecipeSellerKind = Exclude<RecipeKind, 'preparation'>;
+
+/** The packaged kinds the product endpoints list: they share packs, pricing and publication. */
+export type ProductItemType = 'product' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert';
+
+export interface RecipeAssistRequest {
+    readonly nameEn: string;
+    /** English names of what is already on the recipe, so the description names only those. */
+    readonly ingredients: readonly string[];
+}
+
+/** What the assistant wrote for a recipe; `null` where it was unsure. Never a price. */
+export interface RecipeAssistSuggestion {
+    readonly nameAr: string | null;
+    readonly category: RecipeSellerKind | null;
+    readonly descriptionEn: string | null;
+    readonly descriptionAr: string | null;
+}
 
 export function isRecipeKind(value: unknown): value is RecipeKind {
     return typeof value === 'string' && (RECIPE_KINDS as readonly string[]).includes(value);
@@ -1243,11 +1293,13 @@ export interface RecipeAdminSummary {
      */
     readonly soldAs?: readonly RecipeSoldAs[] | undefined;
     /**
-     * The distinct kinds of those items, in the same order; `['preparation']` when nothing sells
-     * the recipe. A recipe sold as a meal and as a sauce lists both, and the `kind` filter matches
+     * The distinct kinds of those items, in the same order; when nothing sells the recipe, what it
+     * is filed under, or `['preparation']` when nobody has said. A recipe sold as a meal and as a sauce lists both, and the `kind` filter matches
      * it under either — what the row prints is what the filter matches. Absent with `soldAs`.
      */
     readonly kinds?: readonly RecipeKind[] | undefined;
+    /** What it is filed under while nothing sells it. `null` when nobody has said. */
+    readonly filedKind?: RecipeSellerKind | null | undefined;
 }
 
 export interface RecipeAdmin extends RecipeAdminSummary {
@@ -1354,6 +1406,11 @@ export interface RecipeLineCost {
     /** Null is an unpriced line. Never a zero: a zero is a measurement. */
     readonly unitCost: CostAmount | null;
     readonly lineCost: CostAmount | null;
+    /**
+     * What one unit cost the week before, on a draft preview: weekly average prices, so it is only
+     * there for a line costed from one. `null` when there is no earlier week.
+     */
+    readonly previousUnitCost?: CostAmount | null | undefined;
     /**
      * Where a production line's cost came from on a draft preview; `null` on an uncosted line, on a
      * saved sheet and on packaging lines. `ingredient_fallback` on a preparation means its recipe
@@ -1511,7 +1568,7 @@ export interface TechnicalSheetAdmin {
  * different sheets and quoted by different handles, so they number separately. A client names the
  * series; the number in it is always the server's.
  */
-export type ReferenceSeries = 'ING-' | 'PKG-' | 'RC-' | 'SAC-' | 'DRS-' | 'FRZ-';
+export type ReferenceSeries = 'ING-' | 'PKG-' | 'RC-' | 'SAC-' | 'DRS-' | 'DST-' | 'FRZ-';
 
 /*
  * Where each series is counted, which is the table its existing handles are in: `ING-` among the
@@ -1537,10 +1594,12 @@ export interface CreateRecipeRequest {
     /** See {@link RecipeAdmin.shelfLifeDays}. Omitted leaves it unset. */
     readonly shelfLifeDays?: number | undefined;
     /**
-     * Create it as a preparation: the server makes the recipe's own ingredient twin so other
-     * recipes can use it as a line. Leave it off for a sold kind, whose listing brings the twin.
+     * It is only used in other recipes: the server makes the recipe's own ingredient twin so they
+     * can name it on a line. Leave it off for a sold recipe, whose listing brings the twin.
      */
     readonly producesIngredient?: boolean | undefined;
+    /** See {@link RecipeAdminSummary.filedKind}. */
+    readonly filedKind?: RecipeSellerKind | undefined;
 }
 
 export interface UpdateRecipeRequest extends LockedRequest {
@@ -1566,6 +1625,9 @@ export interface UpdateRecipeRequest extends LockedRequest {
      * against a published recipe.
      */
     readonly shelfLifeDays?: number | null | undefined;
+    /** `true` gives a recipe with no ingredient twin its own. Never takes one away. */
+    readonly producesIngredient?: boolean | undefined;
+    readonly filedKind?: RecipeSellerKind | null | undefined;
 }
 
 /** A line as a caller writes it. Costs and names are derived server-side, never client-supplied. */
@@ -1584,6 +1646,14 @@ export interface SetRecipeLinesRequest extends LockedRequest {
 export interface RecipeStepInput {
     readonly instruction: LocalisedText;
     readonly minutes?: number | null | undefined;
+    /** The id {@link KitchenAdminRepository.uploadRecipeStepPhoto} answered with. */
+    readonly photoId?: string | null | undefined;
+}
+
+/** A step's photo, uploaded before the step that names it is saved. */
+export interface RecipeStepPhoto {
+    readonly id: string;
+    readonly url: string;
 }
 
 export interface SetRecipeStepsRequest extends LockedRequest {
@@ -1723,7 +1793,7 @@ export interface ProductAdmin {
      * kitchen screens list each kind on its own page via
      * {@link ProductAdminFilter.itemType}.
      */
-    readonly itemType: 'product' | 'sauce' | 'dressing' | 'frozen_meal';
+    readonly itemType: ProductItemType;
     /**
      * The kitchen's own handle — `SAC-001`, `DRS-019`, `RSL-055`.
      *
@@ -1804,7 +1874,7 @@ export interface ProductAdminFilter extends CursorPageRequest, OffsetPageRequest
     readonly categoryId?: string | undefined;
     readonly channels?: readonly SalesChannel[] | undefined;
     /** Which packaged kind to list. Defaults to `product`. */
-    readonly itemType?: 'product' | 'sauce' | 'dressing' | 'frozen_meal' | undefined;
+    readonly itemType?: ProductItemType | undefined;
     /**
      * `true` lists only the items no recipe sells (HA-44) — the imported listings the recipe book
      * has no row for, so they can be found and given a formulation.
@@ -1814,7 +1884,7 @@ export interface ProductAdminFilter extends CursorPageRequest, OffsetPageRequest
 
 export interface CreateProductRequest {
     /** Defaults to `product`; the sauces and dressings screens pass their own. */
-    readonly itemType?: 'product' | 'sauce' | 'dressing' | 'frozen_meal' | undefined;
+    readonly itemType?: ProductItemType | undefined;
     readonly name: LocalisedText;
     readonly description: LocalisedText;
     readonly categoryCode: string;
@@ -1954,6 +2024,13 @@ export interface ItemPack {
         readonly home: ItemPackPrice | null;
         readonly business: ItemPackPrice | null;
     };
+    /**
+     * The margin each price is worked out from, in percent; `null` is a fixed price. The server
+     * writes the price again whenever the cost moves. Beside a `null` price it waits for a cost.
+     */
+    readonly margins: { readonly home: number | null; readonly business: number | null };
+    /** Where this pack is offered today. */
+    readonly sellsIn: readonly PackPlace[];
 }
 
 /** An item's packs. A place is `null` when the kitchen has nowhere to sell there. */
@@ -1976,6 +2053,11 @@ export interface SetItemPack {
     readonly components: readonly ItemPackComponent[];
     /** Minor units; `null` is not sold there. */
     readonly prices: { readonly home: number | null; readonly business: number | null };
+    /** Percent; `null` or absent is a fixed price. */
+    readonly margins?:
+        { readonly home: number | null; readonly business: number | null } | undefined;
+    /** Absent sells in every ticked place. */
+    readonly sellsIn?: readonly PackPlace[] | undefined;
 }
 
 /** The complete set: an active pack left out is archived. `lockVersion` is the item's. */
@@ -2546,6 +2628,8 @@ export interface KitchenAdminRepository {
     ): Promise<IngredientAdmin>;
     searchNutritionReferences(query: string): Promise<readonly NutritionReferenceCandidate[]>;
     assistIngredient(nameEn: string): Promise<IngredientAssistSuggestion>;
+    /** The words of a recipe from its English name. Writes nothing; `null` when it did not answer. */
+    assistRecipe(request: RecipeAssistRequest): Promise<RecipeAssistSuggestion | null>;
     /** The assistant's diets for a saved ingredient. Writes nothing; `null` when it did not answer. */
     assistIngredientDiets(ingredientId: IngredientId): Promise<readonly IngredientDiet[] | null>;
     confirmIngredientAllergens(
@@ -2682,6 +2766,8 @@ export interface KitchenAdminRepository {
     updateRecipe(recipeId: RecipeId, request: UpdateRecipeRequest): Promise<RecipeAdmin>;
     setRecipeLines(recipeId: RecipeId, request: SetRecipeLinesRequest): Promise<RecipeAdmin>;
     setRecipeSteps(recipeId: RecipeId, request: SetRecipeStepsRequest): Promise<RecipeAdmin>;
+    /** Uploads a cooking step's photo. It belongs to no step until one is saved naming its id. */
+    uploadRecipeStepPhoto(photo: Blob, fileName: string): Promise<RecipeStepPhoto>;
     /**
      * Replaces the packaging set. The costed view of it is the technical sheet, behind the costs
      * permission; this returns the stored rows with their computed quantities.

@@ -189,6 +189,7 @@ export const DRAWN_ICON_FALLBACKS = {
     droplet: 'device',
     salad: 'device',
     snowflake: 'device',
+    cakeSlice: 'device',
     wheatOff: 'warning',
     fileText: 'menu',
     calendarRange: 'calendar',

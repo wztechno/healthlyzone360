@@ -1,6 +1,11 @@
 import { missingLast } from '@healthy360/design-system';
 import { ProductId } from '@healthy360/domain-types';
-import type { ApiFailure, ProductAdmin, PublishableStatus } from '@healthy360/api-client/contracts';
+import type {
+    ApiFailure,
+    ProductAdmin,
+    ProductItemType,
+    PublishableStatus,
+} from '@healthy360/api-client/contracts';
 import { useLocale } from '@healthy360/i18n';
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
@@ -72,7 +77,7 @@ function useProductById(id: string | null) {
 /** Frozen empty, so "no rows yet" keeps one identity across renders. */
 const NO_ROWS: readonly ProductAdmin[] = [];
 
-export type ProductItemType = 'product' | 'sauce' | 'dressing' | 'frozen_meal';
+export type { ProductItemType };
 
 /**
  * The columns a header menu can order by.

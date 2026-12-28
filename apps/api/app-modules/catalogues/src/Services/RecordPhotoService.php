@@ -112,6 +112,33 @@ final class RecordPhotoService
         return $photoId === null ? null : route('media.photos.show', ['photo' => $photoId]);
     }
 
+    /** The link of a photo named by its own id — a cooking step carries the id, not the subject. */
+    public function linkTo(?string $photoId): ?string
+    {
+        return $photoId === null ? null : route('media.photos.show', ['photo' => $photoId]);
+    }
+
+    /**
+     * Which of `$photoIds` are this kitchen's own photos of `$subject`.
+     *
+     * @param  list<string>  $photoIds
+     * @return list<string>
+     */
+    public function ownedAmong(RecordPhotoSubject $subject, array $photoIds): array
+    {
+        if ($photoIds === []) {
+            return [];
+        }
+
+        return array_values(RecordPhoto::query()
+            ->where('organisation_id', $this->context->organisationId())
+            ->where('subject_type', $subject->value)
+            ->whereIn('id', $photoIds)
+            ->pluck('id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
+    }
+
     /** Whether the kitchen took this record's picture off, so it shows no stock picture either. */
     public function hidesStockPicture(RecordPhotoSubject $subject, string $subjectId): bool
     {

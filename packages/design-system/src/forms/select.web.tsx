@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, Text as RNText, TextInput, View } from 'react-native';
 
+import { addRowClass } from '../actions/add-row.tsx';
 import { useDensity } from '../hooks/use-density.tsx';
 import { Icon } from '../icons/icon.tsx';
 import { cx } from '../internal/class-names.ts';
@@ -108,7 +109,8 @@ export function Select<T extends string = string>({
 }: SelectProps<T>) {
     const { t } = useTranslation();
     const density = useDensity();
-    const pill = triggerKind === 'pill';
+    const addsRow = triggerKind === 'row';
+    const pill = triggerKind === 'pill' || addsRow;
     const areaLook = useAreaLook() === 'desk' ? 'card' : 'field';
     const look = pill ? 'card' : (lookProp ?? areaLook);
     const card = look === 'card';
@@ -319,6 +321,14 @@ export function Select<T extends string = string>({
                         )}
                     </>
                 )}
+                {card && option.trailing !== undefined ? (
+                    <RNText
+                        numberOfLines={1}
+                        className="shrink-0 text-role-caption tabular-nums text-content-secondary text-end"
+                    >
+                        {option.trailing}
+                    </RNText>
+                ) : null}
             </Pressable>
         );
     }
@@ -428,7 +438,7 @@ export function Select<T extends string = string>({
     const panelClassName = card
         ? cx(
               // A pill's card keeps its own width; a field's is the field's.
-              pill ? 'w-[320px]' : 'w-full',
+              addsRow ? 'w-[460px] max-w-full' : pill ? 'w-[320px]' : 'w-full',
               'max-h-[360px] overflow-hidden !rounded-xl !shadow-elevation-bar p-1.5',
           )
         : // `w-full` rather than a min-width: an anchored panel shrinks to its content by default,
@@ -467,7 +477,7 @@ export function Select<T extends string = string>({
         const narrowed = !action && options[0] !== undefined && value !== options[0].value;
         return (
             <View
-                className={cx('self-start', className)}
+                className={cx(addsRow ? 'w-full' : 'self-start', className)}
                 {...(testID === undefined ? {} : { testID })}
             >
                 {dropdown(({ triggerProps, toggle, open }) => {
@@ -488,14 +498,25 @@ export function Select<T extends string = string>({
                             focusable={!disabled}
                             disabled={disabled}
                             onPress={toggle}
-                            className={cx(
-                                'h-desk-toolbar flex-row items-center gap-1.5 rounded-full border pe-2.5 ps-3 web:transition-colors',
-                                lit
-                                    ? 'border-stroke bg-surface-brand-subtle'
-                                    : 'border-stroke-subtle bg-surface-raised hover:border-stroke hover:bg-surface-brand-subtle',
-                                disabled ? 'opacity-50' : null,
-                            )}
+                            className={
+                                addsRow
+                                    ? addRowClass(open, disabled)
+                                    : cx(
+                                          'h-desk-toolbar flex-row items-center gap-1.5 rounded-full border pe-2.5 ps-3 web:transition-colors',
+                                          lit
+                                              ? 'border-stroke bg-surface-brand-subtle'
+                                              : 'border-stroke-subtle bg-surface-raised hover:border-stroke hover:bg-surface-brand-subtle',
+                                          disabled ? 'opacity-50' : null,
+                                      )
+                            }
                         >
+                            {addsRow ? (
+                                <Icon
+                                    name="plus"
+                                    size="md"
+                                    className="text-content-on-brand-subtle"
+                                />
+                            ) : null}
                             {action ? null : (
                                 <RNText numberOfLines={1} className={cx('text-role-strong', ink)}>
                                     {label}
@@ -505,9 +526,10 @@ export function Select<T extends string = string>({
                                 {...(testID === undefined ? {} : { testID: `${testID}-value` })}
                                 numberOfLines={1}
                                 className={cx(
-                                    'min-w-0 shrink text-role-strong',
+                                    'min-w-0 text-role-strong',
+                                    addsRow ? 'flex-1 text-start' : 'shrink',
                                     action ? null : 'font-bold',
-                                    ink,
+                                    addsRow ? 'text-content-on-brand-subtle' : ink,
                                 )}
                             >
                                 {displayText}

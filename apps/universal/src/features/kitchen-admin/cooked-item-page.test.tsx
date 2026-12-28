@@ -411,6 +411,8 @@ function saucePacks(lockVersion: number): ItemPacks {
                 fill: { quantity: 0.3, unit: 'kg' },
                 components: [{ ingredientId: GARLIC_ID, quantity: 1, isContainer: true }],
                 prices: { home: { amountMinor: 300, inherited: false }, business: null },
+                margins: { home: null, business: null },
+                sellsIn: ['home'],
             },
         ],
     };
@@ -872,9 +874,9 @@ describe('a meal page', () => {
         expect(routerMock.__replace).toHaveBeenCalledWith(`/kitchen/recipes/${String(RECIPE_ID)}`);
     });
 
-    it('creates a preparation as a recipe alone, with no item to sell it', async () => {
+    it('creates a recipe only other recipes use, with no item to sell it', async () => {
         const { repositories } = await renderStubScreen(
-            <RecipeBookEditScreen recipe="new" kind="preparation" />,
+            <RecipeBookEditScreen recipe="new" kind="sauce" />,
             {
                 session: kitchenManagerSession(),
                 repositories: {
@@ -894,6 +896,7 @@ describe('a meal page', () => {
                 'Cordon bleu marination',
             );
         });
+        await press('kitchen-packs-only-in-recipes-control');
         await press('kitchen-recipe-editor-screen-save');
 
         await waitFor(() => {
@@ -902,6 +905,10 @@ describe('a meal page', () => {
             );
         });
         expect(repositories.kitchenAdmin.createRecipe).toHaveBeenCalledTimes(1);
+        // Other recipes can cook with it from the first save, and it keeps its category.
+        expect(repositories.kitchenAdmin.createRecipe).toHaveBeenCalledWith(
+            expect.objectContaining({ producesIngredient: true, filedKind: 'sauce' }),
+        );
         expect(repositories.kitchenAdmin.createMeal).not.toHaveBeenCalled();
         expect(repositories.kitchenAdmin.createProduct).not.toHaveBeenCalled();
     });

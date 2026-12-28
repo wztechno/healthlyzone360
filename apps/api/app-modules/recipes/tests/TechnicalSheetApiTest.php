@@ -56,6 +56,8 @@ function costedSheet(object $kitchen, array $headers, string $grams, string $kil
         ->json('data.recipe.id');
 
     test()->patchJson("/api/v1/catalogue/recipes/{$recipeId}/versions/1", [
+        // A new recipe starts at 0; this sheet proves a stated rate still reaches the costs.
+        'waste_coefficient_percent' => 3,
         'yield_quantity' => '2', 'yield_unit_id' => $kilograms, 'yield_piece_count' => 8,
     ], $headers + ['If-Match' => '"0"'])->assertOk();
 

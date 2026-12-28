@@ -35,6 +35,14 @@ use Illuminate\Support\Collection;
  * whose packs are priced nowhere, keeps one pack-less row saying so, because a staff
  * member needs to see it.
  *
+ * ## A price set as a margin follows the cost
+ *
+ * A pack priced by `% margin` is repriced here, before its row is written: the same run
+ * that learns the new cost is the one place that knows what the price should now be. So
+ * it moves when the week's ingredient prices do, when a recipe version is published and
+ * when the packs are saved, and never while the cost is incomplete. A fixed price is
+ * never touched.
+ *
  * ## Withheld, never guessed
  *
  * A margin over part of a cost reads like a whole one and is too high. So there is no
@@ -179,14 +187,20 @@ final readonly class DishMargins
 
             foreach (self::PLACES as $place) {
                 $price = $pack['prices'][$place];
+                $margin = $pack['margins'][$place];
+                $minor = $price['amount_minor'] ?? 0;
+                $currency = $price['currency_code'] ?? $margin['currency_code'] ?? '';
+
+                if ($margin !== null) {
+                    $minor = $this->followed($item, $pack['id'], $place, $minor, $margin, $cost['cost_amount'] ?? null, $production->currencyCode, $minorUnits[$currency] ?? 2);
+                }
 
                 // A zero is not a price a margin can be taken over.
-                if ($price === null || $price['amount_minor'] <= 0) {
+                if ($minor <= 0) {
                     continue;
                 }
 
-                $currency = $price['currency_code'];
-                $amount = bcdiv((string) $price['amount_minor'], bcpow('10', (string) ($minorUnits[$currency] ?? 2), 0), 6);
+                $amount = bcdiv((string) $minor, bcpow('10', (string) ($minorUnits[$currency] ?? 2), 0), 6);
                 $row = [
                     ...$this->withheld($pack['id'], $label, $place, null),
                     'price' => $amount,
@@ -211,6 +225,33 @@ final readonly class DishMargins
         }
 
         return $figures === [] ? [$this->withheld(null, null, 'home', 'no_price')] : $figures;
+    }
+
+    /**
+     * The price a pack's margin works out to over this cost, written first when it moved;
+     * the price it had while the cost is not known.
+     *
+     * `cost ÷ (1 − margin)`: a 40% margin over 6.00 is 10.00, of which 4.00 is kept.
+     *
+     * @param  'home'|'business'  $place
+     * @param  array{percent: numeric-string, currency_code: string}  $margin
+     * @param  numeric-string|null  $cost
+     */
+    private function followed(CatalogueItem $item, string $packId, string $place, int $standing, array $margin, ?string $cost, ?string $costCurrency, int $minorUnits): int
+    {
+        if ($cost === null || bccomp($cost, '0', 6) !== 1 || $costCurrency !== $margin['currency_code']) {
+            return $standing;
+        }
+
+        $kept = bcsub('1', bcdiv($margin['percent'], '100', self::WORKING_SCALE), self::WORKING_SCALE);
+        $minor = bcmul(bcdiv($cost, $kept, self::WORKING_SCALE), bcpow('10', (string) $minorUnits, 0), self::WORKING_SCALE);
+        $amount = max(1, (int) bcadd($minor, '0.5', 0));
+
+        if ($amount !== $standing) {
+            $this->packs->followMargin($item, $packId, $place, $amount);
+        }
+
+        return $amount;
     }
 
     /**

@@ -710,7 +710,10 @@ export function mapProductAdminFromItem(
         recipePhotoUrl: wire.recipe_photo_url ?? null,
         meta: mapCatalogueItemMeta(wire),
         itemType:
-            wire.item_type === 'sauce' || wire.item_type === 'dressing'
+            wire.item_type === 'sauce' ||
+            wire.item_type === 'dressing' ||
+            wire.item_type === 'frozen_meal' ||
+            wire.item_type === 'dessert'
                 ? wire.item_type
                 : 'product',
         reference: wire.source_ref ?? null,
@@ -921,12 +924,13 @@ function isSalesChannel(code: string): code is SalesChannel {
 function mapRecipeSeller(wire: AdminRecipeSoldAs): RecipeSoldAs {
     return {
         id: wire.id,
-        // The server only lists the four cooked kinds; anything else is a contract break, and
+        // The server only lists the cooked kinds; anything else is a contract break, and
         // reading it as a meal is the least wrong row rather than a crash on the whole page.
         itemType:
             wire.item_type === 'sauce' ||
             wire.item_type === 'dressing' ||
-            wire.item_type === 'frozen_meal'
+            wire.item_type === 'frozen_meal' ||
+            wire.item_type === 'dessert'
                 ? wire.item_type
                 : 'meal',
         status: mapCataloguePublishableStatus(wire.status),
@@ -1009,6 +1013,7 @@ export function mapRecipeAdminSummary(
             options?.allergenCodes ??
             wire.current_version_allergen_codes.map((code) => AllergenCode.unsafe(code)),
         lineCount: wire.current_version_line_count ?? 0,
+        filedKind: wire.filed_kind ?? null,
         // Absent, not empty, when the server left the sellers out: a role without catalogue view
         // gets a row with no Kind, not a row that says the recipe sells nothing.
         ...(wire.sold_as === undefined
@@ -1094,6 +1099,8 @@ function mapRecipeStep(wire: WireRecipeStep): RecipeStepAdmin {
         index: wire.step_number,
         instruction: localised(wire.instruction_en, wire.instruction_ar),
         minutes: wire.minutes ?? null,
+        photoId: wire.photo_id ?? null,
+        photoUrl: wire.photo_url ?? null,
     };
 }
 
@@ -1253,6 +1260,7 @@ function mapComputedCost(
         readonly ingredient_id: string;
         readonly unit_cost_amount: string | null;
         readonly line_cost_amount: string | null;
+        readonly previous_unit_cost_amount?: string | null;
         readonly cost_source?: RecipeLineCostSource | null;
         readonly source_recipe?: {
             readonly id: string;
@@ -1264,6 +1272,7 @@ function mapComputedCost(
         ingredientId: IngredientId.unsafe(line.ingredient_id),
         unitCost: amount(line.unit_cost_amount),
         lineCost: amount(line.line_cost_amount),
+        previousUnitCost: amount(line.previous_unit_cost_amount ?? null),
         costSource: line.cost_source ?? null,
         sourceRecipe:
             line.source_recipe == null
@@ -1437,6 +1446,7 @@ const PRODUCT_SHAPED_TYPES: ReadonlySet<AdminCatalogueItem['item_type']> = new S
     'sauce',
     'dressing',
     'frozen_meal',
+    'dessert',
 ]);
 
 export function mapPriceListEntry(
@@ -1775,6 +1785,11 @@ export function mapItemPacks(wire: WireItemPacks): ItemPacks {
             isContainer: component.is_container,
         })),
         prices: { home: price(row.prices.home), business: price(row.prices.business) },
+        margins: {
+            home: row.margins.home === null ? null : Number(row.margins.home),
+            business: row.margins.business === null ? null : Number(row.margins.business),
+        },
+        sellsIn: row.sells_in,
     });
     const counter = wire.places.counter;
 

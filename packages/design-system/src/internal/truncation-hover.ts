@@ -58,3 +58,20 @@ const WEB_PROPS = {
 
 export const truncationHoverProps: Readonly<Record<string, unknown>> =
     Platform.OS === 'web' ? WEB_PROPS : {};
+
+/**
+ * The same floating label for a text the element does **not** carry — a price mark's "Last week
+ * $21.43". Empty off the web and when there is nothing to say.
+ */
+export function hoverTextProps(text: string | undefined): Readonly<Record<string, unknown>> {
+    if (Platform.OS !== 'web' || text === undefined || text === '') return {};
+    return {
+        onMouseEnter: (event: HoverEvent) => {
+            hide();
+            shown = showFloatingLabel(event.currentTarget, text, 'hover-text', 'above', {
+                wrap: true,
+            });
+        },
+        onMouseLeave: hide,
+    };
+}

@@ -1,4 +1,5 @@
 import {
+    AddRow,
     AiMark,
     AssistBar,
     Badge,
@@ -34,6 +35,7 @@ import {
     RecordPopupWindow,
     RecordSheetHead,
     SEARCH_THRESHOLD,
+    MultiSelect,
     Select,
     SheetCard,
     SheetFacts,
@@ -159,6 +161,8 @@ function DropdownSection() {
     const [added, setAdded] = useState<readonly string[]>([]);
     const [required, setRequired] = useState<string | null>(null);
 
+    const [places, setPlaces] = useState<readonly string[]>(['home', 'counter']);
+
     const addable = [...INGREDIENTS, ...COOKED];
     const addedNames = added.map(
         (value) => addable.find((option) => option.value === value)?.label ?? value,
@@ -185,6 +189,27 @@ function DropdownSection() {
                         options={UNITS}
                         value={unit}
                         onChange={setUnit}
+                    />
+                </View>
+            </Sample>
+
+            <Sample
+                title="Several values"
+                note="MultiSelect · the list stays open while you tick (Sells in)"
+            >
+                <View className="w-[320px]">
+                    <MultiSelect
+                        testID="components-showcase-sells-in"
+                        label="Sells in"
+                        required
+                        placeholder="Choose where"
+                        options={[
+                            { value: 'home', label: 'Marketplace' },
+                            { value: 'business', label: 'Business (B2B)' },
+                            { value: 'counter', label: 'Counter' },
+                        ]}
+                        value={places}
+                        onChange={setPlaces}
                     />
                 </View>
             </Sample>
@@ -241,6 +266,62 @@ function DropdownSection() {
                             : `Added: ${addedNames.join(', ')}`}
                     </Text>
                 </Stack>
+            </Sample>
+
+            <Sample
+                title="Add a line under a form's own rows"
+                note={
+                    'trigger="row" picks from a list (trailing = the price at the end) · AddRow just adds'
+                }
+            >
+                <View className="max-w-[640px] flex-col gap-tight">
+                    <Select
+                        testID="components-showcase-add-row"
+                        trigger="row"
+                        label="Add an ingredient"
+                        placeholder="Add an ingredient…"
+                        options={addable.map((option, index) => ({
+                            ...option,
+                            trailing: `$${(1.1 + index).toFixed(2)} / kg`,
+                        }))}
+                        value={null}
+                        onChange={(value) => {
+                            setAdded((current) => [...current, value]);
+                        }}
+                    />
+                    <AddRow
+                        testID="components-showcase-add-step"
+                        label="Add a step"
+                        onPress={() => undefined}
+                    />
+                </View>
+            </Sample>
+
+            <Sample
+                title="A figure the page works out, and a mark with its reason"
+                note="QuantityInput labelAside · Badge hoverText (point at it)"
+            >
+                <View className="flex-row flex-wrap items-end gap-4">
+                    <View className="w-[200px]">
+                        <QuantityInput
+                            testID="components-showcase-auto"
+                            label="Production waste"
+                            labelAside={<Badge size="sm" tone="success" label="Auto" />}
+                            unit="%"
+                            value="5.72"
+                            disabled
+                            onChangeText={() => undefined}
+                        />
+                    </View>
+                    <Badge
+                        testID="components-showcase-price-rise"
+                        size="sm"
+                        tone="warning"
+                        icon="arrowUp"
+                        label="12%"
+                        hoverText="Was $21.43 last week"
+                    />
+                </View>
             </Sample>
 
             <Sample title="Field states" note="required with an error · disabled">
@@ -1507,6 +1588,7 @@ function FormBitsSection() {
                     />
                     <BilingualField
                         testID="components-showcase-bilingual-notes"
+                        layout="wide"
                         fieldLabel="Notes"
                         multiline
                         value={notes}
@@ -1520,6 +1602,7 @@ function FormBitsSection() {
                 note="UnsavedMark · beside the title while the form holds changes"
             >
                 <UnsavedMark testID="components-showcase-unsaved" />
+                <UnsavedMark testID="components-showcase-not-saved" label="Not saved yet" />
             </Sample>
         </Stack>
     );

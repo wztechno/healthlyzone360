@@ -121,6 +121,7 @@ use Healthy360\Catalogues\Http\Controllers\PlanVariantDurationReplaceController;
 use Healthy360\Catalogues\Http\Controllers\PlanVariantIndexController;
 use Healthy360\Catalogues\Http\Controllers\PlanVariantReplaceController;
 use Healthy360\Catalogues\Http\Controllers\PublicDietClassificationIndexController;
+use Healthy360\Catalogues\Http\Controllers\RecipeStepPhotoStoreController;
 use Healthy360\Catalogues\Http\Controllers\RecordPhotoDestroyController;
 use Healthy360\Catalogues\Http\Controllers\RecordPhotoShowController;
 use Healthy360\Catalogues\Http\Controllers\RecordPhotoStoreController;
@@ -355,6 +356,7 @@ use Healthy360\QualityControl\Http\Controllers\QualityCheckReleaseController;
 use Healthy360\QualityControl\Http\Controllers\QualityCheckStoreController;
 use Healthy360\QualityControl\Http\Controllers\TemperatureLogController;
 use Healthy360\Recipes\Http\Controllers\RecipeArchiveController;
+use Healthy360\Recipes\Http\Controllers\RecipeAssistController;
 use Healthy360\Recipes\Http\Controllers\RecipeCostSnapshotIndexController;
 use Healthy360\Recipes\Http\Controllers\RecipeCostSnapshotStoreController;
 use Healthy360\Recipes\Http\Controllers\RecipeExportController;
@@ -1222,6 +1224,9 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
 
             Route::middleware(['org.trading', 'permission:recipe.manage_organisation'])->group(function (): void {
                 Route::post('/recipes', RecipeStoreController::class)->name('catalogue.recipes.store');
+                // The words of a new recipe, from its English name. Writes nothing.
+                Route::post('/recipes/assist', RecipeAssistController::class)
+                    ->middleware('throttle:ingredient-assist')->name('catalogue.recipes.assist');
                 Route::post('/recipes/imports', RecipeImportController::class)
                     ->middleware('throttle:catalogue-import')->name('catalogue.recipes.imports.store');
 
@@ -1232,6 +1237,10 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
                 Route::delete('/recipes/{record}/photo', RecordPhotoDestroyController::class)
                     ->defaults('subject', 'recipe')
                     ->name('catalogue.recipes.photo.destroy');
+
+                // A cooking step's photo; the step names it when the method is saved.
+                Route::post('/recipe-step-photos', RecipeStepPhotoStoreController::class)
+                    ->name('catalogue.recipe-step-photos.store');
 
                 Route::patch('/recipes/{recipe}', RecipeUpdateController::class)
                     ->middleware('precondition')

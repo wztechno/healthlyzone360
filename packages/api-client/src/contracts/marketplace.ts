@@ -152,7 +152,7 @@ export interface MarketplaceMeal {
     readonly kitchenId: KitchenId;
     readonly kitchenName: string;
     /** Prepared meal, resold product, kitchen-made sauce, dressing, or frozen meal. */
-    readonly itemType: 'meal' | 'product' | 'sauce' | 'dressing' | 'frozen_meal';
+    readonly itemType: 'meal' | 'product' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert';
     /**
      * The customer-facing shelf this listing is published under, from the
      * platform product taxonomy. `null` when the kitchen has not filed it
@@ -308,7 +308,8 @@ export interface MealFilter extends CursorPageRequest {
     readonly kitchenIds?: readonly KitchenId[] | undefined;
     /** Restrict to any of `meal`, `product`, `sauce`, `dressing`. Omit for all. */
     readonly itemTypes?:
-        readonly ('meal' | 'product' | 'sauce' | 'dressing' | 'frozen_meal')[] | undefined;
+        | readonly ('meal' | 'product' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert')[]
+        | undefined;
     /** One published-category code; an unknown code matches nothing. */
     readonly categorySlug?: string | undefined;
     readonly mealTypes?: readonly MealType[] | undefined;

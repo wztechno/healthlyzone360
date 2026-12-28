@@ -62,7 +62,8 @@
         "searchResults_many": "{{count}} خيارًا مطابقًا",
         "searchResults_other": "{{count}} خيار مطابق",
         "noResults": "لا يوجد خيار يطابق بحثك.",
-        "loading": "جارٍ تحميل الخيارات…"
+        "loading": "جارٍ تحميل الخيارات…",
+        "listSeparator": "، "
     },
     "fileUpload": {
         "choose": "اختر ملفًا",

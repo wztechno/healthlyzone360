@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $instruction_en
  * @property string|null $instruction_ar
  * @property int|null $minutes
+ * @property string|null $photo_id the step's own photo, a `record_photos` row
  * @property CarbonImmutable|null $created_at
  */
 #[Classified(DataClassification::Confidential, 'instruction_en', 'instruction_ar')]

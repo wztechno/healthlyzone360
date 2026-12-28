@@ -692,6 +692,14 @@ export function KitchenHomeScreen() {
                       kindCounts?.frozen_meal,
                       onSaleKinds.isPending,
                   ),
+                  onSaleBar(
+                      'desserts',
+                      t('kitchen:desserts.title'),
+                      '/kitchen/recipes?kind=dessert',
+                      'bg-tint-pink-fill',
+                      kindCounts?.dessert,
+                      onSaleKinds.isPending,
+                  ),
               ]
             : []),
         ...(permitted.has('plans')

@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11192 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11257 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -3058,6 +3058,7 @@ export interface NamespaceKeys {
     | 'rangeFilter.min'
     | 'rating.count'
     | 'rating.summary'
+    | 'select.listSeparator'
     | 'select.loading'
     | 'select.noResults'
     | 'select.placeholder'
@@ -4439,6 +4440,9 @@ export interface NamespaceKeys {
     | 'desk.window.to'
     | 'desk.window.today'
     | 'desk.windowLabel'
+    | 'desserts.create'
+    | 'desserts.title'
+    | 'desserts.viewKind'
     | 'detour.openAgain'
     | 'dishOptions.add'
     | 'dishOptions.allergensAfterSave'
@@ -4667,7 +4671,6 @@ export interface NamespaceKeys {
     | 'fields.categoryPlaceholder'
     | 'fields.composition'
     | 'fields.compositionHint'
-    | 'fields.daysPlaceholder'
     | 'fields.descriptionPlaceholderAr'
     | 'fields.descriptionPlaceholderEn'
     | 'fields.designation'
@@ -5231,9 +5234,7 @@ export interface NamespaceKeys {
     | 'newIngredient.messages.choosePhoto'
     | 'newIngredient.messages.halfSaved'
     | 'newIngredient.messages.name'
-    | 'newIngredient.messages.openAllergens'
     | 'newIngredient.messages.openBarcodes'
-    | 'newIngredient.messages.partAllergens'
     | 'newIngredient.messages.partBarcode'
     | 'newIngredient.messages.partKitchenBarcode'
     | 'newIngredient.messages.partPhoto'
@@ -5246,7 +5247,11 @@ export interface NamespaceKeys {
     | 'newIngredient.messages.trayName'
     | 'newIngredient.messages.trayNutrition'
     | 'newIngredient.messages.trayStockUnit'
+    | 'newIngredient.nutrition.blank'
+    | 'newIngredient.nutrition.byHand'
     | 'newIngredient.nutrition.down'
+    | 'newIngredient.nutrition.editByHand'
+    | 'newIngredient.nutrition.fillByHand'
     | 'newIngredient.nutrition.fromUsda'
     | 'newIngredient.nutrition.hideMatches'
     | 'newIngredient.nutrition.inUse'
@@ -5256,11 +5261,13 @@ export interface NamespaceKeys {
     | 'newIngredient.nutrition.noMatch'
     | 'newIngredient.nutrition.none'
     | 'newIngredient.nutrition.otherMatches'
+    | 'newIngredient.nutrition.outOfRange'
     | 'newIngredient.nutrition.pickedByYou'
     | 'newIngredient.nutrition.query'
     | 'newIngredient.nutrition.queryPlaceholder'
     | 'newIngredient.nutrition.required'
     | 'newIngredient.nutrition.rowDetail'
+    | 'newIngredient.nutrition.searchInstead'
     | 'newIngredient.nutrition.useThis'
     | 'nutritionFacts.derivedBadge'
     | 'nutritionFacts.estimateLabel'
@@ -7370,59 +7377,72 @@ export interface NamespaceKeys {
     | 'packaging.statMissingArabicCaption'
     | 'packaging.statUnpricedCaption'
     | 'packaging.viewKind'
+    | 'packs.actions'
     | 'packs.addPack'
-    | 'packs.addPackLabel'
     | 'packs.addPart'
     | 'packs.addPartLabel'
-    | 'packs.batchFills'
-    | 'packs.batchFillsPack'
     | 'packs.chooseContainer'
     | 'packs.columnCost'
+    | 'packs.columnMargin'
     | 'packs.columnPack'
+    | 'packs.columnPrice'
     | 'packs.conflict'
     | 'packs.containerHolds'
     | 'packs.costContents'
     | 'packs.costPackaging'
     | 'packs.costPerPack'
-    | 'packs.costTitle'
     | 'packs.costingTitle'
-    | 'packs.counterCharges'
     | 'packs.counterNoList'
     | 'packs.counterOtherList'
     | 'packs.draftNotSaved'
     | 'packs.empty'
     | 'packs.fill'
     | 'packs.fillInvalid'
+    | 'packs.fixedPrice'
+    | 'packs.fixedTip'
     | 'packs.inherited'
     | 'packs.issueNoPack'
     | 'packs.issueNoPlace'
     | 'packs.issuePlaceUnpriced'
     | 'packs.margin'
+    | 'packs.marginInvalid'
+    | 'packs.marginTip'
+    | 'packs.marginWaiting'
     | 'packs.noContainer'
-    | 'packs.notSold'
+    | 'packs.noContainers'
+    | 'packs.noPackagingFound'
+    | 'packs.noPrice'
+    | 'packs.onlyInRecipes'
+    | 'packs.onlyInRecipesFailed'
+    | 'packs.onlyInRecipesOnSale'
     | 'packs.optionHolds'
     | 'packs.optionPrice'
     | 'packs.optionSeparator'
-    | 'packs.optionWaste'
-    | 'packs.or'
     | 'packs.packWithFill'
     | 'packs.packaging'
-    | 'packs.packsHint'
+    | 'packs.packagingLoading'
     | 'packs.packsTitle'
     | 'packs.perBatch'
+    | 'packs.percentMargin'
     | 'packs.placeBusiness'
-    | 'packs.placeBusinessCaption'
+    | 'packs.placeBusinessLong'
     | 'packs.placeCounter'
-    | 'packs.placeCounterCaption'
     | 'packs.placeHome'
-    | 'packs.placeHomeCaption'
-    | 'packs.placesTitle'
+    | 'packs.priceBusiness'
+    | 'packs.priceCounter'
+    | 'packs.priceHome'
+    | 'packs.priceHomeAndCounter'
     | 'packs.priceInvalid'
     | 'packs.priceWithMargin'
-    | 'packs.remove'
+    | 'packs.removePack'
     | 'packs.removePart'
     | 'packs.saveFailed'
+    | 'packs.searchPackaging'
+    | 'packs.sellsAt'
+    | 'packs.sellsIn'
+    | 'packs.sellsInPlaceholder'
     | 'packs.tabLabel'
+    | 'packs.unitCost'
     | 'packs.unnamed'
     | 'packs.unnamedItem'
     | 'packs.withheld.no_piece_count'
@@ -7873,6 +7893,7 @@ export interface NamespaceKeys {
     | 'publish.allergenRowsNone'
     | 'publish.allergenRowsTitle'
     | 'publish.allergenTag'
+    | 'publish.allergenTagFrom'
     | 'publish.blockDescription'
     | 'publish.blockIngredientState'
     | 'publish.blockName'
@@ -7927,6 +7948,10 @@ export interface NamespaceKeys {
     | 'recipes.archiveFailed'
     | 'recipes.archiveTitle'
     | 'recipes.archivedToast'
+    | 'recipes.assistCheck'
+    | 'recipes.assistNothing'
+    | 'recipes.assistPrices'
+    | 'recipes.auto'
     | 'recipes.backOnTodayToast'
     | 'recipes.backToCurrentVersion'
     | 'recipes.backToList'
@@ -7958,45 +7983,55 @@ export interface NamespaceKeys {
     | 'recipes.columnVersion'
     | 'recipes.columnVersionShort'
     | 'recipes.columnVersionState'
+    | 'recipes.comesOut'
     | 'recipes.completenessOutstanding'
     | 'recipes.completenessReady'
     | 'recipes.compositionHint'
     | 'recipes.confidential'
     | 'recipes.confidentialHint'
     | 'recipes.costBatchTitle'
+    | 'recipes.costBeforeWaste'
     | 'recipes.costCascadeHint'
     | 'recipes.costPackTitle'
     | 'recipes.costPerPieceWithWaste'
     | 'recipes.costPerUnit'
+    | 'recipes.costPieceTitle'
     | 'recipes.costProduction'
     | 'recipes.costRawMaterials'
+    | 'recipes.costRise'
     | 'recipes.costTotal'
     | 'recipes.costUnitTitle'
     | 'recipes.costWithWaste'
+    | 'recipes.costWithWastePlain'
     | 'recipes.create'
     | 'recipes.createAction'
-    | 'recipes.createPreparation'
     | 'recipes.createTitle'
     | 'recipes.createdToast'
     | 'recipes.currentVersion'
+    | 'recipes.daysCount'
     | 'recipes.descriptionLabel'
     | 'recipes.detourRestoredToast'
     | 'recipes.discard'
     | 'recipes.draftOpenedToast'
     | 'recipes.emptyBody'
     | 'recipes.emptyTitle'
+    | 'recipes.extraWaste'
+    | 'recipes.factsLastWeek'
+    | 'recipes.factsNoAllergens'
+    | 'recipes.factsNutrition'
+    | 'recipes.factsOpen'
     | 'recipes.filteredEmptyBody'
     | 'recipes.filteredEmptyTitle'
     | 'recipes.fixIngredient'
     | 'recipes.formSubtitle'
+    | 'recipes.goesIn'
+    | 'recipes.goesInHint'
     | 'recipes.identityDescription'
     | 'recipes.imageLabel'
     | 'recipes.immutableBody'
     | 'recipes.immutableTitle'
     | 'recipes.ingredientIssueFix'
     | 'recipes.kindMeals'
-    | 'recipes.kindPreparation'
-    | 'recipes.kindPreparations'
     | 'recipes.kitchenFilterAll'
     | 'recipes.kitchenFilterLabel'
     | 'recipes.kitchenNameLabel'
@@ -8017,14 +8052,19 @@ export interface NamespaceKeys {
     | 'recipes.linesDescription'
     | 'recipes.linesEmpty'
     | 'recipes.linesPickerHint'
+    | 'recipes.linesTotal'
     | 'recipes.listingFailedToast'
     | 'recipes.listingNotOnSaleToast'
     | 'recipes.listingNotSavedToast'
     | 'recipes.loadErrorTitle'
+    | 'recipes.lost'
+    | 'recipes.madeFromRecipe'
     | 'recipes.marginHint'
     | 'recipes.marginNoBasis'
     | 'recipes.markOptional'
     | 'recipes.markRequired'
+    | 'recipes.minutesCount'
+    | 'recipes.minutesUnit'
     | 'recipes.modeNew'
     | 'recipes.nameRequired'
     | 'recipes.newDraft'
@@ -8033,7 +8073,11 @@ export interface NamespaceKeys {
     | 'recipes.notFormulated'
     | 'recipes.notFoundBody'
     | 'recipes.notFoundTitle'
+    | 'recipes.notSaved'
+    | 'recipes.notSavedYet'
     | 'recipes.offTodayToast'
+    | 'recipes.offlineKept'
+    | 'recipes.onlyInRecipes'
     | 'recipes.openIngredient'
     | 'recipes.openPreparationRecipe'
     | 'recipes.optional'
@@ -8049,29 +8093,32 @@ export interface NamespaceKeys {
     | 'recipes.pickerSearching'
     | 'recipes.portionsPerBatch'
     | 'recipes.preparationTypedPrice'
+    | 'recipes.pricePerUnit'
+    | 'recipes.priceRise'
+    | 'recipes.priceWas'
     | 'recipes.primaryOutput'
     | 'recipes.primaryOutputHint'
     | 'recipes.primaryOutputLabel'
     | 'recipes.primaryOutputPlaceholder'
     | 'recipes.primaryOutputRequired'
     | 'recipes.print'
+    | 'recipes.productionWaste'
     | 'recipes.productionWasteHelp'
     | 'recipes.productionWastePercent'
     | 'recipes.publishChecksTitle'
     | 'recipes.quantityProduced'
     | 'recipes.quarantined'
-    | 'recipes.quickAdd'
     | 'recipes.quickAddAnyway'
     | 'recipes.quickAddCancel'
+    | 'recipes.quickAddChecking'
+    | 'recipes.quickAddCreate'
     | 'recipes.quickAddCreatedToast'
     | 'recipes.quickAddDuplicatesTitle'
     | 'recipes.quickAddExistingTitle'
-    | 'recipes.quickAddExists'
     | 'recipes.quickAddFailed'
     | 'recipes.quickAddHint'
     | 'recipes.quickAddNamed'
-    | 'recipes.quickAddNeedsDetailsToast'
-    | 'recipes.quickAddReview'
+    | 'recipes.quickAddTitle'
     | 'recipes.quickAddUse'
     | 'recipes.readOnly'
     | 'recipes.recipeCount'
@@ -8084,6 +8131,7 @@ export interface NamespaceKeys {
     | 'recipes.saveErrorTitle'
     | 'recipes.saveFailed'
     | 'recipes.savePublish'
+    | 'recipes.saveRefused'
     | 'recipes.savedAllToast'
     | 'recipes.savedToast'
     | 'recipes.sectionAllergenClasses'
@@ -8101,9 +8149,11 @@ export interface NamespaceKeys {
     | 'recipes.sectionWaste'
     | 'recipes.sectionYield'
     | 'recipes.sectionYieldOnly'
+    | 'recipes.sectionYourRecipes'
     | 'recipes.sellerLabel'
     | 'recipes.sellingPriceHint'
     | 'recipes.sellingPriceHintNoPackaging'
+    | 'recipes.serverDownKept'
     | 'recipes.sheetAfterSave'
     | 'recipes.sheetAllergensDerived'
     | 'recipes.sheetBasisMismatch'
@@ -8142,6 +8192,7 @@ export interface NamespaceKeys {
     | 'recipes.sheetQuantityWithPieces'
     | 'recipes.sheetRawMaterial'
     | 'recipes.sheetRestrictedValue'
+    | 'recipes.sheetSummary'
     | 'recipes.sheetTitle'
     | 'recipes.sheetTotalRow'
     | 'recipes.sheetWeeklyCarried'
@@ -8154,15 +8205,25 @@ export interface NamespaceKeys {
     | 'recipes.statReview'
     | 'recipes.statReviewAction'
     | 'recipes.statReviewCaption'
+    | 'recipes.stepActions'
     | 'recipes.stepCount'
     | 'recipes.stepCounter'
+    | 'recipes.stepExampleAr'
+    | 'recipes.stepExampleEn'
     | 'recipes.stepInstruction'
     | 'recipes.stepMinutes'
     | 'recipes.stepMinutesHint'
+    | 'recipes.stepMinutesInvalid'
+    | 'recipes.stepMoveDown'
+    | 'recipes.stepMoveUp'
+    | 'recipes.stepNeedsText'
     | 'recipes.stepNumber'
+    | 'recipes.stepPhoto'
+    | 'recipes.stepRemove'
     | 'recipes.stepRemoved'
     | 'recipes.stepsDescription'
     | 'recipes.stepsEmpty'
+    | 'recipes.stillOffline'
     | 'recipes.subtitle'
     | 'recipes.summaryLines'
     | 'recipes.summaryPerUnit'
@@ -8177,6 +8238,7 @@ export interface NamespaceKeys {
     | 'recipes.tabSheet'
     | 'recipes.tabsLabel'
     | 'recipes.title'
+    | 'recipes.tryAgain'
     | 'recipes.uncostedLines'
     | 'recipes.unnamedLine'
     | 'recipes.unnamedOutput'
@@ -8200,6 +8262,8 @@ export interface NamespaceKeys {
     | 'recipes.wasteHint'
     | 'recipes.wastePercent'
     | 'recipes.wastePercentHint'
+    | 'recipes.wasteUnknown'
+    | 'recipes.weightKg'
     | 'recipes.withdrawBody'
     | 'recipes.withdrawFailed'
     | 'recipes.withdrawTitle'
@@ -9238,6 +9302,7 @@ export interface NamespaceKeys {
     | 'imageCredits.stockTitle'
     | 'imageCredits.synthetic'
     | 'imageCredits.title'
+    | 'itemTypes.dessert'
     | 'itemTypes.dressing'
     | 'itemTypes.frozen_meal'
     | 'itemTypes.meal'
@@ -14272,6 +14337,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'designSystem:rangeFilter.min',
   'designSystem:rating.count',
   'designSystem:rating.summary',
+  'designSystem:select.listSeparator',
   'designSystem:select.loading',
   'designSystem:select.noResults',
   'designSystem:select.placeholder',
@@ -15649,6 +15715,9 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:desk.window.to',
   'kitchen:desk.window.today',
   'kitchen:desk.windowLabel',
+  'kitchen:desserts.create',
+  'kitchen:desserts.title',
+  'kitchen:desserts.viewKind',
   'kitchen:detour.openAgain',
   'kitchen:dishOptions.add',
   'kitchen:dishOptions.allergensAfterSave',
@@ -15877,7 +15946,6 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:fields.categoryPlaceholder',
   'kitchen:fields.composition',
   'kitchen:fields.compositionHint',
-  'kitchen:fields.daysPlaceholder',
   'kitchen:fields.descriptionPlaceholderAr',
   'kitchen:fields.descriptionPlaceholderEn',
   'kitchen:fields.designation',
@@ -16441,9 +16509,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:newIngredient.messages.choosePhoto',
   'kitchen:newIngredient.messages.halfSaved',
   'kitchen:newIngredient.messages.name',
-  'kitchen:newIngredient.messages.openAllergens',
   'kitchen:newIngredient.messages.openBarcodes',
-  'kitchen:newIngredient.messages.partAllergens',
   'kitchen:newIngredient.messages.partBarcode',
   'kitchen:newIngredient.messages.partKitchenBarcode',
   'kitchen:newIngredient.messages.partPhoto',
@@ -16456,7 +16522,11 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:newIngredient.messages.trayName',
   'kitchen:newIngredient.messages.trayNutrition',
   'kitchen:newIngredient.messages.trayStockUnit',
+  'kitchen:newIngredient.nutrition.blank',
+  'kitchen:newIngredient.nutrition.byHand',
   'kitchen:newIngredient.nutrition.down',
+  'kitchen:newIngredient.nutrition.editByHand',
+  'kitchen:newIngredient.nutrition.fillByHand',
   'kitchen:newIngredient.nutrition.fromUsda',
   'kitchen:newIngredient.nutrition.hideMatches',
   'kitchen:newIngredient.nutrition.inUse',
@@ -16466,11 +16536,13 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:newIngredient.nutrition.noMatch',
   'kitchen:newIngredient.nutrition.none',
   'kitchen:newIngredient.nutrition.otherMatches',
+  'kitchen:newIngredient.nutrition.outOfRange',
   'kitchen:newIngredient.nutrition.pickedByYou',
   'kitchen:newIngredient.nutrition.query',
   'kitchen:newIngredient.nutrition.queryPlaceholder',
   'kitchen:newIngredient.nutrition.required',
   'kitchen:newIngredient.nutrition.rowDetail',
+  'kitchen:newIngredient.nutrition.searchInstead',
   'kitchen:newIngredient.nutrition.useThis',
   'kitchen:nutritionFacts.derivedBadge',
   'kitchen:nutritionFacts.estimateLabel',
@@ -18580,59 +18652,72 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:packaging.statMissingArabicCaption',
   'kitchen:packaging.statUnpricedCaption',
   'kitchen:packaging.viewKind',
+  'kitchen:packs.actions',
   'kitchen:packs.addPack',
-  'kitchen:packs.addPackLabel',
   'kitchen:packs.addPart',
   'kitchen:packs.addPartLabel',
-  'kitchen:packs.batchFills',
-  'kitchen:packs.batchFillsPack',
   'kitchen:packs.chooseContainer',
   'kitchen:packs.columnCost',
+  'kitchen:packs.columnMargin',
   'kitchen:packs.columnPack',
+  'kitchen:packs.columnPrice',
   'kitchen:packs.conflict',
   'kitchen:packs.containerHolds',
   'kitchen:packs.costContents',
   'kitchen:packs.costPackaging',
   'kitchen:packs.costPerPack',
-  'kitchen:packs.costTitle',
   'kitchen:packs.costingTitle',
-  'kitchen:packs.counterCharges',
   'kitchen:packs.counterNoList',
   'kitchen:packs.counterOtherList',
   'kitchen:packs.draftNotSaved',
   'kitchen:packs.empty',
   'kitchen:packs.fill',
   'kitchen:packs.fillInvalid',
+  'kitchen:packs.fixedPrice',
+  'kitchen:packs.fixedTip',
   'kitchen:packs.inherited',
   'kitchen:packs.issueNoPack',
   'kitchen:packs.issueNoPlace',
   'kitchen:packs.issuePlaceUnpriced',
   'kitchen:packs.margin',
+  'kitchen:packs.marginInvalid',
+  'kitchen:packs.marginTip',
+  'kitchen:packs.marginWaiting',
   'kitchen:packs.noContainer',
-  'kitchen:packs.notSold',
+  'kitchen:packs.noContainers',
+  'kitchen:packs.noPackagingFound',
+  'kitchen:packs.noPrice',
+  'kitchen:packs.onlyInRecipes',
+  'kitchen:packs.onlyInRecipesFailed',
+  'kitchen:packs.onlyInRecipesOnSale',
   'kitchen:packs.optionHolds',
   'kitchen:packs.optionPrice',
   'kitchen:packs.optionSeparator',
-  'kitchen:packs.optionWaste',
-  'kitchen:packs.or',
   'kitchen:packs.packWithFill',
   'kitchen:packs.packaging',
-  'kitchen:packs.packsHint',
+  'kitchen:packs.packagingLoading',
   'kitchen:packs.packsTitle',
   'kitchen:packs.perBatch',
+  'kitchen:packs.percentMargin',
   'kitchen:packs.placeBusiness',
-  'kitchen:packs.placeBusinessCaption',
+  'kitchen:packs.placeBusinessLong',
   'kitchen:packs.placeCounter',
-  'kitchen:packs.placeCounterCaption',
   'kitchen:packs.placeHome',
-  'kitchen:packs.placeHomeCaption',
-  'kitchen:packs.placesTitle',
+  'kitchen:packs.priceBusiness',
+  'kitchen:packs.priceCounter',
+  'kitchen:packs.priceHome',
+  'kitchen:packs.priceHomeAndCounter',
   'kitchen:packs.priceInvalid',
   'kitchen:packs.priceWithMargin',
-  'kitchen:packs.remove',
+  'kitchen:packs.removePack',
   'kitchen:packs.removePart',
   'kitchen:packs.saveFailed',
+  'kitchen:packs.searchPackaging',
+  'kitchen:packs.sellsAt',
+  'kitchen:packs.sellsIn',
+  'kitchen:packs.sellsInPlaceholder',
   'kitchen:packs.tabLabel',
+  'kitchen:packs.unitCost',
   'kitchen:packs.unnamed',
   'kitchen:packs.unnamedItem',
   'kitchen:packs.withheld.no_piece_count',
@@ -19083,6 +19168,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:publish.allergenRowsNone',
   'kitchen:publish.allergenRowsTitle',
   'kitchen:publish.allergenTag',
+  'kitchen:publish.allergenTagFrom',
   'kitchen:publish.blockDescription',
   'kitchen:publish.blockIngredientState',
   'kitchen:publish.blockName',
@@ -19137,6 +19223,10 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.archiveFailed',
   'kitchen:recipes.archiveTitle',
   'kitchen:recipes.archivedToast',
+  'kitchen:recipes.assistCheck',
+  'kitchen:recipes.assistNothing',
+  'kitchen:recipes.assistPrices',
+  'kitchen:recipes.auto',
   'kitchen:recipes.backOnTodayToast',
   'kitchen:recipes.backToCurrentVersion',
   'kitchen:recipes.backToList',
@@ -19168,45 +19258,55 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.columnVersion',
   'kitchen:recipes.columnVersionShort',
   'kitchen:recipes.columnVersionState',
+  'kitchen:recipes.comesOut',
   'kitchen:recipes.completenessOutstanding',
   'kitchen:recipes.completenessReady',
   'kitchen:recipes.compositionHint',
   'kitchen:recipes.confidential',
   'kitchen:recipes.confidentialHint',
   'kitchen:recipes.costBatchTitle',
+  'kitchen:recipes.costBeforeWaste',
   'kitchen:recipes.costCascadeHint',
   'kitchen:recipes.costPackTitle',
   'kitchen:recipes.costPerPieceWithWaste',
   'kitchen:recipes.costPerUnit',
+  'kitchen:recipes.costPieceTitle',
   'kitchen:recipes.costProduction',
   'kitchen:recipes.costRawMaterials',
+  'kitchen:recipes.costRise',
   'kitchen:recipes.costTotal',
   'kitchen:recipes.costUnitTitle',
   'kitchen:recipes.costWithWaste',
+  'kitchen:recipes.costWithWastePlain',
   'kitchen:recipes.create',
   'kitchen:recipes.createAction',
-  'kitchen:recipes.createPreparation',
   'kitchen:recipes.createTitle',
   'kitchen:recipes.createdToast',
   'kitchen:recipes.currentVersion',
+  'kitchen:recipes.daysCount',
   'kitchen:recipes.descriptionLabel',
   'kitchen:recipes.detourRestoredToast',
   'kitchen:recipes.discard',
   'kitchen:recipes.draftOpenedToast',
   'kitchen:recipes.emptyBody',
   'kitchen:recipes.emptyTitle',
+  'kitchen:recipes.extraWaste',
+  'kitchen:recipes.factsLastWeek',
+  'kitchen:recipes.factsNoAllergens',
+  'kitchen:recipes.factsNutrition',
+  'kitchen:recipes.factsOpen',
   'kitchen:recipes.filteredEmptyBody',
   'kitchen:recipes.filteredEmptyTitle',
   'kitchen:recipes.fixIngredient',
   'kitchen:recipes.formSubtitle',
+  'kitchen:recipes.goesIn',
+  'kitchen:recipes.goesInHint',
   'kitchen:recipes.identityDescription',
   'kitchen:recipes.imageLabel',
   'kitchen:recipes.immutableBody',
   'kitchen:recipes.immutableTitle',
   'kitchen:recipes.ingredientIssueFix',
   'kitchen:recipes.kindMeals',
-  'kitchen:recipes.kindPreparation',
-  'kitchen:recipes.kindPreparations',
   'kitchen:recipes.kitchenFilterAll',
   'kitchen:recipes.kitchenFilterLabel',
   'kitchen:recipes.kitchenNameLabel',
@@ -19227,14 +19327,19 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.linesDescription',
   'kitchen:recipes.linesEmpty',
   'kitchen:recipes.linesPickerHint',
+  'kitchen:recipes.linesTotal',
   'kitchen:recipes.listingFailedToast',
   'kitchen:recipes.listingNotOnSaleToast',
   'kitchen:recipes.listingNotSavedToast',
   'kitchen:recipes.loadErrorTitle',
+  'kitchen:recipes.lost',
+  'kitchen:recipes.madeFromRecipe',
   'kitchen:recipes.marginHint',
   'kitchen:recipes.marginNoBasis',
   'kitchen:recipes.markOptional',
   'kitchen:recipes.markRequired',
+  'kitchen:recipes.minutesCount',
+  'kitchen:recipes.minutesUnit',
   'kitchen:recipes.modeNew',
   'kitchen:recipes.nameRequired',
   'kitchen:recipes.newDraft',
@@ -19243,7 +19348,11 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.notFormulated',
   'kitchen:recipes.notFoundBody',
   'kitchen:recipes.notFoundTitle',
+  'kitchen:recipes.notSaved',
+  'kitchen:recipes.notSavedYet',
   'kitchen:recipes.offTodayToast',
+  'kitchen:recipes.offlineKept',
+  'kitchen:recipes.onlyInRecipes',
   'kitchen:recipes.openIngredient',
   'kitchen:recipes.openPreparationRecipe',
   'kitchen:recipes.optional',
@@ -19259,29 +19368,32 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.pickerSearching',
   'kitchen:recipes.portionsPerBatch',
   'kitchen:recipes.preparationTypedPrice',
+  'kitchen:recipes.pricePerUnit',
+  'kitchen:recipes.priceRise',
+  'kitchen:recipes.priceWas',
   'kitchen:recipes.primaryOutput',
   'kitchen:recipes.primaryOutputHint',
   'kitchen:recipes.primaryOutputLabel',
   'kitchen:recipes.primaryOutputPlaceholder',
   'kitchen:recipes.primaryOutputRequired',
   'kitchen:recipes.print',
+  'kitchen:recipes.productionWaste',
   'kitchen:recipes.productionWasteHelp',
   'kitchen:recipes.productionWastePercent',
   'kitchen:recipes.publishChecksTitle',
   'kitchen:recipes.quantityProduced',
   'kitchen:recipes.quarantined',
-  'kitchen:recipes.quickAdd',
   'kitchen:recipes.quickAddAnyway',
   'kitchen:recipes.quickAddCancel',
+  'kitchen:recipes.quickAddChecking',
+  'kitchen:recipes.quickAddCreate',
   'kitchen:recipes.quickAddCreatedToast',
   'kitchen:recipes.quickAddDuplicatesTitle',
   'kitchen:recipes.quickAddExistingTitle',
-  'kitchen:recipes.quickAddExists',
   'kitchen:recipes.quickAddFailed',
   'kitchen:recipes.quickAddHint',
   'kitchen:recipes.quickAddNamed',
-  'kitchen:recipes.quickAddNeedsDetailsToast',
-  'kitchen:recipes.quickAddReview',
+  'kitchen:recipes.quickAddTitle',
   'kitchen:recipes.quickAddUse',
   'kitchen:recipes.readOnly',
   'kitchen:recipes.recipeCount',
@@ -19294,6 +19406,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.saveErrorTitle',
   'kitchen:recipes.saveFailed',
   'kitchen:recipes.savePublish',
+  'kitchen:recipes.saveRefused',
   'kitchen:recipes.savedAllToast',
   'kitchen:recipes.savedToast',
   'kitchen:recipes.sectionAllergenClasses',
@@ -19311,9 +19424,11 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.sectionWaste',
   'kitchen:recipes.sectionYield',
   'kitchen:recipes.sectionYieldOnly',
+  'kitchen:recipes.sectionYourRecipes',
   'kitchen:recipes.sellerLabel',
   'kitchen:recipes.sellingPriceHint',
   'kitchen:recipes.sellingPriceHintNoPackaging',
+  'kitchen:recipes.serverDownKept',
   'kitchen:recipes.sheetAfterSave',
   'kitchen:recipes.sheetAllergensDerived',
   'kitchen:recipes.sheetBasisMismatch',
@@ -19352,6 +19467,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.sheetQuantityWithPieces',
   'kitchen:recipes.sheetRawMaterial',
   'kitchen:recipes.sheetRestrictedValue',
+  'kitchen:recipes.sheetSummary',
   'kitchen:recipes.sheetTitle',
   'kitchen:recipes.sheetTotalRow',
   'kitchen:recipes.sheetWeeklyCarried',
@@ -19364,15 +19480,25 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.statReview',
   'kitchen:recipes.statReviewAction',
   'kitchen:recipes.statReviewCaption',
+  'kitchen:recipes.stepActions',
   'kitchen:recipes.stepCount',
   'kitchen:recipes.stepCounter',
+  'kitchen:recipes.stepExampleAr',
+  'kitchen:recipes.stepExampleEn',
   'kitchen:recipes.stepInstruction',
   'kitchen:recipes.stepMinutes',
   'kitchen:recipes.stepMinutesHint',
+  'kitchen:recipes.stepMinutesInvalid',
+  'kitchen:recipes.stepMoveDown',
+  'kitchen:recipes.stepMoveUp',
+  'kitchen:recipes.stepNeedsText',
   'kitchen:recipes.stepNumber',
+  'kitchen:recipes.stepPhoto',
+  'kitchen:recipes.stepRemove',
   'kitchen:recipes.stepRemoved',
   'kitchen:recipes.stepsDescription',
   'kitchen:recipes.stepsEmpty',
+  'kitchen:recipes.stillOffline',
   'kitchen:recipes.subtitle',
   'kitchen:recipes.summaryLines',
   'kitchen:recipes.summaryPerUnit',
@@ -19387,6 +19513,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.tabSheet',
   'kitchen:recipes.tabsLabel',
   'kitchen:recipes.title',
+  'kitchen:recipes.tryAgain',
   'kitchen:recipes.uncostedLines',
   'kitchen:recipes.unnamedLine',
   'kitchen:recipes.unnamedOutput',
@@ -19410,6 +19537,8 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.wasteHint',
   'kitchen:recipes.wastePercent',
   'kitchen:recipes.wastePercentHint',
+  'kitchen:recipes.wasteUnknown',
+  'kitchen:recipes.weightKg',
   'kitchen:recipes.withdrawBody',
   'kitchen:recipes.withdrawFailed',
   'kitchen:recipes.withdrawTitle',
@@ -20447,6 +20576,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'marketplace:imageCredits.stockTitle',
   'marketplace:imageCredits.synthetic',
   'marketplace:imageCredits.title',
+  'marketplace:itemTypes.dessert',
   'marketplace:itemTypes.dressing',
   'marketplace:itemTypes.frozen_meal',
   'marketplace:itemTypes.meal',

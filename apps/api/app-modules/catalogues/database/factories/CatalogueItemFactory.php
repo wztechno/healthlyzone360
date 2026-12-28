@@ -86,6 +86,11 @@ class CatalogueItemFactory extends Factory
         return $this->state(fn (array $attributes): array => ['item_type' => CatalogueItemType::Dressing]);
     }
 
+    public function dessert(): static
+    {
+        return $this->state(fn (array $attributes): array => ['item_type' => CatalogueItemType::Dessert]);
+    }
+
     /**
      * The untranslated state the publish gate refuses. Empty, not null: the
      * column is NOT NULL and "" is what "nobody has written the Arabic yet"

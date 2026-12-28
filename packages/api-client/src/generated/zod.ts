@@ -619,6 +619,20 @@ export const zIngredientEnvelope = z.object({
     meta: zMeta
 });
 
+export const zRecipeAssistSuggestion = z.object({
+    available: z.boolean(),
+    name_ar: z.string().nullable(),
+    category: z.enum([
+        'meal',
+        'sauce',
+        'dressing',
+        'frozen_meal',
+        'dessert'
+    ]).nullable(),
+    description_en: z.string().nullable(),
+    description_ar: z.string().nullable()
+});
+
 export const zIngredientDietSuggestion = z.object({
     diets: z.array(zIngredientDietCode).nullable(),
     reason: z.string().nullable()
@@ -672,15 +686,32 @@ export const zConfirmIngredientAllergensRequest = z.object({
     confirm_no_allergens: z.boolean().optional()
 });
 
+/**
+ * The eight per-100 g figures typed by hand, in kcal, grams and (sodium) milligrams. All eight; 0 is an answer.
+ */
+export const zTypedNutrition = z.object({
+    energy: z.number().gte(0).lte(1000),
+    protein: z.number().gte(0).lte(100),
+    carbohydrate: z.number().gte(0).lte(100),
+    fat: z.number().gte(0).lte(100),
+    fibre: z.number().gte(0).lte(100),
+    sugars: z.number().gte(0).lte(100),
+    saturated_fat: z.number().gte(0).lte(100),
+    sodium: z.number().gte(0).lte(100000)
+});
+
 export const zCreateIngredientRequest = z.object({
     allergen_reference_token: z.string().max(30000).optional(),
     allergen_reference_confirmed: z.literal(true).optional(),
     nutrition_reference: z.string().max(40).regex(/^usda:[0-9]+$/).optional(),
     nutrition_reference_hash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     nutrition_reference_confirmed: z.literal(true).optional(),
-    nutrition_pending: z.literal(true).optional(),
-    nutrition_suggestion: z.string().max(40).regex(/^usda:[0-9]+$/).optional(),
-    nutrition_suggestion_hash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    nutrition_typed: zTypedNutrition.optional(),
+    allergens: z.array(z.object({
+        allergen_code: z.string().max(20),
+        containment: z.enum(['contains', 'may_contain'])
+    })).min(1).max(50).optional(),
+    confirm_no_allergens: z.literal(true).optional(),
     name_en: z.string().max(255),
     name_ar: z.string().max(255).nullish(),
     slug: z.string().max(110).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).nullish(),
@@ -717,6 +748,7 @@ export const zUpdateIngredientRequest = z.object({
     nutrition_reference: z.string().max(40).regex(/^usda:[0-9]+$/).optional(),
     nutrition_reference_hash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     nutrition_reference_confirmed: z.literal(true).optional(),
+    nutrition_typed: zTypedNutrition.optional(),
     name_en: z.string().max(255).optional(),
     name_ar: z.string().max(255).optional(),
     ingredient_category_id: zUuid.nullish(),
@@ -855,6 +887,7 @@ export const zRecipeKind = z.enum([
     'sauce',
     'dressing',
     'frozen_meal',
+    'dessert',
     'preparation'
 ]);
 
@@ -943,7 +976,9 @@ export const zRecipeStep = z.object({
     step_number: z.int().gte(1),
     instruction_en: z.string(),
     instruction_ar: z.string().nullish(),
-    minutes: z.int().gte(0).nullish()
+    minutes: z.int().gte(0).nullish(),
+    photo_id: z.uuid().nullish(),
+    photo_url: z.string().nullish()
 });
 
 /**
@@ -1060,6 +1095,7 @@ export const zComputedCostProduction = z.object({
         ingredient_id: z.uuid(),
         unit_cost_amount: z.string().nullable(),
         line_cost_amount: z.string().nullable(),
+        previous_unit_cost_amount: z.string().nullish(),
         cost_source: z.enum([
             'weekly',
             'latest_purchase',
@@ -1173,6 +1209,13 @@ export const zCreateRecipeRequest = z.object({
     source_kind: z.string().max(40).nullish(),
     confidentiality: zRecipeConfidentiality.optional(),
     notes: z.string().max(2000).nullish(),
+    filed_kind: z.enum([
+        'meal',
+        'sauce',
+        'dressing',
+        'frozen_meal',
+        'dessert'
+    ]).nullish(),
     shelf_life_days: z.int().gte(0).lte(3650).nullish(),
     produces_ingredient: z.boolean().optional().default(false)
 });
@@ -1194,7 +1237,15 @@ export const zUpdateRecipeRequest = z.object({
     source_kind: z.string().max(40).nullish(),
     confidentiality: zRecipeConfidentiality.optional(),
     notes: z.string().max(2000).nullish(),
-    shelf_life_days: z.int().gte(0).lte(3650).nullish()
+    filed_kind: z.enum([
+        'meal',
+        'sauce',
+        'dressing',
+        'frozen_meal',
+        'dessert'
+    ]).nullish(),
+    shelf_life_days: z.int().gte(0).lte(3650).nullish(),
+    produces_ingredient: z.boolean().optional()
 });
 
 /**
@@ -1253,7 +1304,8 @@ export const zReplaceRecipeStepsRequest = z.object({
     steps: z.array(z.object({
         instruction_en: z.string().max(4000),
         instruction_ar: z.string().max(4000).nullish(),
-        minutes: z.int().gte(0).lte(10000).nullish()
+        minutes: z.int().gte(0).lte(10000).nullish(),
+        photo_id: z.uuid().nullish()
     })).max(100)
 });
 
@@ -1359,7 +1411,8 @@ export const zCatalogueItemType = z.enum([
     'subscription_plan',
     'sauce',
     'dressing',
-    'frozen_meal'
+    'frozen_meal',
+    'dessert'
 ]);
 
 /**
@@ -1396,7 +1449,8 @@ export const zAdminRecipeSoldAs = z.object({
         'meal',
         'sauce',
         'dressing',
-        'frozen_meal'
+        'frozen_meal',
+        'dessert'
     ]),
     status: zCatalogueItemStatus,
     lock_version: z.int().gte(0),
@@ -1448,6 +1502,13 @@ export const zAdminRecipe = z.object({
     confidentiality: zRecipeConfidentiality,
     status: zRecipeStatus,
     notes: z.string().nullish(),
+    filed_kind: z.enum([
+        'meal',
+        'sauce',
+        'dressing',
+        'frozen_meal',
+        'dessert'
+    ]).nullish(),
     shelf_life_days: z.int().gte(0).lte(3650).nullish(),
     published_version_number: z.int().gte(1).nullable(),
     current_version_status: zRecipeVersionStatus.nullable(),
@@ -1913,7 +1974,16 @@ export const zItemPack = z.object({
     prices: z.object({
         home: zItemPackPrice.nullable(),
         business: zItemPackPrice.nullable()
-    })
+    }),
+    margins: z.object({
+        home: z.string().nullable(),
+        business: z.string().nullable()
+    }),
+    sells_in: z.array(z.enum([
+        'home',
+        'business',
+        'counter'
+    ]))
 });
 
 export const zItemPacksEnvelope = z.object({
@@ -1944,7 +2014,16 @@ export const zSetItemPack = z.object({
     prices: z.object({
         home: z.int().gte(1).nullable(),
         business: z.int().gte(1).nullable()
-    })
+    }),
+    margins: z.object({
+        home: z.number().gt(0).lt(100).nullish(),
+        business: z.number().gt(0).lt(100).nullish()
+    }).optional(),
+    sells_in: z.array(z.enum([
+        'home',
+        'business',
+        'counter'
+    ])).optional()
 });
 
 export const zSetItemPacksRequest = z.object({
@@ -3724,7 +3803,8 @@ export const zMarketplaceMeal = z.object({
         'product',
         'sauce',
         'dressing',
-        'frozen_meal'
+        'frozen_meal',
+        'dessert'
     ]),
     published_category: z.object({
         code: z.string(),
@@ -7042,7 +7122,8 @@ export const zDishMargin = z.object({
         'meal',
         'sauce',
         'dressing',
-        'frozen_meal'
+        'frozen_meal',
+        'dessert'
     ]),
     place: z.enum(['home', 'business']),
     pack: zDishMarginPack.nullable(),
@@ -13235,7 +13316,8 @@ export const zNextCatalogueReferenceQuery = z.object({
         'PKG-',
         'RC-',
         'SAC-',
-        'DRS-'
+        'DRS-',
+        'DST-'
     ])
 });
 
@@ -16616,6 +16698,35 @@ export const zUploadIngredientPhotoPath = z.object({
  * The photo was saved.
  */
 export const zUploadIngredientPhotoResponse = zRecordPhotoEnvelope;
+
+export const zAssistRecipeBody = z.object({
+    name_en: z.string().min(2).max(150),
+    ingredients: z.array(z.string().max(150)).max(60).optional()
+});
+
+export const zAssistRecipeHeaders = z.object({
+    'X-Organisation-Id': zUuid
+});
+
+/**
+ * Suggestions for the recipe form.
+ */
+export const zAssistRecipeResponse = z.object({
+    data: zRecipeAssistSuggestion,
+    meta: zMeta.optional()
+});
+
+export const zUploadRecipeStepPhotoBody = zRecordPhotoUploadRequest;
+
+export const zUploadRecipeStepPhotoHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+/**
+ * The photo was saved.
+ */
+export const zUploadRecipeStepPhotoResponse = zRecordPhotoEnvelope;
 
 export const zRemoveRecipePhotoHeaders = z.object({
     'X-Organisation-Id': zUuid,
