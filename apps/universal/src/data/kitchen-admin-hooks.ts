@@ -30,6 +30,7 @@ import type {
     ProductAdmin,
     ProductAdminFilter,
     RecipeAdmin,
+    RecipeAssistRequest,
     RecipeAdminFilter,
     RecipeAdminSummary,
     RecipeKind,
@@ -49,7 +50,9 @@ import type {
     SetPlanDurationsRequest,
     SetPlanVariantsRequest,
     SetPriceListEntriesRequest,
+    ProductItemType,
     SetRecipeLinesRequest,
+    RecipeStepPhoto,
     SetRecipePackagingRequest,
     SetRecipeOutputsRequest,
     SetRecipeStepsRequest,
@@ -89,6 +92,7 @@ import {
 } from '@tanstack/react-query';
 import type {
     InfiniteData,
+    QueryClient,
     UseInfiniteQueryResult,
     UseMutationResult,
     UseQueryResult,
@@ -724,6 +728,16 @@ export function useIngredientAssist() {
     });
 }
 
+/** The assistant for the recipe form: never written, never cached — it reads a name once. */
+export function useRecipeAssist() {
+    const repositories = useRepositories();
+    return useMutation({
+        mutationFn: (request: RecipeAssistRequest) =>
+            repositories.kitchenAdmin.assistRecipe(request),
+        retry: false,
+    });
+}
+
 /** The assistant's diets for a saved ingredient. Writes nothing; the form ticks the answer. */
 export function useIngredientDietAssist() {
     const repositories = useRepositories();
@@ -977,12 +991,12 @@ export function useRecipeSummaryQuery(
 }
 
 /** What the recipe book's kind strip counts: recipes per kind, `null` where the server could not say. */
-export type RecipeKindCounts = Readonly<Record<RecipeKind, number | null>>;
+export type RecipeKindCounts = Readonly<Record<RecipeKind | 'all', number | null>>;
 
 /**
  * One count per kind for the strip, in one query.
  *
- * Five numbered-page requests asking for one row each and reading `totalCount` — the figure the
+ * One numbered-page request a kind, and one for the whole book, asking for one row each and reading `totalCount` — the figure the
  * server already computes for the pager, so nothing walks pages. A recipe sold as two kinds is
  * counted under both, which is what the strip's tabs then show. Cached under the recipes prefix,
  * so any recipe or item write refreshes it with the list.
@@ -996,9 +1010,9 @@ export function useRecipeKindCountsQuery(enabled = true): UseQueryResult<RecipeK
         queryFn: async (): Promise<RecipeKindCounts> => {
             if (repositories === null) throw new Error('Repositories are not ready.');
             const counted = await Promise.all(
-                RECIPE_KINDS.map(async (kind) => {
+                (['all', ...RECIPE_KINDS] as const).map(async (kind) => {
                     const page = await repositories.kitchenAdmin.listRecipes({
-                        kind,
+                        ...(kind === 'all' ? {} : { kind }),
                         page: 1,
                         perPage: 1,
                     });
@@ -1054,6 +1068,29 @@ export function useRecipeOnSaleByKindQuery(
 
 /* ── recipe writes ───────────────────────────────────────────────────────────────────────────── */
 
+const refreshesWaiting = new WeakSet<QueryClient>();
+
+/**
+ * Refreshes the workspace once the save's last request is in, not after each one.
+ *
+ * One press of Save is several requests in a row (the record, its lines, its steps, its listing),
+ * and each refresh re-reads every ingredient. Refreshed in between, those reads queue ahead of the
+ * next request and the save waits behind them.
+ */
+export function refreshOnceSettled(queryClient: QueryClient): void {
+    if (refreshesWaiting.has(queryClient)) return;
+    refreshesWaiting.add(queryClient);
+    const check = () => {
+        if (queryClient.isMutating() > 0) {
+            setTimeout(check, 50);
+            return;
+        }
+        refreshesWaiting.delete(queryClient);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.kitchenAdmin.all() });
+    };
+    setTimeout(check, 0);
+}
+
 /**
  * Writes the record into its detail entry and invalidates the workspace root.
  *
@@ -1068,7 +1105,7 @@ function useRecipeWriteEffects(): (recipe: RecipeAdmin) => void {
 
     return (recipe: RecipeAdmin) => {
         queryClient.setQueryData(queryKeys.kitchenAdmin.recipe(recipe.id), recipe);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.kitchenAdmin.all() });
+        refreshOnceSettled(queryClient);
     };
 }
 
@@ -1179,6 +1216,25 @@ export function useSetRecipeLinesMutation(): UseMutationResult<
         mutationFn: ({ recipeId, request }: SetRecipeLinesVariables) =>
             repositories.kitchenAdmin.setRecipeLines(recipeId, request),
         onSuccess: onWritten,
+    });
+}
+
+/** Uploads a picked image as a cooking step's photo, before the step that names it is saved. */
+export function useUploadRecipeStepPhotoMutation(): UseMutationResult<
+    RecipeStepPhoto,
+    unknown,
+    string
+> {
+    const repositories = useRepositories();
+
+    return useMutation({
+        mutationFn: async (uri: string) => {
+            const photo = await (await fetch(uri)).blob();
+            return repositories.kitchenAdmin.uploadRecipeStepPhoto(
+                photo,
+                `step.${PHOTO_EXTENSION[photo.type] ?? 'jpg'}`,
+            );
+        },
     });
 }
 
@@ -1424,7 +1480,7 @@ export interface ProductCategory {
  * that page's own rows carry.
  */
 export function useProductCategoriesQuery(
-    itemType: 'product' | 'sauce' | 'dressing' | 'frozen_meal' = 'product',
+    itemType: ProductItemType = 'product',
 ): UseQueryResult<readonly ProductCategory[]> {
     const { repositories } = useRepositoryContext();
 
@@ -1561,7 +1617,7 @@ function useProductWriteEffects(): (product: ProductAdmin) => void {
     return (product: ProductAdmin) => {
         queryClient.setQueryData(queryKeys.kitchenAdmin.product(product.id), product);
         followLockVersion(queryClient, String(product.id), product.meta.lockVersion);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.kitchenAdmin.all() });
+        refreshOnceSettled(queryClient);
     };
 }
 
@@ -1837,7 +1893,7 @@ export function useSetItemPacksMutation(): UseMutationResult<
                         ? undefined
                         : { ...prices, lockVersion: packs.lockVersion },
             );
-            void queryClient.invalidateQueries({ queryKey: queryKeys.kitchenAdmin.all() });
+            refreshOnceSettled(queryClient);
         },
     });
 }
@@ -2469,7 +2525,7 @@ function useMealWriteEffects(): (meal: MealAdmin) => void {
     return (meal: MealAdmin) => {
         queryClient.setQueryData(queryKeys.kitchenAdmin.meal(meal.id), meal);
         followLockVersion(queryClient, String(meal.id), meal.meta.lockVersion);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.kitchenAdmin.all() });
+        refreshOnceSettled(queryClient);
         // The consumer roots read the same catalogue. Publication is the one write in this
         // workspace whose effect is visible outside it, so the marketplace cache is told.
         void queryClient.invalidateQueries({ queryKey: queryKeys.catalogue.all() });
@@ -3783,7 +3839,7 @@ export function useSaveRecordPhotoMutation(): UseMutationResult<
             saved,
             clearsStock = false,
         }: SaveRecordPhotoVariables) => {
-            if (chosen === (saved ?? null) && !(chosen === null && clearsStock)) return;
+            if (!photoChanges({ chosen, saved, clearsStock })) return;
 
             if (chosen === null) {
                 await repositories.kitchenAdmin.removeRecordPhoto(subject, recordId);
@@ -3798,8 +3854,10 @@ export function useSaveRecordPhotoMutation(): UseMutationResult<
                 fileName: `photo.${PHOTO_EXTENSION[photo.type] ?? 'jpg'}`,
             });
         },
-        onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: queryKeys.kitchenAdmin.all() });
+        onSuccess: (_, variables) => {
+            // Every save comes through here; one that left the photo alone has nothing to re-read.
+            if (!photoChanges(variables)) return;
+            refreshOnceSettled(queryClient);
             void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all() });
         },
     });
@@ -3810,3 +3868,11 @@ const PHOTO_EXTENSION: Readonly<Record<string, string>> = {
     'image/webp': 'webp',
     'image/jpeg': 'jpg',
 };
+
+function photoChanges({
+    chosen,
+    saved,
+    clearsStock = false,
+}: Pick<SaveRecordPhotoVariables, 'chosen' | 'saved' | 'clearsStock'>): boolean {
+    return chosen !== (saved ?? null) || (chosen === null && clearsStock);
+}

@@ -4,12 +4,14 @@ import type {
     AllergenReferenceSelection,
 } from '@healthy360/api-client/contracts';
 import { NutritionReferencePicker } from '../nutrition-reference-picker.tsx';
+import { TYPED_NUTRITION_FIELD_ID } from '../nutrition-typed-fields.tsx';
+import type { NutritionDraft } from '../nutrition-typed.ts';
+import { typedNutritionOf } from '../nutrition-typed.ts';
 import type { NutritionMatch } from '../nutrition-reference-picker.tsx';
 import type {
     AllergenClass,
     CostAmount,
     IngredientAdmin,
-    IngredientAllergenMapping,
     LocalisedText,
     ReferenceSeries,
 } from '@healthy360/api-client/contracts';
@@ -62,7 +64,7 @@ import {
     RecipeId,
     isIngredientDiet,
 } from '@healthy360/domain-types';
-import type { AllergenCode, IngredientDiet } from '@healthy360/domain-types';
+import type { IngredientDiet } from '@healthy360/domain-types';
 import { isCurrencyCode } from '@healthy360/domain-types';
 import type { CurrencyCode } from '@healthy360/domain-types';
 import { useFormatter, useLocale } from '@healthy360/i18n';
@@ -97,7 +99,6 @@ import {
     useNextReferenceQuery,
     useRecipeQuery,
     useSaveRecordPhotoMutation,
-    useSetIngredientAllergensMutation,
     useUpdateIngredientMutation,
 } from '../../../data/kitchen-admin-hooks.ts';
 import { resolveEntityImage } from '../../../media/entity-image.tsx';
@@ -287,6 +288,8 @@ interface DetailsDraft {
      * holds a placeholder the form never sends, and Save asks for the unit (boards, 2026-12-06).
      */
     readonly unitUnset?: boolean | undefined;
+    /** The nutrition figures typed by hand; they stand in for a USDA food while they are here. */
+    readonly typedNutrition?: NutritionDraft | null | undefined;
     /** `''` means "no purchase pack recorded" — an honest absence, not a default. */
     readonly purchaseUnit: MeasureUnit | '';
     readonly itemsPerUnit: string;
@@ -712,7 +715,6 @@ function IngredientEditor({
     const update = useUpdateIngredientMutation();
     const fork = useForkIngredientMutation();
     const photoSave = useSaveRecordPhotoMutation();
-    const allergenSave = useSetIngredientAllergensMutation();
     /*
      * "This ingredient has no allergens", ticked on the new-ingredient form. The empty set needs the
      * record's id and version, so it is written right after the record is created — the same write
@@ -834,8 +836,10 @@ function IngredientEditor({
         allergenAnswer?.kind === 'product'
             ? { candidate: allergenAnswer.candidate, confirmed: true }
             : undefined;
+    const typedNutrition = details.typedNutrition ?? null;
+    const nutritionTyped = typedNutritionOf(typedNutrition) ?? undefined;
     const nutritionReference: NutritionReferenceSelection | undefined =
-        nutritionMatch === null
+        nutritionMatch === null || typedNutrition !== null
             ? undefined
             : {
                   ref: nutritionMatch.candidate.ref,
@@ -902,12 +906,31 @@ function IngredientEditor({
         existingRecord.data?.reference ??
         (existingMatch === undefined ? '' : displayName(existingMatch.name, locale).value);
     const isPackaging = details.categoryCode.startsWith('packaging-disposables');
-    const referenceRequired =
+    /*
+     * No food is saved without its nutrition and its allergens (2026-12-28). A record saved before
+     * that rule is asked for them the next time it is edited; one a recipe makes takes both from
+     * the recipe, so it is never asked.
+     */
+    const factsAsked =
+        family.food &&
         !isPackaging &&
-        (isCreating || (record.data?.categoryCode.startsWith('packaging-disposables') ?? false));
-    const nutritionMissing = family.food && referenceRequired && nutritionReference === undefined;
+        (record.data?.producedByRecipe ?? null) === null &&
+        (record.data?.nutritionDerivedFromVersionId ?? null) === null;
+    const nutritionMissing =
+        factsAsked &&
+        nutritionReference === undefined &&
+        nutritionTyped === undefined &&
+        (isCreating ||
+            typedNutrition !== null ||
+            (record.data?.categoryCode.startsWith('packaging-disposables') ?? false) ||
+            (record.data !== undefined && (record.data.per100g?.amounts.length ?? 0) === 0));
     const allergensMissing =
-        family.food && isCreating && !isPackaging && !answerComplete(allergenAnswer);
+        factsAsked &&
+        (isCreating
+            ? !answerComplete(allergenAnswer)
+            : record.data !== undefined &&
+              record.data.allergens.length === 0 &&
+              record.data.allergensAssessedClear !== true);
     const stockUnitMissing = family.food && isCreating && details.unitUnset === true;
 
     const data = record.data;
@@ -1145,6 +1168,7 @@ function IngredientEditor({
         if (!nextDirty) {
             guard.markClean();
             setNutritionMatch(null);
+            setDetails((previous) => ({ ...previous, typedNutrition: null }));
         }
     };
 
@@ -1626,7 +1650,10 @@ function IngredientEditor({
                   {
                       key: 'nutrition',
                       label: t('kitchen:newIngredient.messages.trayNutrition'),
-                      fieldId: 'nutrition-reference-query',
+                      fieldId:
+                          typedNutrition === null
+                              ? 'nutrition-reference-query'
+                              : TYPED_NUTRITION_FIELD_ID,
                       required: true,
                   },
               ]
@@ -1793,33 +1820,6 @@ function IngredientEditor({
     };
 
     /**
-     * The allergens declared on the new-ingredient form, written against the record just created:
-     * the assistant's read once the cook confirmed it, or the ticked "no allergens" box. A chosen
-     * Open Food Facts product is imported by the create itself. Answers the failure, or null.
-     */
-    const confirmNoAllergens = async (created: IngredientAdmin): Promise<unknown> => {
-        if (allergenAnswer?.kind !== 'hand' || isPackaging) return null;
-        const answered = answerMappings(allergenAnswer);
-        if (answered === null) return null;
-        const mappings: IngredientAllergenMapping[] = answered.map((entry) => ({
-            allergenCode: entry.code as AllergenCode,
-            containment: entry.containment,
-            marketScope: [],
-            verification: 'operator_confirmed',
-            sourceNote: null,
-        }));
-        try {
-            await allergenSave.mutateAsync({
-                ingredientId: created.id,
-                request: { lockVersion: created.meta.lockVersion, mappings },
-            });
-            return null;
-        } catch (error) {
-            return error;
-        }
-    };
-
-    /**
      * The barcodes entered on the new form, written against the record just created. Each is its
      * own write, so one refused code does not hold the others back. Answers the failures.
      */
@@ -1914,6 +1914,8 @@ function IngredientEditor({
         }
 
         if (isCreating) {
+            const handAllergens =
+                allergenAnswer?.kind === 'hand' ? answerMappings(allergenAnswer) : null;
             create.mutate(
                 {
                     name: details.name,
@@ -1939,7 +1941,16 @@ function IngredientEditor({
                     ...(allergenReference === undefined || isPackaging
                         ? {}
                         : { allergenReference }),
+                    ...(handAllergens === null || isPackaging
+                        ? {}
+                        : {
+                              allergens: handAllergens.map((entry) => ({
+                                  allergenCode: entry.code,
+                                  containment: entry.containment,
+                              })),
+                          }),
                     ...(nutritionReference === undefined ? {} : { nutritionReference }),
+                    ...(nutritionTyped === undefined || isPackaging ? {} : { nutritionTyped }),
                     ...(details.diets === null || !family.food
                         ? {}
                         : { dietClassifications: details.diets }),
@@ -1949,7 +1960,6 @@ function IngredientEditor({
                     onSuccess: (created) => {
                         void (async () => {
                             const photoError = await writePhoto(created.id, null);
-                            const allergenError = await confirmNoAllergens(created);
                             const barcodeErrors = await writeBarcodes(created);
                             settle(false);
                             const createdName = displayName(created.name, locale).value;
@@ -1980,9 +1990,6 @@ function IngredientEditor({
                                 );
                                 photoSave.reset();
                             }
-                            if (allergenError !== null) {
-                                parts.push(t('kitchen:newIngredient.messages.partAllergens'));
-                            }
                             barcodeErrors.forEach((barcodeError, index) => {
                                 const refused = toFailure(barcodeError);
                                 const entry = pendingBarcodes[index];
@@ -2001,7 +2008,6 @@ function IngredientEditor({
                                     name: createdName,
                                     parts,
                                     photo: photoError !== null,
-                                    allergens: allergenError !== null,
                                     barcodes: barcodeErrors.length > 0,
                                 });
                             }
@@ -2063,6 +2069,7 @@ function IngredientEditor({
                     ...packagingWrite,
                     // Submit the reviewed reference; the server owns figures and provenance.
                     ...(nutritionReference === undefined ? {} : { nutritionReference }),
+                    ...(nutritionTyped === undefined || isPackaging ? {} : { nutritionTyped }),
                     ...(details.diets === null || !family.food
                         ? {}
                         : { dietClassifications: details.diets }),
@@ -2317,7 +2324,8 @@ function IngredientEditor({
     const server = serverFieldErrors(saveFailure, serverTargets);
     // The chosen match's figures until the save returns the record's own — otherwise the cards
     // would sit empty (or show the old reference) while a selection is pending.
-    const preview = nutritionMatch?.candidate.nutrition_per_100g;
+    const preview =
+        typedNutrition === null ? nutritionMatch?.candidate.nutrition_per_100g : undefined;
     const figures = nutrientFigures(
         preview?.amounts.map((amount) => ({
             nutrientId: amount.nutrient_id,
@@ -2338,11 +2346,7 @@ function IngredientEditor({
     // A part the reader has since put right drops out of the strip by itself.
     const halfSaved =
         halfSavedNote === null ||
-        ((!halfSavedNote.photo || (data?.photoUrl ?? null) !== null) &&
-            (!halfSavedNote.allergens ||
-                (data?.allergens.length ?? 0) > 0 ||
-                data?.allergensAssessedClear === true) &&
-            !halfSavedNote.barcodes)
+        ((!halfSavedNote.photo || (data?.photoUrl ?? null) !== null) && !halfSavedNote.barcodes)
             ? null
             : halfSavedNote;
 
@@ -2518,7 +2522,7 @@ function IngredientEditor({
                                 category: categoryFromAi,
                                 units: unitsFromAi,
                             },
-                            nutrition: nutritionMatch?.how === 'matched',
+                            nutrition: typedNutrition === null && nutritionMatch?.how === 'matched',
                             allergens:
                                 allergenAnswer?.kind === 'product' &&
                                 allergenAnswer.how === 'matched'
@@ -3077,13 +3081,10 @@ function IngredientEditor({
                                 label={t(
                                     halfSaved.photo
                                         ? 'kitchen:newIngredient.messages.choosePhoto'
-                                        : halfSaved.allergens
-                                          ? 'kitchen:newIngredient.messages.openAllergens'
-                                          : 'kitchen:newIngredient.messages.openBarcodes',
+                                        : 'kitchen:newIngredient.messages.openBarcodes',
                                 )}
                                 onPress={() => {
                                     if (halfSaved.photo) focusField('kitchen-ingredient-image');
-                                    else if (halfSaved.allergens) goToTarget(NEED_TARGET.allergens);
                                     else focusField('kitchen-ingredient-barcode-code');
                                 }}
                             />
@@ -3623,6 +3624,13 @@ function IngredientEditor({
                                             tone="info"
                                             label={t('kitchen:composition.fromDatabase')}
                                         />
+                                    ) : typedNutrition !== null ? (
+                                        <Badge
+                                            variant="label"
+                                            testID="kitchen-ingredient-nutrition-by-hand"
+                                            tone="info"
+                                            label={t('kitchen:newIngredient.nutrition.byHand')}
+                                        />
                                     ) : nutritionMatch !== null ||
                                       (data?.per100g != null && savedNutrition !== undefined) ? (
                                         <Badge
@@ -3667,12 +3675,14 @@ function IngredientEditor({
                                      * design sets them. Read from the record, never typed: see the
                                      * file header.
                                      */}
-                                    <DerivedPanel
-                                        testID="kitchen-ingredient-nutrition-grid"
-                                        variant="tiles"
-                                        figures={figures}
-                                        emptyValue={t('kitchen:sale.marginUnavailable')}
-                                    />
+                                    {typedNutrition === null ? (
+                                        <DerivedPanel
+                                            testID="kitchen-ingredient-nutrition-grid"
+                                            variant="tiles"
+                                            figures={figures}
+                                            emptyValue={t('kitchen:sale.marginUnavailable')}
+                                        />
+                                    ) : null}
 
                                     {/* Where the saved figures came from: data, so it stays on the page. */}
                                     {data?.nutritionNote == null ? null : (
@@ -3711,6 +3721,14 @@ function IngredientEditor({
                                                       ),
                                                   }
                                                 : {})}
+                                            typed={typedNutrition}
+                                            onTypedChange={(next) => {
+                                                edit({ typedNutrition: next });
+                                            }}
+                                            {...(data?.per100g == null
+                                                ? {}
+                                                : { savedAmounts: data.per100g.amounts })}
+                                            attempted={attempted}
                                             onChange={(next) => {
                                                 setNutritionMatch(next);
                                                 setDetailsDirty(true);

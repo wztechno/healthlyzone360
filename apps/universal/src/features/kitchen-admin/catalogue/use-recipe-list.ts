@@ -5,6 +5,7 @@ import type {
     RecipeAdminFilter,
     RecipeAdminSummary,
     RecipeKind,
+    RecipeSellerKind,
     RecipeSoldAs,
 } from '@healthy360/api-client/contracts';
 import { isRecipeKind } from '@healthy360/api-client/contracts';
@@ -212,8 +213,8 @@ export interface RecipeListState {
     readonly openEditor: (recipeId: string) => void;
     /** The row the reader opened last — marked when they come back to the list. */
     readonly lastOpenedId: string | null;
-    /** Opens the create form for one kind — a preparation is a plain recipe. */
-    readonly createNew: (kind: RecipeKind) => void;
+    /** Opens the create form for one kind. */
+    readonly createNew: (kind: RecipeSellerKind) => void;
 
     /**
      * The record the read-only View panel is showing, or `null`.

@@ -11,7 +11,7 @@ import { displayName } from '../format.ts';
 /** The kinds a recipe can sell as — the ones an item without a formulation can be missing one for. */
 type SellerKind = Exclude<RecipeKind, 'preparation'>;
 
-const SELLER_KINDS: readonly SellerKind[] = ['meal', 'sauce', 'dressing', 'frozen_meal'];
+const SELLER_KINDS: readonly SellerKind[] = ['meal', 'sauce', 'dressing', 'frozen_meal', 'dessert'];
 
 /** One page holds every one in practice; the endpoint's own ceiling. */
 const PAGE = 100;
@@ -73,6 +73,12 @@ export function UnformulatedItems({
         wants('frozen_meal'),
         PAGE,
     );
+    const desserts = useProductPageQuery(
+        { itemType: 'dessert', withoutRecipe: true },
+        1,
+        wants('dessert'),
+        PAGE,
+    );
 
     const rows = useMemo<readonly UnformulatedRow[]>(() => {
         const byKind: Readonly<
@@ -89,6 +95,7 @@ export function UnformulatedItems({
             sauce: sauces.data?.items ?? [],
             dressing: dressings.data?.items ?? [],
             frozen_meal: frozen.data?.items ?? [],
+            dessert: desserts.data?.items ?? [],
         };
         return SELLER_KINDS.filter(wants).flatMap((candidate) =>
             byKind[candidate].map((item) => ({
@@ -100,7 +107,7 @@ export function UnformulatedItems({
         );
         // `wants` reads `kind` only.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [kind, meals.data, sauces.data, dressings.data, frozen.data]);
+    }, [kind, meals.data, sauces.data, dressings.data, frozen.data, desserts.data]);
 
     const open = (row: UnformulatedRow) => {
         router.push(

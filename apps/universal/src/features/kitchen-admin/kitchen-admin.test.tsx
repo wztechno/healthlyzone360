@@ -306,11 +306,13 @@ function ingredient(ordinal: number, overrides: Partial<IngredientAdmin> = {}): 
         unitPrice: null,
         isSellable: false,
         costPer100g: null,
-        per100g: null,
+        // Complete, as every saved food is: a record without these is asked for them (2026-12-28).
+        per100g: per100gFacts(),
         nutritionDerivedFromVersionId: null,
         nutritionEstimated: null,
         nutritionNote: null,
         allergens: [],
+        allergensAssessedClear: true,
         dietClassifications: [],
         dietsAssessed: false,
         aliases: [],
@@ -1337,6 +1339,7 @@ describe('the ingredient editor', () => {
             // defaulting to anything is the wrong shape of answer for a new record.
             isSellable: false,
             nutritionReference: { ref: 'usda:12345', sourceHash: 'a'.repeat(64), confirmed: true },
+            allergens: [],
         });
     });
 
@@ -2736,7 +2739,7 @@ describe('composition and allergens', () => {
     });
 
     it('lets a kitchen confirm its own new ingredient carries no allergens', async () => {
-        const record = ingredient(9, { allergens: [] });
+        const record = ingredient(9, { allergens: [], allergensAssessedClear: false });
         const writes: unknown[] = [];
 
         await renderStubScreen(<IngredientEditScreen ingredient={String(record.id)} />, {
@@ -2789,7 +2792,7 @@ describe('composition and allergens', () => {
         expect(screen.queryByTestId('kitchen-ingredient-mapping-unassessed')).toBeNull();
     });
 
-    it('records "no allergens" ticked on a new ingredient once it is created', async () => {
+    it('sends "no allergens" ticked on a new ingredient with the create itself', async () => {
         const created = ingredient(9, {
             name: { en: 'Toasted burghul', ar: '' },
             reference: null,
@@ -2802,10 +2805,6 @@ describe('composition and allergens', () => {
                     ...editorReads(() => [ingredient(1)]),
                     createIngredient: async () => created,
                     searchNutritionReferences: async () => [USDA_CANDIDATE],
-                    setIngredientAllergens: async () => ({
-                        ...created,
-                        allergensAssessedClear: true,
-                    }),
                 },
             },
         });
@@ -2835,9 +2834,8 @@ describe('composition and allergens', () => {
         });
 
         await waitFor(() => {
-            expect(repositories.kitchenAdmin.setIngredientAllergens).toHaveBeenCalledWith(
-                created.id,
-                { lockVersion: 3, mappings: [] },
+            expect(repositories.kitchenAdmin.createIngredient).toHaveBeenCalledWith(
+                expect.objectContaining({ allergens: [] }),
             );
         });
         await waitFor(() => {
@@ -2847,8 +2845,113 @@ describe('composition and allergens', () => {
         });
     });
 
+    it('asks an older ingredient for what it lacks the next time it is saved', async () => {
+        const record = ingredient(12, { per100g: null, allergensAssessedClear: false });
+        const { repositories } = await renderStubScreen(
+            <IngredientEditScreen ingredient={String(record.id)} />,
+            {
+                session: kitchenManagerSession(),
+                repositories: {
+                    kitchenAdmin: {
+                        ...editorReads(() => [record]),
+                        getIngredient: async () => record,
+                    },
+                },
+            },
+        );
+
+        await untilVisible('kitchen-ingredient-name-en-input');
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('kitchen-ingredient-name-en-input'), 'Sumac');
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
+        });
+        await untilVisible('kitchen-ingredient-tray-blocked');
+        expect(repositories.kitchenAdmin.updateIngredient).not.toHaveBeenCalled();
+    });
+
+    it('takes the nutrition typed by hand, all eight figures, zero included', async () => {
+        const created = ingredient(9, { name: { en: 'Mastic', ar: '' }, reference: null });
+        const { repositories } = await renderStubScreen(<IngredientEditScreen ingredient="new" />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                kitchenAdmin: {
+                    ...editorReads(() => [ingredient(1)]),
+                    createIngredient: async () => created,
+                    searchNutritionReferences: async () => [],
+                },
+            },
+        });
+
+        await untilVisible('kitchen-ingredient-name-en-input');
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('kitchen-ingredient-name-en-input'), 'Mastic');
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-category-trigger'));
+        });
+        await untilVisible('kitchen-ingredient-category-option-store-cupboard');
+        await act(async () => {
+            fireEvent.press(
+                screen.getByTestId('kitchen-ingredient-category-option-store-cupboard'),
+            );
+        });
+        await chooseStockUnit('kg');
+        await answerNoAllergens();
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('nutrition-reference-by-hand'));
+        });
+        const figures = {
+            energy: '320',
+            protein: '0.5',
+            carbohydrate: '79',
+            fat: '1',
+            fibre: '0',
+            sugars: '0',
+            saturatedFat: '0',
+        };
+        for (const [key, value] of Object.entries(figures)) {
+            await act(async () => {
+                fireEvent.changeText(screen.getByTestId(`nutrition-typed-${key}-input`), value);
+            });
+        }
+
+        // Sodium is still blank: a blank is not a zero.
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
+        });
+        await untilVisible('kitchen-ingredient-tray-blocked');
+        expect(repositories.kitchenAdmin.createIngredient).not.toHaveBeenCalled();
+
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('nutrition-typed-sodium-input'), '5');
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
+        });
+        await waitFor(() => {
+            expect(repositories.kitchenAdmin.createIngredient).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    allergens: [],
+                    nutritionTyped: {
+                        energy: 320,
+                        protein: 0.5,
+                        carbohydrate: 79,
+                        fat: 1,
+                        fibre: 0,
+                        sugars: 0,
+                        saturatedFat: 0,
+                        sodium: 5,
+                    },
+                }),
+            );
+        });
+    });
+
     it('stops the record Save from discarding unsaved allergen choices (HA-39)', async () => {
-        const record = ingredient(10, { allergens: [] });
+        const record = ingredient(10, { allergens: [], allergensAssessedClear: false });
         const updateIngredient = jest.fn(async () => record);
 
         await renderStubScreen(<IngredientEditScreen ingredient={String(record.id)} />, {
@@ -2883,7 +2986,7 @@ describe('composition and allergens', () => {
     });
 
     it('records a ticked allergen box as "contains"', async () => {
-        const record = ingredient(11, { allergens: [] });
+        const record = ingredient(11, { allergens: [], allergensAssessedClear: false });
         const writes: unknown[] = [];
 
         await renderStubScreen(<IngredientEditScreen ingredient={String(record.id)} />, {
@@ -3372,7 +3475,11 @@ describe('the allergen answer (Open Food Facts, or by hand)', () => {
     });
 
     it('saves a product on a saved record through its review token, with no second tick', async () => {
-        const record = ingredient(90, { allergenReviewToken: 'b'.repeat(64), allergens: [] });
+        const record = ingredient(90, {
+            allergenReviewToken: 'b'.repeat(64),
+            allergens: [],
+            allergensAssessedClear: false,
+        });
         const { repositories } = await renderStubScreen(
             <IngredientAllergenEditor ingredient={record} classes={ALLERGEN_CLASSES} />,
             {
@@ -3971,48 +4078,7 @@ describe('the ingredient assistant', () => {
         expect(screen.getAllByText(/Choose the unit you count stock in\./).length).toBeGreaterThan(
             0,
         );
-        expect(screen.getByTestId('allergen-answer-error')).toBeTruthy();
-    });
-
-    it('keeps what a create could not finish for the saved page', async () => {
-        const created = ingredient(9, {
-            name: { en: 'Toasted burghul', ar: '' },
-            reference: null,
-            meta: meta({ status: 'draft', lockVersion: 3 }),
-        });
-        await openForm(AI_DOWN, {
-            createIngredient: async () => created,
-            setIngredientAllergens: async () => {
-                throw new Error('Refused.');
-            },
-        });
-
-        await typeName('Toasted burghul');
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('kitchen-ingredient-category-trigger'));
-        });
-        await untilVisible('kitchen-ingredient-category-option-store-cupboard');
-        await act(async () => {
-            fireEvent.press(
-                screen.getByTestId('kitchen-ingredient-category-option-store-cupboard'),
-            );
-        });
-        await chooseStockUnit('kg');
-        await selectUsdaReference();
-        await answerNoAllergens();
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
-        });
-
-        await waitFor(() => {
-            expect(routerMock.__replace).toHaveBeenCalledWith(
-                `/kitchen/ingredients/${String(created.id)}`,
-            );
-        });
-        expect(halfSavedNotes.read(String(created.id))).toEqual(
-            expect.objectContaining({ allergens: true, barcodes: false, photo: false }),
-        );
-        halfSavedNotes.clear(String(created.id));
+        await untilVisible('allergen-answer-error');
     });
 });
 
@@ -4023,7 +4089,6 @@ describe('a create that half worked', () => {
             name: 'Sumac',
             parts: ['barcode 5449000000996'],
             photo: false,
-            allergens: false,
             barcodes: true,
         });
 

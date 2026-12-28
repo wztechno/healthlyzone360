@@ -1,7 +1,7 @@
 import { forgetColumnChoice, rememberColumnChoice } from '@healthy360/design-system';
 import {
     PACKAGING_CATEGORY_CODE,
-    RECIPE_KINDS,
+    RECIPE_SELLER_KINDS,
     apiFailure,
     conflictFailure,
     throwFailure,
@@ -13,6 +13,7 @@ import type {
     IngredientAdmin,
     IngredientAdminFilter,
     IngredientAssistSuggestion,
+    IngredientCategoryAdmin,
     ItemPacks,
     MealAdmin,
     NutritionReferenceCandidate,
@@ -23,7 +24,6 @@ import type {
     AllergenClass,
     RecipeAllergenDeclaration,
     RecipeComputedCost,
-    RecipeKind,
     RecipeLine,
     RecipeRollupDraft,
     RecipeRollupPreview,
@@ -77,7 +77,11 @@ import {
 import { usePacksTab } from './packs-prices-section.tsx';
 import { RecipeEditScreen } from './screens/recipe-edit-screen.tsx';
 import { RecipesScreen } from './screens/recipes-screen.tsx';
+import { TechnicalSheetPanel } from './technical-sheet-panel.tsx';
 import { getRecordAction } from '../../testing/record-actions.ts';
+
+/** What the recipe book calls a recipe nothing sells. */
+const ONLY_IN_RECIPES = 'Only used in other recipes';
 
 /**
  * The recipe half of the kitchen workspace, against a world this file declares.
@@ -1129,9 +1133,9 @@ describe('the recipe list', () => {
         expect(screen.getByTestId(`${row}-title`)).toHaveTextContent('Tabbouleh');
         // `-reference`, not `-slug`: the identifier cell carries the record's `RC-` handle now.
         expect(screen.getByTestId(`${base}-reference`)).toBeTruthy();
-        // Kind is one of the six the book draws by default, and a recipe nothing sells is a
-        // preparation. Kitchen is not among them: it is a column the reader chooses.
-        expect(screen.getByTestId(`${base}-kind`)).toHaveTextContent('Preparation');
+        // Kind is one of the six the book draws by default, and a recipe nothing sells is
+        // only used in other recipes. Kitchen is not among them: it is a column the reader chooses.
+        expect(screen.getByTestId(`${base}-kind`)).toHaveTextContent(ONLY_IN_RECIPES);
         expect(screen.queryByTestId(`${base}-kitchen`)).toBeNull();
         // The version pair used to be the row's headline metric — which version is current, out of
         // how many. Both tracks were dropped by request; the version panel and the editor answer it
@@ -1207,7 +1211,7 @@ describe('the recipe list', () => {
         // The kind rides on the photograph beside the handle, so it is hidden with it.
         expect(
             screen.getByTestId(`${card}-kind`, { includeHiddenElements: true }),
-        ).toHaveTextContent('Preparation');
+        ).toHaveTextContent(ONLY_IN_RECIPES);
         // One card per row of the same page — a second drawing, not a second query.
         expect(screen.getAllByTestId(/^kitchen-recipe-.+-card$/)).toHaveLength(2);
 
@@ -1480,9 +1484,9 @@ describe('the recipe list', () => {
         expect(screen.getByTestId('kitchen-recipes-toolbar-figure-review')).toBeTruthy();
     });
 
-    it.each(RECIPE_KINDS)(
+    it.each(RECIPE_SELLER_KINDS)(
         'starts a new %s from the New menu on the All tab',
-        async (kind: RecipeKind) => {
+        async (kind) => {
             await renderStubScreen(<RecipesScreen />, {
                 session: kitchenManagerSession(),
                 repositories: {
@@ -1709,7 +1713,7 @@ describe('the recipe list at desk width', () => {
         // Kind does neither. The strip above the cards is the kind control, and a header filter
         // here would be reset by hiding the column — which must never move the reader's tab. So
         // the track is drawn under a plain label.
-        expect(screen.getByTestId(`${base}-kind`)).toHaveTextContent('Preparation');
+        expect(screen.getByTestId(`${base}-kind`)).toHaveTextContent(ONLY_IN_RECIPES);
         expect(screen.queryByTestId('kitchen-recipes-column-kind-trigger')).toBeNull();
         // Kitchen still sorts, but it is not among the book's defaults, nor this reader's choice.
         expect(screen.queryByTestId('kitchen-recipes-column-kitchen-trigger')).toBeNull();
@@ -2190,7 +2194,7 @@ describe('the recipe list at desk width', () => {
         expect(screen.queryByTestId(`${sold}-not-formulated`)).toBeNull();
 
         expect(screen.getByTestId(`${stub}-reference`)).toHaveTextContent('RC-0007');
-        expect(screen.getByTestId(`${stub}-kind`)).toHaveTextContent('Preparation');
+        expect(screen.getByTestId(`${stub}-kind`)).toHaveTextContent(ONLY_IN_RECIPES);
         expect(screen.getByTestId(`${stub}-on-sale-none`)).toBeTruthy();
         // A glyph with the words as its name, drawn on hover — not a badge that would run over
         // the Kind column beside it.
@@ -2593,7 +2597,12 @@ describe('creating a recipe', () => {
         const onCreated = jest.fn();
 
         const { repositories } = await renderStubScreen(
-            <RecipeEditScreen recipe="new" onCreated={onCreated} />,
+            <RecipeEditScreen
+                recipe="new"
+                kind="sauce"
+                filing={{ initial: 'sauce', fixed: false, canSell: true, onSale: false }}
+                onCreated={onCreated}
+            />,
             {
                 session: kitchenManagerSession(),
                 repositories: {
@@ -2616,6 +2625,9 @@ describe('creating a recipe', () => {
             fireEvent.press(screen.getByTestId('kitchen-recipe-editor-screen-save'));
         });
         await waitFor(() => {
+            expect(repositories.kitchenAdmin.createRecipe).toHaveBeenCalledTimes(1);
+        });
+        await waitFor(() => {
             expect(onCreated).toHaveBeenCalledTimes(1);
         });
         await act(async () => {
@@ -2626,11 +2638,8 @@ describe('creating a recipe', () => {
         expect(onCreated).toHaveBeenCalledTimes(1);
     });
 
-    it.each([
-        ['preparation', true],
-        ['sauce', undefined],
-    ] as const)(
-        'creating a %s asks for its own ingredient twin: %s',
+    it.each([['sauce', undefined]] as const)(
+        'creating a %s asks for no ingredient of its own: %s',
         async (kind, producesIngredient) => {
             const created = recipe({
                 ordinal: 9,
@@ -3078,7 +3087,7 @@ describe('preparations as lines', () => {
 
         // Two headed groups, what is bought first, and every option still offered.
         expect(screen.getByTestId(`${LINE_PICKER}-section-0`)).toHaveTextContent('Raw materials');
-        expect(screen.getByTestId(`${LINE_PICKER}-section-1`)).toHaveTextContent('Preparations');
+        expect(screen.getByTestId(`${LINE_PICKER}-section-1`)).toHaveTextContent('Your recipes');
         expect(
             screen.getAllByTestId(LINE_PICKER_OPTIONS).map((option) => option.props.testID),
         ).toEqual([
@@ -3093,7 +3102,7 @@ describe('preparations as lines', () => {
 
         const row = 'kitchen-recipe-lines-table-row-row-1';
         await untilVisible(`${row}-preparation`);
-        expect(screen.getByTestId(`${row}-preparation`)).toHaveTextContent('Preparation');
+        expect(screen.getByTestId(`${row}-preparation`)).toHaveTextContent('Recipe');
         // A raw material carries no chip.
         expect(
             screen.queryByTestId('kitchen-recipe-lines-table-row-line-0-preparation'),
@@ -3148,7 +3157,7 @@ describe('preparations as lines', () => {
         });
         expect(screen.getByTestId(`${row}-preparation`)).toBeTruthy();
         // The price is still the server's.
-        expect(screen.getByTestId(`${row}-total`)).toHaveTextContent(/^\$4\.000/);
+        expect(screen.getByTestId(`${row}-total`)).toHaveTextContent(/^\$4\.00$/);
 
         await act(async () => {
             fireEvent.press(screen.getByTestId(`${row}-issue`));
@@ -3219,7 +3228,7 @@ describe('preparations as lines', () => {
 
         const row = 'kitchen-recipe-lines-table-row-line-0';
         await waitFor(() => {
-            expect(screen.getByTestId(`${row}-total`)).toHaveTextContent(/^\$4\.000/);
+            expect(screen.getByTestId(`${row}-total`)).toHaveTextContent(/^\$4\.00$/);
         });
         expect(screen.queryByTestId(`${row}-preparation`)).toBeNull();
         expect(screen.queryByTestId(`${row}-issue`)).toBeNull();
@@ -3424,7 +3433,7 @@ function SoldRecipe({
 const SOLD_ITEM = ProductId.unsafe('0198c5f2-7d3a-7b1e-9c4d-2f6a8b0e1c77');
 const SOLD_PACK = 'pack-0001';
 
-/** The sold item's packs: one Bottle 750 pack at $4.50 on the Home shop, sold there. */
+/** The sold item's packs: one Bottle 750 pack at $4.50 on the Marketplace, sold there. */
 function soldPacks(box: IngredientAdmin): ItemPacks {
     return {
         lockVersion: 4,
@@ -3447,6 +3456,8 @@ function soldPacks(box: IngredientAdmin): ItemPacks {
                 fill: { quantity: 0.75, unit: 'kg' },
                 components: [{ ingredientId: box.id, quantity: 1, isContainer: true }],
                 prices: { home: { amountMinor: 450, inherited: false }, business: null },
+                margins: { home: null, business: null },
+                sellsIn: ['home'],
             },
         ],
     };
@@ -3462,6 +3473,7 @@ describe('the packs & prices tab', () => {
                 recipeOrdinal: ordinal,
                 overrides: { yieldUnit: 'kg', ...overrides },
             }),
+            overrides: { kinds: ['sauce'], soldAs: [seller()] },
         });
     }
 
@@ -3597,12 +3609,12 @@ describe('the packs & prices tab', () => {
                 },
             });
 
-            // Home shop is ticked and no pack carries a price for it: the server's
+            // Marketplace is ticked and no pack carries a price for it: the server's
             // `place_unpriced`, said before Publish is pressed.
             await untilVisible('kitchen-recipe-issues-publish-packs-place_unpriced-home');
             expect(
                 screen.getByTestId('kitchen-recipe-issues-publish-packs-place_unpriced-home'),
-            ).toHaveTextContent(/Price a pack for Home shop/);
+            ).toHaveTextContent(/Price a pack for Marketplace/);
             expect(
                 screen.getByTestId('kitchen-recipe-tab-packaging').props.accessibilityLabel,
             ).toMatch(/1/);
@@ -3655,13 +3667,13 @@ describe('costing', () => {
         await waitFor(() => {
             expect(
                 screen.getByTestId('kitchen-recipe-lines-table-row-line-0-total'),
-            ).toHaveTextContent(/^\$4\.000/);
+            ).toHaveTextContent(/^\$4\.00$/);
         });
         expect(screen.getByTestId('kitchen-recipe-lines-table-row-line-1-total')).toHaveTextContent(
             '—',
         );
         expect(screen.getByTestId('kitchen-recipe-lines-table-totals-cost')).toHaveTextContent(
-            /^\$8\.000/,
+            /\$8\.00$/,
         );
 
         await openTab('costing');
@@ -3681,11 +3693,6 @@ describe('costing', () => {
                 /Not costed: Olive oil/,
             );
         });
-
-        // And the figures say where they come from, so a number that moves tomorrow can be traced.
-        expect(screen.getByTestId('kitchen-recipe-cost-cascade')).toHaveTextContent(
-            /purchase price/,
-        );
     });
 
     it('names an unpriced line on a published version too, rather than reading "All set"', async () => {
@@ -3756,15 +3763,16 @@ describe('costing', () => {
 
     it('draws one row per pack: its cost, and each price with the margin it leaves', async () => {
         /*
-         * The server costs the pack at $1.30 (`computedFor`); the Home shop charges $4.50, so the
+         * The server costs the pack at $1.30 (`computedFor`); the Marketplace charges $4.50, so the
          * margin is (4.50 − 1.30) ÷ 4.50 = 71 %. Business is not sold and has no column of its own
-         * figure — a dash. There is no Counter column: it charges the Home shop's price.
+         * figure — a dash. There is no Counter column: it charges the Marketplace's price.
          */
         const box = packagingItem(3, { name: { en: 'Bottle 750', ar: 'زجاجة' } });
         const stored = recipe({
             ordinal: 2,
             name: 'Bottled tahini',
             currentVersion: recipeVersion({ recipeOrdinal: 2, overrides: { yieldUnit: 'kg' } }),
+            overrides: { kinds: ['sauce'], soldAs: [seller()] },
         });
 
         await renderStubScreen(<SoldRecipe recipe={String(stored.id)} item={SOLD_ITEM} />, {
@@ -3784,12 +3792,17 @@ describe('costing', () => {
         await openTab('costing');
         const table = 'kitchen-recipe-pack-costs-table';
         await waitFor(() => {
-            expect(screen.getByTestId(`${table}-${SOLD_PACK}-cost`)).toHaveTextContent('$1.30');
+            expect(screen.getByTestId(`${table}-${SOLD_PACK}-home-cost`)).toHaveTextContent(
+                '$1.30',
+            );
         });
-        expect(screen.getByTestId(`${table}-${SOLD_PACK}-pack`)).toHaveTextContent(/Bottle 750/);
-        expect(screen.getByTestId(`${table}-${SOLD_PACK}-home`)).toHaveTextContent(/\$4\.50 · 71%/);
-        expect(screen.getByTestId(`${table}-${SOLD_PACK}-business`)).toHaveTextContent('—');
-        expect(screen.queryByTestId(`${table}-${SOLD_PACK}-counter`)).toBeNull();
+        // One row for the one price it has; no Business row, because it is not sold there.
+        const row = `${table}-${SOLD_PACK}-home`;
+        expect(screen.getByTestId(`${row}-pack`)).toHaveTextContent(/Bottle 750/);
+        expect(screen.getByTestId(`${row}-sells-in`)).toHaveTextContent('Marketplace');
+        expect(screen.getByTestId(`${row}-price`)).toHaveTextContent('$4.50');
+        expect(screen.getByTestId(`${row}-margin`)).toHaveTextContent('71%');
+        expect(screen.queryByTestId(`${table}-${SOLD_PACK}-business-price`)).toBeNull();
     });
 });
 
@@ -3896,8 +3909,10 @@ describe('the shelf life', () => {
         // On Production, beside the yield: a published version opens editable (board v2), and the
         // recipe's own shelf life is one more field there.
         await openTab('production');
-        await untilVisible('kitchen-recipe-waste-input');
-        expect(screen.getByTestId('kitchen-recipe-waste-input').props.editable).toBe(true);
+        await untilVisible('kitchen-recipe-yield-quantity-input');
+        expect(screen.getByTestId('kitchen-recipe-yield-quantity-input').props.editable).toBe(true);
+        // The waste is worked out from what goes in and what comes out, never typed.
+        expect(screen.getByTestId('kitchen-recipe-waste-input').props.editable).toBe(false);
 
         await untilVisible('kitchen-recipe-expiry-input');
         expect(screen.getByTestId('kitchen-recipe-expiry-input').props.editable).toBe(true);
@@ -3970,6 +3985,174 @@ describe('the shelf life', () => {
 });
 
 /* ------------------------------------------------------------------------------------------------
+ * Production: what goes in, what comes out, and the method
+ * ---------------------------------------------------------------------------------------------- */
+
+describe('the production tab', () => {
+    const produced = (ordinal: number, overrides: Partial<RecipeVersionAdmin> = {}) =>
+        recipe({
+            ordinal,
+            name: 'Muhallabia',
+            currentVersion: recipeVersion({
+                recipeOrdinal: ordinal,
+                overrides: {
+                    yieldUnit: 'kg',
+                    yieldQuantity: 9.4,
+                    wastePercent: 0,
+                    lines: [line(MAPPED_INGREDIENT, { quantity: 9.97, unit: 'kg' })],
+                    ...overrides,
+                },
+            }),
+        });
+
+    async function open(stored: RecipeAdmin, extra: object = {}) {
+        const rendered = await renderStubScreen(<RecipeEditScreen recipe={String(stored.id)} />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                kitchenAdmin: {
+                    ...editorReads(() => stored),
+                    listIngredients: ingredientListing(() => LIBRARY),
+                    ...extra,
+                },
+            },
+        });
+        await untilVisible('kitchen-recipe-editor-screen-header');
+        await openTab('production');
+        await untilVisible('kitchen-recipe-yield-quantity-input');
+        return rendered;
+    }
+
+    it('works the waste out from what goes in and what comes out', async () => {
+        await open(produced(1));
+
+        expect(screen.getByTestId('kitchen-recipe-goes-in-input').props.value).toBe('9.97');
+        expect(screen.getByTestId('kitchen-recipe-waste-input').props.value).toBe('5.72');
+        expect(screen.getByTestId('kitchen-recipe-yield-bar')).toHaveTextContent(
+            /9\.40 kg comes out.*0\.57 kg lost/,
+        );
+        // Nothing stored on top of it, so no second waste field.
+        expect(screen.queryByTestId('kitchen-recipe-waste-extra-input')).toBeNull();
+
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('kitchen-recipe-yield-quantity-input'), '9.97');
+        });
+        expect(screen.getByTestId('kitchen-recipe-waste-input').props.value).toBe('0.00');
+    });
+
+    it('keeps an older recipe’s stored waste on screen, where it can be set to nothing', async () => {
+        await open(produced(2, { wastePercent: 3 }));
+
+        const extra = screen.getByTestId('kitchen-recipe-waste-extra-input');
+        expect(extra.props.value).toBe('3');
+        expect(extra.props.editable).toBe(true);
+    });
+
+    it('names an ingredient with no weight rather than guess the waste', async () => {
+        await open(
+            produced(3, {
+                lines: [
+                    line(MAPPED_INGREDIENT, { quantity: 9, unit: 'kg' }),
+                    line(UNMAPPED_INGREDIENT, { quantity: 3, unit: 'piece' }),
+                ],
+            }),
+        );
+
+        expect(screen.getByTestId('kitchen-recipe-waste-input').props.value).toBe('');
+        expect(screen.getByText(/no weight for Olive oil/)).toBeTruthy();
+        expect(screen.queryByTestId('kitchen-recipe-yield-bar')).toBeNull();
+    });
+
+    it('marks a unit price that went up since last week', async () => {
+        await open(produced(4), {
+            previewRecipeRollup: async (draft: RecipeRollupDraft) => {
+                const cost = computedFor(draft);
+                return rollupPreview({
+                    computedCost: {
+                        ...cost,
+                        production: {
+                            ...cost.production,
+                            lines: cost.production.lines.map((entry) => ({
+                                ...entry,
+                                unitCost: usd(24),
+                                previousUnitCost: usd(21.43),
+                            })),
+                        },
+                    },
+                });
+            },
+        });
+
+        await untilVisible('kitchen-recipe-lines-table-row-line-0-price-rise');
+        expect(
+            screen.getByTestId('kitchen-recipe-lines-table-row-line-0-price-rise'),
+        ).toHaveTextContent(/12%/);
+        expect(screen.getByLabelText(/12%\. Was \$21\.43 last week/)).toBeTruthy();
+    });
+
+    it('saves the method in the order it stands in, and drops a row left empty', async () => {
+        const stored = produced(5, {
+            steps: [
+                { index: 0, instruction: { en: 'Boil', ar: '' }, minutes: 10 },
+                {
+                    index: 1,
+                    instruction: { en: 'Pour', ar: 'اسكب' },
+                    minutes: null,
+                    photoId: 'photo-1',
+                    photoUrl: 'https://example.test/pour.jpg',
+                },
+            ],
+        });
+        const { repositories } = await open(stored, { setRecipeSteps: async () => stored });
+        const list = 'kitchen-recipe-steps-list';
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${list}-step-1-up`));
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${list}-add`));
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-recipe-editor-screen-save'));
+        });
+        await waitFor(() => {
+            expect(repositories.kitchenAdmin.setRecipeSteps).toHaveBeenCalledWith(
+                stored.id,
+                expect.objectContaining({
+                    steps: [
+                        {
+                            instruction: { en: 'Pour', ar: 'اسكب' },
+                            minutes: null,
+                            photoId: 'photo-1',
+                        },
+                        { instruction: { en: 'Boil', ar: '' }, minutes: 10, photoId: null },
+                    ],
+                }),
+            );
+        });
+        // Only the method was touched, so only the method was sent.
+        expect(repositories.kitchenAdmin.setRecipeLines).not.toHaveBeenCalled();
+    });
+
+    it('stops the save on a step with a time and no words', async () => {
+        const { repositories } = await open(produced(6));
+        const list = 'kitchen-recipe-steps-list';
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${list}-add`));
+        });
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId(`${list}-row-1-minutes-input`), '5');
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-recipe-editor-screen-save'));
+        });
+
+        expect(screen.getByText('Write what to do in this step')).toBeTruthy();
+        expect(repositories.kitchenAdmin.setRecipeSteps).not.toHaveBeenCalled();
+    });
+});
+
+/* ------------------------------------------------------------------------------------------------
  * Outputs and steps
  * ---------------------------------------------------------------------------------------------- */
 
@@ -3984,12 +4167,11 @@ describe('the shelf life', () => {
  * The two tests that stood here drove controls that no longer exist. What replaces them is the
  * claim their removal actually rests on, and the one that would be expensive to get wrong: a save
  * writes **only the sections this screen edits**. `setRecipeSteps` and `setRecipeOutputs` are still
- * on the contract and still wholesale, so a save that called either with what this form happens to
- * hold would clear a version's method and its outputs — silently, on the first save of any recipe
- * that had them.
+ * on the contract and still wholesale: outputs have no editor here, and the method's own editor sends it only when the
+ * method was touched. A save that sent either regardless would rewrite what nobody changed.
  */
 describe('the sections this screen no longer edits', () => {
-    it('never writes steps or outputs, so a save cannot clear them', async () => {
+    it('never writes outputs, nor steps nobody touched, so a save cannot clear them', async () => {
         const stored = recipe({ ordinal: 7, name: 'Pesto base' });
 
         const { repositories } = await renderStubScreen(
@@ -4033,7 +4215,7 @@ describe('the sections this screen no longer edits', () => {
         expect(repositories.kitchenAdmin.setRecipeOutputs).not.toHaveBeenCalled();
     });
 
-    it('draws no method section and no outputs section', async () => {
+    it('draws no outputs section', async () => {
         const stored = recipe({ ordinal: 8, name: 'Baba ghanoush' });
 
         await renderStubScreen(<RecipeEditScreen recipe={String(stored.id)} />, {
@@ -4047,7 +4229,6 @@ describe('the sections this screen no longer edits', () => {
         // A recipe nothing sells has no Packs & prices tab to open.
         for (const tab of ['description', 'production', 'costing', 'sheet'] as const) {
             await openTab(tab);
-            expect(screen.queryByTestId('kitchen-recipe-steps')).toBeNull();
             expect(screen.queryByTestId('kitchen-recipe-outputs')).toBeNull();
         }
     });
@@ -4963,19 +5144,16 @@ describe('the technical sheet', () => {
         const version = recipeVersion({ recipeOrdinal: 1 });
         const record = recipe({ ordinal: 1, name: 'Hand-typed dressing', currentVersion: version });
 
-        await renderStubScreen(<RecipeEditScreen recipe={String(record.id)} />, {
-            session: kitchenManagerSession(),
-            repositories: {
-                kitchenAdmin: {
-                    getRecipe: async () => record,
-                    listIngredients: ingredientListing(() => LIBRARY),
-                    getRecipeTechnicalSheet: async () => liveOnlySheet(version),
-                },
-            },
-        });
-
-        await untilVisible('kitchen-recipe-name-en-input');
-        await openTab('sheet');
+        await renderStubScreen(
+            <TechnicalSheetPanel
+                testID="kitchen-recipe-technical-sheet"
+                recipe={record}
+                version={version}
+                sheet={liveOnlySheet(version)}
+                isLoading={false}
+            />,
+            { session: kitchenManagerSession() },
+        );
 
         // The regression: this block did not render at all for a recipe with no
         // snapshots, which is every recipe the v6 import did not create.
@@ -4987,19 +5165,16 @@ describe('the technical sheet', () => {
         const version = recipeVersion({ recipeOrdinal: 1 });
         const record = recipe({ ordinal: 1, name: 'Bottled sauce', currentVersion: version });
 
-        await renderStubScreen(<RecipeEditScreen recipe={String(record.id)} />, {
-            session: kitchenManagerSession(),
-            repositories: {
-                kitchenAdmin: {
-                    getRecipe: async () => record,
-                    listIngredients: ingredientListing(() => LIBRARY),
-                    getRecipeTechnicalSheet: async () => liveOnlySheet(version),
-                },
-            },
-        });
-
-        await untilVisible('kitchen-recipe-name-en-input');
-        await openTab('sheet');
+        await renderStubScreen(
+            <TechnicalSheetPanel
+                testID="kitchen-recipe-technical-sheet"
+                recipe={record}
+                version={version}
+                sheet={liveOnlySheet(version)}
+                isLoading={false}
+            />,
+            { session: kitchenManagerSession() },
+        );
 
         // What the source workbook runs as a second table down the same page:
         // packaging at its own waste rate, then the two halves together. A
@@ -5032,19 +5207,16 @@ describe('the technical sheet', () => {
             },
         };
 
-        await renderStubScreen(<RecipeEditScreen recipe={String(record.id)} />, {
-            session: kitchenManagerSession(),
-            repositories: {
-                kitchenAdmin: {
-                    getRecipe: async () => record,
-                    listIngredients: ingredientListing(() => LIBRARY),
-                    getRecipeTechnicalSheet: async () => sheet,
-                },
-            },
-        });
-
-        await untilVisible('kitchen-recipe-name-en-input');
-        await openTab('sheet');
+        await renderStubScreen(
+            <TechnicalSheetPanel
+                testID="kitchen-recipe-technical-sheet"
+                recipe={record}
+                version={version}
+                sheet={sheet}
+                isLoading={false}
+            />,
+            { session: kitchenManagerSession() },
+        );
 
         await untilVisible('kitchen-recipe-technical-sheet-cost');
         // No live block, so no packaging rows to draw — not a dash, absent.
@@ -5060,8 +5232,8 @@ describe('the technical sheet', () => {
  *
  * A typed name the library does not have gets an Add in the picker's panel. The assistant runs first;
  * an exact match is offered instead of created, possible duplicates are shown before anything is
- * written, and otherwise the row is created in the background owing its confirmed nutrition
- * reference and lands on the line.
+ * written, and otherwise a window opens with what it found, for the cook to complete: nothing is
+ * created without its nutrition and an allergen answer.
  * ---------------------------------------------------------------------------------------------- */
 
 describe('adding an ingredient from the line picker', () => {
@@ -5141,6 +5313,47 @@ describe('adding an ingredient from the line picker', () => {
         });
     }
 
+    /** What the window's own lists read. */
+    const WINDOW_READS = {
+        listAllergenClasses: async () => RECIPE_ALLERGEN_CLASSES,
+        listIngredientCategories: async (): Promise<readonly IngredientCategoryAdmin[]> => [
+            {
+                code: 'store-cupboard',
+                name: { en: 'Store cupboard', ar: 'المؤونة' },
+                parentCode: null,
+                displayOrder: 1,
+                isActive: true,
+            },
+        ],
+    };
+
+    /** Answers the window's allergens by hand with "none", as only the cook can. */
+    async function answerNone() {
+        await untilVisible('allergen-answer-by-hand');
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('allergen-answer-by-hand'));
+        });
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('allergen-answer-none-control'));
+        });
+    }
+
+    async function pressCreate() {
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${QUICK_ADD}-create`));
+        });
+    }
+
+    async function pick(field: string, option: string) {
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${QUICK_ADD}-${field}-trigger`));
+        });
+        await untilVisible(`${QUICK_ADD}-${field}-option-${option}`);
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${QUICK_ADD}-${field}-option-${option}`));
+        });
+    }
+
     function stored(ordinal: number, lines: readonly RecipeLine[] = []) {
         return recipe({
             ordinal,
@@ -5149,11 +5362,10 @@ describe('adding an ingredient from the line picker', () => {
         });
     }
 
-    it('creates the name in the background on a new recipe, links it on the line and says where to verify it', async () => {
+    it('opens what AI found in a window, asks for the allergens, and puts the new row on the line', async () => {
         const sumac = ingredient(7, {
             name: { en: 'Sumac', ar: 'سماق' },
             categoryCode: 'spices',
-            pendingNutrition: { suggestion: SUMAC_MATCH },
         });
 
         const { repositories } = await renderStubScreen(<RecipeEditScreen recipe="new" />, {
@@ -5161,8 +5373,9 @@ describe('adding an ingredient from the line picker', () => {
             repositories: {
                 kitchenAdmin: {
                     listIngredients: searchableListing(LIBRARY),
+                    ...WINDOW_READS,
                     nextReference: async () => 'RC-0010',
-                    assistIngredient: async () => assistAnswer(),
+                    assistIngredient: async () => assistAnswer({ unit: 'kg' }),
                     createIngredient: async () => sumac,
                     getIngredient: ingredientShow([...LIBRARY, sumac]),
                 },
@@ -5175,36 +5388,31 @@ describe('adding an ingredient from the line picker', () => {
         await typeInPicker('Sumac');
         await pressQuickAdd();
 
-        await untilVisible('kitchen-recipe-quick-add-toast');
+        await untilVisible(`${QUICK_ADD}-dialog`);
         expect(repositories.kitchenAdmin.assistIngredient).toHaveBeenCalledWith('Sumac');
-        // Everything the assistant could fill, the pick kept as a suggestion — never confirmed.
+        expect(screen.getByTestId(`${QUICK_ADD}-name-ar-ai`)).toBeTruthy();
+
+        // The assistant found no product, so the allergens wait for the cook.
+        await pressCreate();
+        expect(repositories.kitchenAdmin.createIngredient).not.toHaveBeenCalled();
+        await untilVisible('allergen-answer-error');
+
+        await answerNone();
+        await pressCreate();
+        await untilVisible('kitchen-recipe-quick-add-toast');
         expect(repositories.kitchenAdmin.createIngredient).toHaveBeenCalledWith({
             name: { en: 'Sumac', ar: 'سماق' },
             categoryCode: 'spices',
             subcategoryCode: 'spices-ground',
-            measurementUnit: 'g',
-            nutritionPending: { suggestion: { ref: 'usda:777', sourceHash: 'b'.repeat(64) } },
+            measurementUnit: 'kg',
+            purchaseUnit: 'kg',
+            nutritionReference: { ref: 'usda:777', sourceHash: 'b'.repeat(64), confirmed: true },
+            allergens: [],
         });
         await waitFor(() => {
             expect(screen.getAllByTestId(ROW_NAMES)[0]).toHaveTextContent('Sumac');
         });
-        expect(screen.getByTestId('kitchen-recipe-quick-add-toast')).toHaveTextContent(
-            /created from AI suggestions/,
-        );
-
-        // No "discard?" on the way: the unsaved recipe is kept for the trip, and the ingredient
-        // opens with the way back.
-        await act(async () => {
-            fireEvent.press(screen.getByTestId('kitchen-recipe-quick-add-review'));
-        });
-        await waitFor(() => {
-            expect(routerMock.__push).toHaveBeenCalledWith(
-                expect.stringMatching(
-                    new RegExp(`^/kitchen/ingredients/${String(sumac.id)}\\?returnTo=.+`),
-                ),
-            );
-        });
-        expect(screen.queryByTestId('kitchen-recipe-editor-screen-unsaved-dialog')).toBeNull();
+        expect(screen.queryByTestId(`${QUICK_ADD}-dialog`)).toBeNull();
     });
 
     it('offers the existing row for an exact match and never creates a second', async () => {
@@ -5219,6 +5427,7 @@ describe('adding an ingredient from the line picker', () => {
                     kitchenAdmin: {
                         ...editorReads(() => record),
                         listIngredients: searchableListing(LIBRARY),
+                        ...WINDOW_READS,
                         assistIngredient: async () =>
                             assistAnswer({
                                 existingMatches: [
@@ -5255,7 +5464,7 @@ describe('adding an ingredient from the line picker', () => {
         expect(screen.queryByTestId('kitchen-recipe-quick-add-toast')).toBeNull();
     });
 
-    it('shows possible duplicates before creating, and never sends a pick the assistant calls a different food', async () => {
+    it('shows possible duplicates before the window, and never applies a pick the assistant calls a different food', async () => {
         const zaytoun = ingredient(9, { name: { en: 'Zaytoun', ar: 'زيتون' } });
         const record = stored(2);
 
@@ -5267,6 +5476,7 @@ describe('adding an ingredient from the line picker', () => {
                     kitchenAdmin: {
                         ...editorReads(() => record),
                         listIngredients: searchableListing(LIBRARY),
+                        ...WINDOW_READS,
                         assistIngredient: async () =>
                             assistAnswer({
                                 nameAr: 'زيتون',
@@ -5308,10 +5518,11 @@ describe('adding an ingredient from the line picker', () => {
             fireEvent.press(screen.getByTestId(`${QUICK_ADD}-anyway`));
         });
 
-        await untilVisible('kitchen-recipe-quick-add-toast');
-        expect(repositories.kitchenAdmin.createIngredient).toHaveBeenCalledWith(
-            expect.objectContaining({ nutritionPending: { suggestion: null } }),
-        );
+        await untilVisible(`${QUICK_ADD}-dialog`);
+        expect(screen.queryByTestId('nutrition-reference-match')).toBeNull();
+        await pressCreate();
+        expect(screen.getByTestId('nutrition-reference-error-line')).toBeTruthy();
+        expect(repositories.kitchenAdmin.createIngredient).not.toHaveBeenCalled();
     });
 
     const assistantDown: readonly (readonly [string, () => Promise<IngredientAssistSuggestion>])[] =
@@ -5331,11 +5542,10 @@ describe('adding an ingredient from the line picker', () => {
         ];
 
     it.each(assistantDown)(
-        'still adds the name, English only and marked as needing details, when the assistant %s',
+        'still opens the window, for the cook to fill by hand, when the assistant %s',
         async (_label, assistIngredient) => {
             const bare = ingredient(6, {
                 name: { en: 'Mahlab', ar: '' },
-                pendingNutrition: { suggestion: null },
             });
             const record = stored(3);
 
@@ -5347,6 +5557,7 @@ describe('adding an ingredient from the line picker', () => {
                         kitchenAdmin: {
                             ...editorReads(() => record),
                             listIngredients: searchableListing(LIBRARY),
+                            ...WINDOW_READS,
                             assistIngredient,
                             createIngredient: async () => bare,
                             getIngredient: ingredientShow([...LIBRARY, bare]),
@@ -5361,20 +5572,42 @@ describe('adding an ingredient from the line picker', () => {
             await typeInPicker('Mahlab');
             await pressQuickAdd();
 
-            await untilVisible('kitchen-recipe-quick-add-toast');
-            expect(repositories.kitchenAdmin.createIngredient).toHaveBeenCalledWith({
-                name: { en: 'Mahlab', ar: '' },
-                categoryCode: '',
-                measurementUnit: 'g',
-                nutritionPending: { suggestion: null },
+            await untilVisible(`${QUICK_ADD}-assistant-down`);
+            await pick('category', 'store-cupboard');
+            await pick('unit', 'kg');
+            await act(async () => {
+                fireEvent.press(screen.getByTestId('nutrition-reference-by-hand'));
             });
-            expect(screen.getByTestId('kitchen-recipe-quick-add-toast')).toHaveTextContent(
-                /English name only/,
+            for (const key of [
+                'energy',
+                'protein',
+                'carbohydrate',
+                'fat',
+                'fibre',
+                'sugars',
+                'saturatedFat',
+                'sodium',
+            ]) {
+                await act(async () => {
+                    fireEvent.changeText(screen.getByTestId(`nutrition-typed-${key}-input`), '0');
+                });
+            }
+            await answerNone();
+            await pressCreate();
+
+            await untilVisible('kitchen-recipe-quick-add-toast');
+            expect(repositories.kitchenAdmin.createIngredient).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    name: { en: 'Mahlab', ar: '' },
+                    categoryCode: 'store-cupboard',
+                    nutritionTyped: expect.objectContaining({ energy: 0, sodium: 0 }),
+                    allergens: [],
+                }),
             );
         },
     );
 
-    it('adds no line when the server says the name exists after all', async () => {
+    it('keeps the window open and adds no line when the server refuses the name', async () => {
         const record = stored(4);
 
         await renderStubScreen(<RecipeEditScreen recipe={String(record.id)} />, {
@@ -5383,7 +5616,8 @@ describe('adding an ingredient from the line picker', () => {
                 kitchenAdmin: {
                     ...editorReads(() => record),
                     listIngredients: searchableListing(LIBRARY),
-                    assistIngredient: async () => assistAnswer(),
+                    ...WINDOW_READS,
+                    assistIngredient: async () => assistAnswer({ unit: 'kg' }),
                     createIngredient: async () => throwFailure(conflictFailure()),
                 },
             },
@@ -5395,7 +5629,10 @@ describe('adding an ingredient from the line picker', () => {
         await typeInPicker('Sumac');
         await pressQuickAdd();
 
-        await untilVisible(`${QUICK_ADD}-exists`);
+        await untilVisible(`${QUICK_ADD}-dialog`);
+        await answerNone();
+        await pressCreate();
+        await untilVisible(`${QUICK_ADD}-error`);
         expect(screen.queryAllByTestId(ROW_NAMES)).toHaveLength(0);
         expect(screen.queryByTestId('kitchen-recipe-quick-add-toast')).toBeNull();
     });
@@ -5409,6 +5646,7 @@ describe('adding an ingredient from the line picker', () => {
                 kitchenAdmin: {
                     ...editorReads(() => record),
                     listIngredients: searchableListing(LIBRARY),
+                    ...WINDOW_READS,
                 },
             },
         });

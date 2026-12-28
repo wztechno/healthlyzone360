@@ -26,11 +26,12 @@ import type {
     LensToken,
     MenuItem,
 } from '@healthy360/design-system';
-import { RECIPE_KINDS } from '@healthy360/api-client/contracts';
+import { RECIPE_KINDS, RECIPE_SELLER_KINDS } from '@healthy360/api-client/contracts';
 import type {
     PublishableStatus,
     RecipeAdminSummary,
     RecipeKind,
+    RecipeSellerKind,
     RecipeSoldAs,
 } from '@healthy360/api-client/contracts';
 import { MealId } from '@healthy360/domain-types';
@@ -96,19 +97,19 @@ import { useListLayout } from '../list-memory.ts';
  *
  * ```
  * Kitchen workspace › Recipes                                <- drawn by the shell, not here
- * [ All 106 | Meals 38 | Sauces & marinations 43 | Dressings 19 | Frozen meals 0 | Preparations 6 ]
+ * [ All 106 | Meals 38 | Sauces & marinations 43 | Dressings 19 | Frozen meals 0 | Desserts 6 ]
  * ┌ SHOWN ┐ ┌ ON SALE ┐ ┌ DRAFT ┐ ┌ AWAITING REVIEW / NO PACK ┐
  * [ ⌕ Search recipes ] [ All | Published | Draft | Review ] [ ☰ | ▦ ] [ Columns · 6 of 6 ]
  *                                                     [ Import ] [ Export ] [ + New recipe ▾ ]
  * ID       RECIPE                        KIND          ALLERGENS      ON SALE    STATUS  ⋯
  * SAC-016  Garlic mayo                   Sauce         Egg, mustard   Published  Draft   ⋯
- * RC-0007  Cordon bleu marination ⚠      Preparation   None derived   —          Draft   ⋯
+ * RC-0007  Cordon bleu marination ⚠      Sauce         None derived   —          Draft   ⋯
  * Showing 1–18 of 106                                                   [ ‹ 1 2 3 4 5 6 › ]
  * ```
  *
  * A meal, a sauce, a dressing and a frozen meal are each a recipe with a catalogue item selling
  * it, so the four pages that listed those items are this page read by kind, and a recipe nothing
- * sells is a preparation. The rest is the shape `ingredients-screen.tsx` records in full — no page
+ * sells is the kind it is filed under. The rest is the shape `ingredients-screen.tsx` records in full — no page
  * title and no trail of its own, no summary line (its figures *are* the cards), no density switch,
  * and every control at `sm` except the one `md` primary — and is not restated.
  *
@@ -124,19 +125,16 @@ import { useListLayout } from '../list-memory.ts';
  * ## The fourth card follows the tab
  *
  * Shown, On sale and Draft stand on every tab. The fourth is Awaiting review on All, Meals and
- * Preparations — the quarantine a kitchen has to clear before anything can publish — and No pack on
- * Sauces, Dressings and Frozen meals, where a packaged item with no pack has nothing to price
+ * Only used in other recipes — the quarantine a kitchen has to clear before anything can publish — and No pack on
+ * Sauces, Dressings, Frozen meals and Desserts, where a packaged item with no pack has nothing to price
  * against: the read-only figure the packaged-goods pages showed in the same place. On sale is the
  * meal page's Live, counted over what sells each recipe, and it narrows the list through the
  * server's `sellingStatus`. Missing Arabic left the cards; the row still badges it.
  *
  * ## New follows the tab too
  *
- * On All it opens a menu — New meal, sauce, dressing, frozen meal or preparation — and on a kind tab
- * it creates that kind in one press, as the old per-kind pages did. A cooked kind writes a catalogue
- * item beside the recipe, so it needs the catalogue's manage permission as well as the recipe's; a
- * reader with the recipe's alone is offered New preparation. The empty state's action is the tab's
- * own, and a preparation on All.
+ * On All it opens a menu — New meal, sauce, dressing, frozen meal or dessert — and on a kind tab
+ * it creates that kind in one press, as the old per-kind pages did.
  *
  * ## The row has up to five actions
  *
@@ -180,15 +178,16 @@ const KIND_TAB_LABEL_KEYS: Readonly<Record<RecipeKind, string>> = {
     sauce: 'kitchen:sauces.title',
     dressing: 'kitchen:dressings.title',
     frozen_meal: 'kitchen:frozenMeals.title',
-    preparation: 'kitchen:recipes.kindPreparations',
+    dessert: 'kitchen:desserts.title',
+    preparation: 'kitchen:recipes.onlyInRecipes',
 };
 
-const CREATE_LABEL_KEYS: Readonly<Record<RecipeKind, string>> = {
+const CREATE_LABEL_KEYS: Readonly<Record<RecipeSellerKind, string>> = {
     meal: 'kitchen:meals.create',
     sauce: 'kitchen:sauces.create',
     dressing: 'kitchen:dressings.create',
     frozen_meal: 'kitchen:frozenMeals.create',
-    preparation: 'kitchen:recipes.createPreparation',
+    dessert: 'kitchen:desserts.create',
 };
 
 function RecipesList({ view }: { readonly view?: string | undefined }) {
@@ -325,14 +324,6 @@ function RecipesList({ view }: { readonly view?: string | undefined }) {
         router.push(`/kitchen/recipes/sheets?recipes=${ids.join(',')}` as never);
     };
 
-    /*
-     * What this reader may start from here. A cooked kind writes a catalogue item beside the
-     * recipe, so it needs the catalogue's manage permission as well — and the catalogue view,
-     * without which the book could not show the item it had just written.
-     */
-    const mayCreate = (kind: RecipeKind): boolean =>
-        kind === 'preparation' ? canManage : canManage && canManageCatalogue && list.sells;
-
     // The table closes the toolbar's card; the cards stand a gap below it.
     const joined =
         layout === 'table' && !list.isPending && list.failure === null && list.rows.length > 0;
@@ -408,8 +399,8 @@ function RecipesList({ view }: { readonly view?: string | undefined }) {
             />
         );
 
-    // The empty state offers the tab's own kind, and a preparation on All.
-    const emptyKind = list.kind ?? 'preparation';
+    // The empty state offers the tab's own kind, and a meal where the tab is not one.
+    const emptyKind = list.kind === null || list.kind === 'preparation' ? 'meal' : list.kind;
 
     return (
         // No "To fix" on the recipe book (2026-11-14): the items on the menu with no recipe are not
@@ -522,7 +513,7 @@ function RecipesList({ view }: { readonly view?: string | undefined }) {
                                     />
                                     <RecipeCreateControl
                                         kind={list.kind}
-                                        mayCreate={mayCreate}
+                                        mayCreate={canManage}
                                         onCreate={list.createNew}
                                     />
                                 </Inline>
@@ -542,7 +533,7 @@ function RecipesList({ view }: { readonly view?: string | undefined }) {
                             body: t('kitchen:recipes.filteredEmptyBody'),
                         }}
                         create={
-                            mayCreate(emptyKind)
+                            canManage
                                 ? {
                                       label: t(CREATE_LABEL_KEYS[emptyKind]),
                                       onPress: () => {
@@ -704,7 +695,7 @@ function RecipesList({ view }: { readonly view?: string | undefined }) {
 }
 
 /**
- * All · Meals · Sauces & marinations · Dressings · Frozen meals · Preparations, each with its count.
+ * All · Meals · Sauces & marinations · Dressings · Frozen meals · Desserts · Only used in other recipes, each with its count.
  *
  * A count is the server's `totalCount` for that kind, so a recipe sold as two kinds is counted under
  * both — the same rule the tabs filter by. A kind the server could not count shows no figure rather
@@ -720,15 +711,8 @@ function RecipeKindScope({
     readonly counts: RecipeKindCounts | undefined;
 }) {
     const { t } = useTranslation();
-    // ponytail: All is the sum of the kinds, so a recipe sold as two kinds counts twice there;
-    // a sixth unfiltered count is the fix if mixed recipes stop being rare.
-    const all =
-        counts === undefined
-            ? undefined
-            : RECIPE_KINDS.reduce<number | undefined>((sum, kind) => {
-                  const count = counts[kind];
-                  return sum === undefined || count === null ? undefined : sum + count;
-              }, 0);
+    // Its own count, never the kinds' sum: a filed recipe nothing sells is counted under two.
+    const all = counts?.all ?? undefined;
 
     return (
         <Select<RecipeKind | 'all'>
@@ -769,13 +753,15 @@ function RecipeCreateControl({
     onCreate,
 }: {
     readonly kind: RecipeKind | null;
-    readonly mayCreate: (kind: RecipeKind) => boolean;
-    readonly onCreate: (kind: RecipeKind) => void;
+    readonly mayCreate: boolean;
+    readonly onCreate: (kind: RecipeSellerKind) => void;
 }) {
     const { t } = useTranslation();
 
-    if (kind !== null) {
-        return mayCreate(kind) ? (
+    if (!mayCreate) return null;
+
+    if (kind !== null && kind !== 'preparation') {
+        return (
             <Button
                 testID="kitchen-recipes-toolbar-create"
                 label={t(CREATE_LABEL_KEYS[kind])}
@@ -784,11 +770,8 @@ function RecipeCreateControl({
                     onCreate(kind);
                 }}
             />
-        ) : null;
+        );
     }
-
-    const creatable = RECIPE_KINDS.filter(mayCreate);
-    if (creatable.length === 0) return null;
 
     return (
         <Menu
@@ -799,7 +782,7 @@ function RecipeCreateControl({
             look="card"
             sections={[
                 {
-                    items: creatable.map((option) => ({
+                    items: RECIPE_SELLER_KINDS.map((option) => ({
                         key: option,
                         label: t(CREATE_LABEL_KEYS[option]),
                         testID: `kitchen-recipes-toolbar-create-${option}`,
@@ -948,16 +931,15 @@ function rowActions(
 /**
  * The Lens bar's figures: All · Published · Draft · Awaiting review, then On sale.
  *
- * Awaiting review stands on All, Meals and Preparations — the quarantine a kitchen has to clear
- * before anything can publish — and No pack on Sauces, Dressings and Frozen meals, where a packaged
+ * Awaiting review stands on All, Meals and Only used in other recipes — the quarantine a kitchen has to clear
+ * before anything can publish — and No pack on Sauces, Dressings, Frozen meals and Desserts, where a packaged
  * item with no pack has nothing to price against. No pack is read-only: the contract has no
  * parameter for it. On sale narrows through the server's `sellingStatus`, and pressing it again
  * lets go.
  */
 function lensFigures(list: RecipeListState, t: TFunction): readonly LensFigure[] {
     const counted = (count: number) => (list.countsPending ? null : count);
-    const packaged =
-        list.kind === 'sauce' || list.kind === 'dressing' || list.kind === 'frozen_meal';
+    const packaged = list.kind !== null && list.kind !== 'meal' && list.kind !== 'preparation';
     const onSaleActive = list.sellingStatus === 'published';
 
     return [

@@ -1,8 +1,15 @@
 import { SHOWN_SHELVES, shelfNarrowing } from './shown-shelves.ts';
 
 describe('shelfNarrowing', () => {
-    it('shows the meal, sauce, dressing, frozen and beverage shelves', () => {
-        expect(SHOWN_SHELVES).toEqual(['meal', 'sauce', 'dressing', 'frozen', 'beverage']);
+    it('shows the meal, dessert, sauce, dressing, frozen and beverage shelves', () => {
+        expect(SHOWN_SHELVES).toEqual([
+            'meal',
+            'dessert',
+            'sauce',
+            'dressing',
+            'frozen',
+            'beverage',
+        ]);
     });
 
     it('asks for every item type the shown shelves hold, and leaves the shelf to the caller', () => {
@@ -20,6 +27,7 @@ describe('shelfNarrowing', () => {
             'sauce',
             'dressing',
             'frozen_meal',
+            'dessert',
         ]);
     });
 
@@ -41,6 +49,7 @@ describe('shelfNarrowing', () => {
             'sauce',
             'dressing',
             'frozen_meal',
+            'dessert',
         ]);
     });
 

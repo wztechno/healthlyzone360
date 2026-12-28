@@ -4,6 +4,7 @@ import type {
     RecipeSellerKind,
 } from '@healthy360/api-client/contracts';
 import { MealId, ProductId } from '@healthy360/domain-types';
+import { useMutation } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import {
@@ -49,7 +50,8 @@ function sameTva(current: boolean | undefined, wanted: boolean | undefined) {
  *   items are ready to go on sale with it.
  *
  * Each write reads the item first, so it quotes the item's current lock version — the packs save
- * may have moved it a moment before. Both answer whether every write went through.
+ * may have moved it a moment before. Both answer whether every write went through. Each runs as one
+ * mutation, reads included, so the lists refresh after it and not between its parts.
  */
 export function useRecipeListingSync() {
     const repositories = useRepositories();
@@ -58,7 +60,7 @@ export function useRecipeListingSync() {
     const publishMeal = usePublishMealMutation();
     const publishProduct = usePublishProductMutation();
 
-    const write = useCallback(
+    const writeAll = useCallback(
         async (sellers: readonly ListingSeller[], text: ListingText): Promise<boolean> => {
             try {
                 for (const seller of sellers) {
@@ -114,7 +116,7 @@ export function useRecipeListingSync() {
         [repositories, updateMeal, updateProduct],
     );
 
-    const publish = useCallback(
+    const publishAll = useCallback(
         async (sellers: readonly ListingSeller[]): Promise<boolean> => {
             try {
                 for (const seller of sellers) {
@@ -141,6 +143,26 @@ export function useRecipeListingSync() {
             }
         },
         [repositories, publishMeal, publishProduct],
+    );
+
+    const { mutateAsync: runWrite } = useMutation({
+        mutationFn: ({
+            sellers,
+            text,
+        }: {
+            readonly sellers: readonly ListingSeller[];
+            readonly text: ListingText;
+        }) => writeAll(sellers, text),
+    });
+    const { mutateAsync: runPublish } = useMutation({ mutationFn: publishAll });
+
+    const write = useCallback(
+        (sellers: readonly ListingSeller[], text: ListingText) => runWrite({ sellers, text }),
+        [runWrite],
+    );
+    const publish = useCallback(
+        (sellers: readonly ListingSeller[]) => runPublish(sellers),
+        [runPublish],
     );
 
     return { write, publish };

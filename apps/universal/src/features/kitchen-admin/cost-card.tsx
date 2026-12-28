@@ -13,9 +13,8 @@ export interface CostCardRow {
  * One cost tile, as the recipe editor's board draws it: a sunken tile with a 14px corner and no
  * edge or cast — the brand's subtle fill for the card the page is for — read like a small bill.
  *
- * `md` (the Costing tab): a 15px bold title over a hairline, then the working at 15px — each label
- * in the secondary tone and its figure in the primary — and the row the card is for, bold over a
- * hairline of its own. `sm` (a pack's "Cost per pack", in a narrow column): a 12px label for a
+ * `md` (the Costing tab): a semibold title, then the working — each label in the secondary tone and
+ * its figure in the primary — and the row the card is for, bold over a hairline. `sm` (a pack's "Cost per pack", in a narrow column): a 12px label for a
  * title and 13px rows.
  *
  * Shared by the Costing tab and the Packs & prices tab, so the two are the same object rather than
@@ -37,7 +36,7 @@ export function CostCard({
     readonly testID: string;
 }) {
     const sm = size === 'sm';
-    const text = sm ? 'text-role-body' : 'text-role-section';
+    const text = 'text-role-body';
     return (
         <View
             testID={testID}
@@ -53,7 +52,7 @@ export function CostCard({
                 className={
                     sm
                         ? 'text-role-caption font-semibold text-content-secondary'
-                        : 'mb-0.5 border-b border-stroke pb-2 text-role-section font-bold text-content-primary'
+                        : 'text-role-body font-semibold text-content-primary'
                 }
             >
                 {title}

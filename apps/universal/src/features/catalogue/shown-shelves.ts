@@ -1,17 +1,24 @@
 /**
- * The shelves the customer menu shows: meals, sauces, dressings, frozen and beverages.
+ * The shelves the customer menu shows: meals, desserts, sauces, dressings, frozen and beverages.
  *
  * A narrowing, not a removal: Discover and `/meals` list only these shelves and their items, and
  * every other shelf is hidden rather than deleted. Widen {@link SHOWN_SHELVES} (or empty it) to
  * bring more back; nothing else needs to change.
  *
- * Only meals are catalogue `meal`s. Sauces and dressings are their own item types, and the `frozen`
+ * Only meals are catalogue `meal`s. Sauces, dressings and desserts are their own item types, and the `frozen`
  * shelf holds bought-in frozen `product`s and the kitchen's own `frozen_meal`s, and beverages are
- * bought-in `product`s, so a listing restricted to these shelves has to ask for all five types.
+ * bought-in `product`s, so a listing restricted to these shelves has to ask for every type.
  */
-export const SHOWN_SHELVES: readonly string[] = ['meal', 'sauce', 'dressing', 'frozen', 'beverage'];
+export const SHOWN_SHELVES: readonly string[] = [
+    'meal',
+    'dessert',
+    'sauce',
+    'dressing',
+    'frozen',
+    'beverage',
+];
 
-type ItemType = 'meal' | 'product' | 'sauce' | 'dressing' | 'frozen_meal';
+type ItemType = 'meal' | 'product' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert';
 
 /** The item types a narrowed listing asks for. */
 const SHOWN_ITEM_TYPES: readonly ItemType[] = [
@@ -20,6 +27,7 @@ const SHOWN_ITEM_TYPES: readonly ItemType[] = [
     'sauce',
     'dressing',
     'frozen_meal',
+    'dessert',
 ];
 
 export interface ShelfNarrowing {
