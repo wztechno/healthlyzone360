@@ -114,6 +114,7 @@ export type { SeparatorOrientation, SeparatorProps } from './primitives/separato
 
 export { BUTTON_SIZES, BUTTON_VARIANTS, Button } from './actions/button.tsx';
 export type { ButtonProps, ButtonSize, ButtonVariant } from './actions/button.tsx';
+export { AddRow } from './actions/add-row.tsx';
 export { IconButton } from './actions/icon-button.tsx';
 export type { IconButtonProps } from './actions/icon-button.tsx';
 
@@ -202,6 +203,8 @@ export { ChoiceRow, initialsOf } from './forms/choice-row.tsx';
 export { Switch } from './forms/switch.tsx';
 export type { SwitchProps } from './forms/switch.tsx';
 export type { CheckboxProps } from './forms/checkbox.tsx';
+export { MultiSelect } from './forms/multi-select.tsx';
+export type { MultiSelectOption, MultiSelectProps } from './forms/multi-select.tsx';
 export { Select } from './forms/select';
 export { SEARCH_THRESHOLD } from './forms/select-shared.ts';
 export { AreaLookScope, useAreaLook } from './hooks/area-look.tsx';

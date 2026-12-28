@@ -7,6 +7,7 @@ import { useDensity } from '../hooks/use-density.tsx';
 import { Icon } from '../icons/icon.tsx';
 import type { IconName } from '../icons/icon.tsx';
 import { cx } from '../internal/class-names.ts';
+import { hoverTextProps } from '../internal/truncation-hover.ts';
 import { useInTitleAside } from '../forms/form-section.tsx';
 import { Text } from '../primitives/text.tsx';
 import {
@@ -169,6 +170,11 @@ export interface BadgeProps {
      * Outside the admin the pill has one size and this is ignored.
      */
     readonly size?: BadgeSize | undefined;
+    /**
+     * What pointing at the pill shows, when the word alone leaves a question — a price mark's
+     * "Last week $21.43". Read out with the label, so it is not a mouse-only fact.
+     */
+    readonly hoverText?: string | undefined;
     readonly className?: string | undefined;
     readonly testID?: string | undefined;
 }
@@ -180,6 +186,7 @@ export function Badge({
     icon,
     variant = 'pill',
     size = 'md',
+    hoverText,
     className,
     testID,
 }: BadgeProps) {
@@ -313,7 +320,8 @@ export function Badge({
             <View
                 testID={testID}
                 accessibilityRole="text"
-                accessibilityLabel={label}
+                accessibilityLabel={hoverText === undefined ? label : `${label}. ${hoverText}`}
+                {...hoverTextProps(hoverText)}
                 className={cx(
                     'flex-row items-center gap-1 self-start rounded-full',
                     DESK_GROUND[tone],
@@ -352,7 +360,8 @@ export function Badge({
         <View
             testID={testID}
             accessibilityRole="text"
-            accessibilityLabel={label}
+            accessibilityLabel={hoverText === undefined ? label : `${label}. ${hoverText}`}
+            {...hoverTextProps(hoverText)}
             className={cx(
                 'flex-row items-center self-start',
                 frameClass,

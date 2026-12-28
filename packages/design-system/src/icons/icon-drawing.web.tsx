@@ -377,6 +377,14 @@ const GRID_24_DRAWINGS: Partial<Record<IconName, ReactElement>> = {
             <path d="M10.9 7.25A3.99 3.99 0 0 0 4 10c0 .73.2 1.41.54 2" />
         </>
     ),
+    cakeSlice: (
+        <>
+            <path d="M16 13H3" />
+            <path d="M16 17H3" />
+            <path d="m7.2 7.9-3.388 2.5A2 2 0 0 0 3 12.01V20a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-8.654c0-2-2.44-6.026-6.44-8.026a1 1 0 0 0-1.082.057L10.4 5.6" />
+            <circle cx="9" cy="7" r="2" />
+        </>
+    ),
     snowflake: (
         <>
             <path d="m10 20-1.25-2.5L6 18" />

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { neutral } from '@healthy360/design-tokens';
 import { TextInput as RNTextInput, Text as RNText, View } from 'react-native';
 
@@ -47,6 +48,8 @@ export interface QuantityInputProps {
     /** Static suffix inside the frame — `kg`, `g`, `pcs`. Never part of the value. */
     readonly unit?: string | undefined;
     readonly hint?: string | undefined;
+    /** A small mark on the label's line — `Auto` on a figure the page works out. See `FormField`. */
+    readonly labelAside?: ReactNode;
     readonly error?: string | undefined;
     /** A non-blocking caution under the field — `Above 10%`. See `FormField`. */
     readonly warning?: string | undefined;
@@ -79,6 +82,7 @@ export function QuantityInput({
     onCommit,
     unit,
     hint,
+    labelAside,
     error,
     warning,
     required = false,
@@ -100,6 +104,7 @@ export function QuantityInput({
             label={label}
             labelHidden={labelHidden}
             {...(hint === undefined ? {} : { hint })}
+            labelAside={labelAside}
             {...(error === undefined ? {} : { error })}
             {...(warning === undefined ? {} : { warning })}
             required={required}

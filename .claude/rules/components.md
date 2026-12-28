@@ -32,11 +32,13 @@ Applies to every new screen, every redesign, and every canvas board. Agreed 2026
 
 Every list where the reader **picks a value** is `Select` from `@healthy360/design-system`:
 
-| Job                                   | How                                               |
-| ------------------------------------- | ------------------------------------------------- |
-| A form field (Unit, Supplier)         | `<Select label value options onChange />`         |
-| A toolbar filter ("Slot All ⌄")       | `trigger="pill"` with a `value`                   |
-| An action pill ("Add an ingredient…") | `trigger="pill"` `value={null}` `placeholder="…"` |
+| Job                                   | How                                                  |
+| ------------------------------------- | ---------------------------------------------------- |
+| A form field (Unit, Supplier)         | `<Select label value options onChange />`            |
+| A toolbar filter ("Slot All ⌄")       | `trigger="pill"` with a `value`                      |
+| An action pill ("Add an ingredient…") | `trigger="pill"` `value={null}` `placeholder="…"`    |
+| A dashed row under a form's lines     | `trigger="row"` `value={null}` — picks the next line |
+| Several of a few values (Sells in)    | `MultiSelect` — ticks inside one field               |
 
 Do **not** pass `look`, `searchable` or `width` unless a page truly needs the other answer. The part
 decides by itself:
@@ -278,6 +280,7 @@ page; `xs` stays the small box inside a table row.
 | "● Unsaved changes" beside an editor's title                      | `UnsavedMark`                                               |
 | The checks pill ("1/3 checks · Next fix →") in an editor's header | `InlineChecksButton`, inside the page's `IssueTrayFrame`    |
 | A camera scan beside a search or barcode field                    | the app's `ui/camera-scan-button.tsx` (it loads the camera) |
+| "＋ Add a step" under a form's lines, nothing to pick             | `AddRow` (picking one is `Select trigger="row"`)            |
 
 Import / Export on the catalogue lists stays the catalogue's own (`CatalogueTransferActions`): it reads
 and writes catalogue data, and no other page has it.

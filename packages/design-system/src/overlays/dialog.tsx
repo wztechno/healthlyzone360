@@ -18,10 +18,11 @@ import { SlideIn } from '../motion/slide-in.tsx';
 import { RECORD_WINDOW_SIDE } from './record-window.tsx';
 
 /**
- * `md` is the confirmation: 480px wide, as tall as its content. `square` is a form with a table in
+ * `md` is the confirmation: 480px wide, as tall as its content. `wide` is the same
+ * at 820px, for a grid to pick from. `square` is a form with a table in
  * it — `RecordWindow`'s 640 × 640 frame, a pinned header and footer around a scrolling body.
  */
-export type DialogSize = 'md' | 'square';
+export type DialogSize = 'md' | 'wide' | 'square';
 
 export interface DialogProps {
     readonly open: boolean;
@@ -37,7 +38,7 @@ export interface DialogProps {
     readonly dismissOnBackdrop?: boolean | undefined;
     readonly size?: DialogSize | undefined;
     /**
-     * `md` only. `card`: the kitchen desk's pop-up (Toasts / pop-ups / banners canvas, 2026-11-11)
+     * `md` and `wide`. `card`: the kitchen desk's pop-up (Toasts / pop-ups / banners canvas, 2026-11-11)
      * — a 22px corner, the question as the title in the display face, one 14px line under it, and
      * a rise as it opens.
      */
@@ -225,7 +226,12 @@ export function Dialog({
                      * was never applied: the panel sized to its content, and a dialog with a wide
                      * body — the column picker's eighteen checkboxes — spread across the screen.
                      */
-                    <View className="w-full max-w-[480px]">
+                    <View
+                        className={cx(
+                            'w-full',
+                            size === 'wide' ? 'max-w-[820px]' : 'max-w-[480px]',
+                        )}
+                    >
                         <Entrance card={card}>
                             <View
                                 testID={base}

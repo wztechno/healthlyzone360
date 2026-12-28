@@ -191,7 +191,10 @@ export function FormField({
                             {...(testID === undefined ? {} : { testID: `${testID}-info` })}
                         />
                     )}
-                    {labelAside}
+                    {/* No taller than the words, so a marked field lines up with its neighbours. */}
+                    {labelAside === undefined ? null : (
+                        <View className="h-4 justify-center">{labelAside}</View>
+                    )}
                 </View>
             )}
 

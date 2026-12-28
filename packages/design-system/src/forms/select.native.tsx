@@ -84,7 +84,7 @@ export function Select<T extends string = string>({
     const look = lookProp ?? areaLook;
     const searchable = resolveSearchable(
         searchableSetting,
-        triggerKind === 'pill' ? 'card' : look,
+        triggerKind === 'field' ? look : 'card',
         options.length,
         noResultsAction !== undefined,
     );

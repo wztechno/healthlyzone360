@@ -7,13 +7,20 @@ import { View } from 'react-native';
  * replacing the save bar and the warning badge). A dot and a line of warning ink — quiet enough to
  * sit next to the title, and the same mark on every kitchen editor.
  */
-export function UnsavedMark({ testID }: { readonly testID: string }) {
+export function UnsavedMark({
+    testID,
+    label,
+}: {
+    readonly testID: string;
+    /** Translated. Says why it is still unsaved — "Not saved yet" while offline. */
+    readonly label?: string | undefined;
+}) {
     const { t } = useTranslation();
     return (
         <View testID={testID} className="flex-row items-center gap-1.5">
             <View aria-hidden className="h-2 w-2 rounded-full bg-warning-border" />
             <Text variant="label" tone="warning">
-                {t('designSystem:unsavedMark.label')}
+                {label ?? t('designSystem:unsavedMark.label')}
             </Text>
         </View>
     );
