@@ -111,6 +111,28 @@ final readonly class RecipeTwinOutputs
     }
 
     /**
+     * A saved recipe that is now only used in other recipes keeps the twin it has: the ingredient of
+     * the item that sold it becomes its own, because other recipes' lines name that one. Only a
+     * recipe with no twin at all gets a new ingredient.
+     *
+     * @throws ApiException
+     */
+    public function ensureOwnTwin(Recipe $recipe): void
+    {
+        $twinId = $this->usage->twinIngredientId($recipe);
+
+        if ($twinId === null) {
+            $this->giveTwin($recipe);
+
+            return;
+        }
+
+        Recipe::withoutTenancy()->whereKey($recipe->getKey())->update(['twin_ingredient_id' => $twinId]);
+        $recipe->twin_ingredient_id = $twinId;
+        $recipe->syncOriginalAttribute('twin_ingredient_id');
+    }
+
+    /**
      * Every draft of this recipe follows its yield — what the catalogue calls once it has linked a
      * sauce or dressing to the recipe, so a yield saved before the item existed is stated now.
      */

@@ -31,6 +31,8 @@ final class RecordPhotoOwnership
             RecordPhotoSubject::Ingredient => Ingredient::query(),
             RecordPhotoSubject::Recipe => Recipe::query(),
             RecordPhotoSubject::CatalogueItem => CatalogueItem::query(),
+            // Never set through a record: `RecipeStepPhotoStoreController` uploads it on its own.
+            RecordPhotoSubject::RecipeStep => throw new ApiException(ErrorCode::ResourceNotFound),
         };
 
         $owned = $organisationId !== null

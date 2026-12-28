@@ -28,11 +28,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $pack_piece_count
  * @property PackFormat|null $pack_format
  * @property int|null $net_weight_grams
+ * @property string|null $home_margin_percent the margin the Home shop price is worked out from; null is a fixed price
+ * @property int|null $home_margin_amount_minor what that margin last produced
+ * @property string|null $business_margin_percent
+ * @property int|null $business_margin_amount_minor
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read MeasurementUnit|null $unit
  */
 #[Classified(DataClassification::Public, 'pack_quantity', 'pack_piece_count', 'pack_format', 'net_weight_grams')]
+#[Classified(DataClassification::Confidential, 'home_margin_percent', 'home_margin_amount_minor', 'business_margin_percent', 'business_margin_amount_minor')]
 class CatalogueItemPackVariant extends BaseModel implements OrganisationScoped
 {
     use BelongsToOrganisation;
@@ -53,6 +58,10 @@ class CatalogueItemPackVariant extends BaseModel implements OrganisationScoped
             'pack_format' => PackFormat::class,
             'pack_piece_count' => 'integer',
             'net_weight_grams' => 'integer',
+            'home_margin_percent' => 'decimal:2',
+            'home_margin_amount_minor' => 'integer',
+            'business_margin_percent' => 'decimal:2',
+            'business_margin_amount_minor' => 'integer',
         ];
     }
 

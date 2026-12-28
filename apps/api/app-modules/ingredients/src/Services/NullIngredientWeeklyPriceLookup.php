@@ -37,6 +37,15 @@ final class NullIngredientWeeklyPriceLookup implements IngredientWeeklyPriceLook
      * @param  list<string>  $ingredientIds
      * @return array<string, WeeklyIngredientPrice>
      */
+    public function previousFor(string $organisationId, array $ingredientIds): array
+    {
+        return [];
+    }
+
+    /**
+     * @param  list<string>  $ingredientIds
+     * @return array<string, WeeklyIngredientPrice>
+     */
     public function latestPurchaseFor(string $organisationId, array $ingredientIds): array
     {
         return [];

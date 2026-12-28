@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Healthy360\Recipes\Http\Requests;
 
+use Healthy360\Recipes\Contracts\RecipeUsageRegistry;
 use Healthy360\Recipes\Enums\RecipeConfidentiality;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -48,6 +49,8 @@ class StoreRecipeRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:2000'],
             'shelf_life_days' => ['nullable', 'integer', 'between:0,3650'],
 
+            // What it is filed under while nothing sells it; a sold recipe's kind is its sellers'.
+            'filed_kind' => ['nullable', Rule::in(RecipeUsageRegistry::KINDS)],
             // A preparation — made to be used inside other recipes — gets its own ingredient twin
             // on create. Explicit and off by default: a sold recipe's twin is its listing's.
             'produces_ingredient' => ['sometimes', 'boolean'],

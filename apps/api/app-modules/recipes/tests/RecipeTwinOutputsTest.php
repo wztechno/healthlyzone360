@@ -323,3 +323,36 @@ it('publishes even when refreshing what its sellers earn fails, and reports the 
 
     Exceptions::assertReported(RuntimeException::class);
 });
+
+it('gives a saved recipe its twin once, and files it', function (): void {
+    $recipeId = ($this->recipe)('Vanilla cream');
+    ($this->yield)($recipeId, 1);
+
+    $patch = fn (int $lock, array $body) => $this->patchJson(
+        "/api/v1/catalogue/recipes/{$recipeId}",
+        $body,
+        $this->headers + ['If-Match' => '"'.$lock.'"'],
+    )->assertOk();
+
+    $patch(0, ['produces_ingredient' => true, 'filed_kind' => 'dessert'])
+        ->assertJsonPath('data.recipe.filed_kind', 'dessert');
+
+    $twinId = Recipe::withoutTenancy()->whereKey($recipeId)->value('twin_ingredient_id');
+
+    expect($twinId)->not->toBeNull()
+        ->and(($this->outputsOf)($recipeId)->sole()->ingredient_id)->toBe($twinId);
+
+    // Asked again, or switched off: the twin other recipes may name stays.
+    $lock = (int) Recipe::withoutTenancy()->whereKey($recipeId)->value('lock_version');
+    $patch($lock, ['produces_ingredient' => true]);
+    $patch($lock, ['produces_ingredient' => false, 'filed_kind' => null]);
+
+    expect(Recipe::withoutTenancy()->whereKey($recipeId)->value('twin_ingredient_id'))->toBe($twinId);
+
+    // Sold afterwards, the item takes that same twin rather than making a second.
+    $this->postJson('/api/v1/catalogue/items', [
+        'item_type' => 'dessert', 'name_en' => 'Vanilla cream', 'recipe_id' => $recipeId,
+    ], $this->headers)->assertCreated();
+
+    expect(DB::table('catalogue_items')->where('recipe_id', $recipeId)->value('ingredient_id'))->toBe($twinId);
+});

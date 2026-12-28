@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Healthy360\Ingredients\Services;
 
 use BackedEnum;
+use Healthy360\Allergens\Models\Allergen;
 use Healthy360\Audit\Services\AuditRecorder;
 use Healthy360\Ingredients\Assistant\IngredientAssistService;
 use Healthy360\Ingredients\Enums\AllergenContainment;
+use Healthy360\Ingredients\Enums\IngredientVerificationStatus;
 use Healthy360\Ingredients\Http\Requests\StoreIngredientRequest;
 use Healthy360\Ingredients\Http\Requests\UpdateIngredientRequest;
 use Healthy360\Ingredients\Models\Ingredient;
@@ -41,6 +43,11 @@ use Throwable;
  * unchanged and written not at all — no lock bump, no audit — so a re-upload of an untouched
  * export is a no-op rather than three hundred audit rows saying so.
  *
+ * **A new food row brings its nutrition and its allergens**, as the form does: the eight per-100 g
+ * columns, and Allergens as `milk, sesame (may contain)` or `none`. On a row that already exists
+ * the figures are written when they changed, and Allergens is not read — an allergen edit is
+ * reviewed in the app.
+ *
  * Every row goes through the same service and the same validation rules the form uses, each in
  * its own transaction: one bad row is reported and the rest still land.
  */
@@ -72,13 +79,21 @@ final readonly class IngredientSpreadsheetService
         'sellable' => 'Sellable',
         'composition' => 'Composition',
         'notes' => 'Notes',
+        'energy' => 'Energy (kcal/100 g)',
+        'protein' => 'Protein (g/100 g)',
+        'carbohydrate' => 'Carbohydrate (g/100 g)',
+        'fat' => 'Fat (g/100 g)',
+        'fibre' => 'Fibre (g/100 g)',
+        'sugars' => 'Sugars (g/100 g)',
+        'saturated_fat' => 'Saturates (g/100 g)',
+        'sodium' => 'Sodium (mg/100 g)',
+        'allergens' => 'Allergens',
     ];
 
     /** Written by the export, recognised (so never listed as ignored) and never read by the import. */
     public const array READ_ONLY_COLUMNS = [
         'status' => 'Status',
         'verification' => 'Verification',
-        'allergens' => 'Allergens',
         'diets' => 'Diets',
         'updated_at' => 'Updated at',
     ];
@@ -87,15 +102,17 @@ final readonly class IngredientSpreadsheetService
         'Reference', 'Name (EN)', 'Name (AR)', 'Category', 'Unit', 'Purchase unit', 'Items per unit',
         'Grams per unit', 'Yield factor', 'Unit price', 'B2B price', 'B2C price', 'Price currency',
         'Purchase price', 'Purchase currency', 'Waste %', 'Capacity', 'Capacity unit', 'Availability',
-        'Sellable', 'Composition', 'Notes',
+        'Sellable', 'Composition', 'Notes', 'Energy (kcal/100 g)', 'Protein (g/100 g)', 'Carbohydrate (g/100 g)',
+        'Fat (g/100 g)', 'Fibre (g/100 g)', 'Sugars (g/100 g)', 'Saturates (g/100 g)', 'Sodium (mg/100 g)', 'Allergens',
     ];
 
-    public const array READ_ONLY_HEADERS = ['Status', 'Verification', 'Allergens', 'Diets', 'Updated at'];
+    public const array READ_ONLY_HEADERS = ['Status', 'Verification', 'Diets', 'Updated at'];
 
     /** The template's one illustrative row; the reader flags it by its first cell and the import skips it. */
     public const array EXAMPLE = [
         'EXAMPLE', 'Chickpeas, dried', 'حمص مجفف', null, 'kg', 'bag', '25', null, '1', '2.5', null, null, 'USD',
         null, null, null, null, null, 'core', 'no', null, 'Leave the Reference blank to add a new ingredient.',
+        '364', '19.3', '60.7', '6', '17.4', '10.7', '0.6', '24', 'none',
     ];
 
     /** Column key => the request attribute it writes. `category` and the three unit columns are resolved from codes first. */
@@ -122,6 +139,9 @@ final readonly class IngredientSpreadsheetService
         'composition' => 'composition',
         'notes' => 'notes',
     ];
+
+    /** The eight per-100 g figures, one column each; together they are `nutrition_typed`. */
+    private const array NUTRITION_COLUMNS = ['energy', 'protein', 'carbohydrate', 'fat', 'fibre', 'sugars', 'saturated_fat', 'sodium'];
 
     private const array UNIT_COLUMNS = ['unit', 'purchase_unit', 'capacity_unit'];
 
@@ -245,6 +265,8 @@ final readonly class IngredientSpreadsheetService
             array_values($ingredients->map(fn (Ingredient $ingredient): string => (string) $ingredient->getKey())->all()),
         );
 
+        $packagingIds = $this->packaging->categoryIds();
+
         foreach ($ingredients as $ingredient) {
             yield [
                 $ingredient->source_ref,
@@ -269,9 +291,11 @@ final readonly class IngredientSpreadsheetService
                 $ingredient->is_sellable ? 'yes' : 'no',
                 $ingredient->composition,
                 $ingredient->notes,
+                ...array_map(fn (string $nutrient): ?float => $this->storedNutrition($ingredient)[$nutrient] ?? null, self::NUTRITION_COLUMNS),
+                $this->allergenSummary($mappings[(string) $ingredient->getKey()] ?? [])
+                    ?? ($ingredient->verification_status === IngredientVerificationStatus::Verified && ! in_array($ingredient->ingredient_category_id, $packagingIds, true) ? 'none' : null),
                 $ingredient->status->value,
                 $ingredient->verification_status->value,
-                $this->allergenSummary($mappings[(string) $ingredient->getKey()] ?? []),
                 implode(', ', $diets[(string) $ingredient->getKey()] ?? []) ?: null,
                 $ingredient->updated_at?->toIso8601String(),
             ];
@@ -294,11 +318,16 @@ final readonly class IngredientSpreadsheetService
         $existing = $this->match($reference, $values['name_en'] ?? null, $isPackaging);
 
         if ($existing === null) {
-            Validator::make($attributes, (new StoreIngredientRequest)->rules(), [], $this->labels())->validate();
+            $rules = (new StoreIngredientRequest)->rules();
+            Validator::make($attributes, $rules, [], $this->labels())->validate();
 
-            /** @var array{name_en: string, default_unit_id: string, nutrition_pending?: bool} $create */
-            $create = $attributes + ($isPackaging ? [] : ['nutrition_pending' => true]);
-            $ingredient = $this->catalogue->createPublic($create);
+            if (! $isPackaging) {
+                $attributes += ['nutrition_typed' => $this->nutritionCells($values)] + $this->allergenCell($values['allergens'] ?? null);
+                Validator::make($attributes, $rules, [], $this->labels())->validate();
+            }
+
+            /** @var array{name_en: string, default_unit_id: string} $attributes */
+            $ingredient = $this->catalogue->createPublic($attributes);
 
             return ['created', $ingredient->source_ref, null];
         }
@@ -309,9 +338,11 @@ final readonly class IngredientSpreadsheetService
             unset($attributes['name_en']);
         }
 
-        Validator::make($this->withStoredPartners($attributes, $existing), (new UpdateIngredientRequest)->rules(), [], $this->labels())->validate();
+        $nutrition = $this->changedNutrition($existing, $values);
 
-        $diff = $this->diff($existing, $attributes);
+        Validator::make($this->withStoredPartners($attributes, $existing) + $nutrition, (new UpdateIngredientRequest)->rules(), [], $this->labels())->validate();
+
+        $diff = $this->diff($existing, $attributes) + $nutrition;
 
         if ($diff === []) {
             return ['unchanged', $existing->source_ref, null];
@@ -324,6 +355,100 @@ final readonly class IngredientSpreadsheetService
         $updated = $this->catalogue->updatePublic($existing, $diff, $existing->lock_version);
 
         return ['updated', $updated->source_ref, null];
+    }
+
+    /**
+     * The eight figures of a row, all of them.
+     *
+     * @param  array<string, string|null>  $values
+     * @return array<string, string>
+     *
+     * @throws ValidationException when any is blank — zero is an answer, blank is not
+     */
+    private function nutritionCells(array $values): array
+    {
+        $typed = [];
+        $blank = [];
+
+        foreach (self::NUTRITION_COLUMNS as $nutrient) {
+            $value = $values[$nutrient] ?? null;
+
+            if ($value === null) {
+                $blank[] = self::COLUMNS[$nutrient];
+            } else {
+                $typed[$nutrient] = $this->plainDecimal($value);
+            }
+        }
+
+        if ($blank !== []) {
+            throw ValidationException::withMessages(['nutrition_typed' => 'Nutrition is missing: '.implode(', ', $blank).'. Write 0 where there is none.']);
+        }
+
+        return $typed;
+    }
+
+    /**
+     * What an existing row's figures change to, or nothing: blank cells and figures already stored
+     * leave the row, and its source, as they are.
+     *
+     * @param  array<string, string|null>  $values
+     * @return array{nutrition_typed?: array<string, string>}
+     *
+     * @throws ValidationException
+     */
+    private function changedNutrition(Ingredient $ingredient, array $values): array
+    {
+        $stored = $this->storedNutrition($ingredient);
+
+        foreach (self::NUTRITION_COLUMNS as $nutrient) {
+            $value = $values[$nutrient] ?? null;
+
+            if ($value !== null && (! is_numeric($value) || ! isset($stored[$nutrient]) || abs((float) $value - $stored[$nutrient]) > 0.000001)) {
+                return ['nutrition_typed' => $this->nutritionCells($values)];
+            }
+        }
+
+        return [];
+    }
+
+    /** @return array<string, float> */
+    private function storedNutrition(Ingredient $ingredient): array
+    {
+        return array_map(floatval(...), array_column($ingredient->nutrition_per_100g['amounts'] ?? [], 'value', 'nutrient_id'));
+    }
+
+    /**
+     * `milk, sesame (may contain)` or `none`, as the export writes it, as an allergen answer.
+     *
+     * @return array{allergens?: list<array{allergen_code: string, containment: string}>, confirm_no_allergens?: true}
+     *
+     * @throws ValidationException
+     */
+    private function allergenCell(?string $value): array
+    {
+        if ($value === null) {
+            throw ValidationException::withMessages(['allergens' => 'Allergens is missing. List them, or write none.']);
+        }
+
+        if (mb_strtolower($value) === 'none') {
+            return ['confirm_no_allergens' => true];
+        }
+
+        $answer = [];
+
+        foreach (explode(',', $value) as $part) {
+            $code = mb_strtolower(trim($part));
+            $may = str_ends_with($code, '(may contain)');
+            $code = $may ? trim(substr($code, 0, -strlen('(may contain)'))) : $code;
+
+            if (! Allergen::query()->whereKey($code)->exists()) {
+                throw ValidationException::withMessages(['allergens' => "Allergens: '{$code}' is not a known allergen code."]);
+            }
+
+            $answer[] = ['allergen_code' => $code, 'containment' => ($may ? AllergenContainment::MayContain : AllergenContainment::Contains)->value];
+        }
+
+        return ['allergens' => $answer];
     }
 
     /**
@@ -503,6 +628,10 @@ final readonly class IngredientSpreadsheetService
 
         foreach (self::ATTRIBUTES as $key => $attribute) {
             $labels[$attribute] = self::COLUMNS[$key];
+        }
+
+        foreach (self::NUTRITION_COLUMNS as $nutrient) {
+            $labels['nutrition_typed.'.$nutrient] = self::COLUMNS[$nutrient];
         }
 
         return $labels;

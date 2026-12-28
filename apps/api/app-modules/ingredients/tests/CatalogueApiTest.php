@@ -396,10 +396,10 @@ it('looks up USDA references before matching the ingredient route and leaves all
     $headers = catalogueHeaders($this->a);
     $this->getJson('/api/v1/catalogue/ingredients/nutrition-references?q=chicken', $headers)
         ->assertOk()->assertJsonPath('data.0.ref', 'usda:12345');
-    $created = $this->postJson('/api/v1/catalogue/ingredients', $selection + ['name_en' => 'Cooked chicken', 'default_unit_id' => gramsId()], $headers)
+    $created = $this->postJson('/api/v1/catalogue/ingredients', $selection + ['name_en' => 'Cooked chicken', 'default_unit_id' => gramsId(), 'confirm_no_allergens' => true], $headers)
         ->assertCreated()->assertJsonPath('data.ingredient.nutrition_estimated', true)
         ->assertJsonPath('data.ingredient.allergen_review_required', false)
-        ->assertJsonPath('data.ingredient.verification_status', 'unverified');
+        ->assertJsonPath('data.ingredient.verification_status', 'verified');
     expect(IngredientAllergen::withoutTenancy()->where('ingredient_id', $created->json('data.ingredient.id'))->count())->toBe(0);
 });
 
@@ -551,7 +551,8 @@ it('creates an ingredient as an active, unverified tenant row', function (): voi
         ->assertCreated()
         ->assertJsonPath('data.ingredient.slug', 'house-zaatar-blend')
         ->assertJsonPath('data.ingredient.status', 'active')
-        ->assertJsonPath('data.ingredient.verification_status', 'unverified')
+        // Said to contain no allergens on the way in, which is what "verified" records.
+        ->assertJsonPath('data.ingredient.verification_status', 'verified')
         ->assertJsonPath('data.ingredient.is_platform', false)
         ->assertJsonPath('data.ingredient.lock_version', 0)
         ->assertHeader('ETag', '"0"');

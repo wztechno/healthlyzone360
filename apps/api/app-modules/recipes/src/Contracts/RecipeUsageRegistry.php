@@ -40,18 +40,19 @@ use Illuminate\Database\Eloquent\Model;
 interface RecipeUsageRegistry
 {
     /**
-     * The four item types that sell a *formulation* — the cooked kinds. A
+     * The item types that sell a *formulation* — the cooked kinds. A
      * resale product and a subscription plan are catalogue items too, and
      * neither is a recipe's seller: a product is a bought-in good and a plan
      * is a configuration of other items.
      *
      * @var list<string>
      */
-    public const array KINDS = ['meal', 'sauce', 'dressing', 'frozen_meal'];
+    public const array KINDS = ['meal', 'sauce', 'dressing', 'frozen_meal', 'dessert'];
 
     /**
-     * The kind of a recipe none of the four sells — a marinade, a base, a
-     * component another recipe consumes. Derived, never stored.
+     * The kind of a recipe nothing sells and nobody has filed — a component
+     * another recipe consumes. One that is filed (`recipes.filed_kind`) reads
+     * as that kind instead. As a filter it is every recipe nothing sells.
      */
     public const string PREPARATION = 'preparation';
 

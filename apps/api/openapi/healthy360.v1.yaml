@@ -1730,13 +1730,12 @@ paths:
         `verification_status`, `lock_version`, `organisation_id` and the
         source-provenance fields are all server-authored.
 
-        **Quick add** (`nutrition_pending: true`, food only): the recipe
-        editor's background create. No confirmed reference is needed; the row
-        lands with `pending_nutrition` set, holding the assistant's USDA pick
-        (re-fetched by the server) as a suggestion, and a recipe built on it
-        cannot publish until a confirmed reference clears the marker. A name
-        the kitchen already sees — English, Arabic or alias — answers `409`
-        with `details.existing_matches` instead of creating a second row.
+        **A food row brings its nutrition and its allergens.** Nutrition is a
+        confirmed USDA reference (`nutrition_reference`) or the eight per-100 g
+        figures typed (`nutrition_typed`, where 0 is an answer). Allergens are
+        a confirmed product (`allergen_reference_token`), the declared classes
+        (`allergens`), or `confirm_no_allergens: true`. Without either half
+        the create is `422`. Packaging carries neither.
 
         Requires `catalogue.manage_organisation`.
       parameters:
@@ -5218,7 +5217,7 @@ paths:
             import wrote forty-three sauces and nineteen dressings.
           schema:
             type: string
-            enum: [ING-, PKG-, RC-, SAC-, DRS-]
+            enum: [ING-, PKG-, RC-, SAC-, DRS-, DST-]
         - $ref: '#/components/parameters/XClientRequestId'
       responses:
         '200':
@@ -6457,9 +6456,9 @@ paths:
           price list's history rules (unchanged writes nothing, a change
           supersedes, `null` withdraws). Every open pack-less price of the item
           on those two tariffs is closed in the same transaction.
-        - **Places.** Only the item-level offer of each of the three place
-          channels is touched: switched on, or switched off. Its dates, any
-          per-pack offer and every other channel's offers are left as they are.
+        - **Places.** On each of the three place channels the item is offered as a
+          whole when every pack sells there, and pack by pack when only some do
+          (`sells_in`). Dates and every other channel's offers are left as they are.
 
         Refused with `422`: a container that records no capacity; a component
         that is not a packaging item; `counter: true` while
@@ -9799,7 +9798,7 @@ paths:
           required: false
           description: |
             Comma-separated catalogue item types to include. Allowed values:
-            `meal`, `product`, `sauce`, `dressing`, `frozen_meal`. Omit to receive all.
+            `meal`, `product`, `sauce`, `dressing`, `frozen_meal`, `dessert`. Omit to receive all.
             Unknown values are `400`.
           schema:
             type: string
@@ -16887,6 +16886,98 @@ paths:
           $ref: '#/components/responses/ContextOrPermissionDenied'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /catalogue/recipes/assist:
+    post:
+      operationId: assistRecipe
+      tags: [Recipes]
+      summary: Suggest the Arabic name, category and description of a recipe from its English name
+      description: |
+        Requires `recipe.manage_organisation`. Writes nothing. Always 200: `available` is false when
+        the assistant did not answer, and a part it was unsure of is null.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name_en]
+              properties:
+                name_en:
+                  type: string
+                  minLength: 2
+                  maxLength: 150
+                ingredients:
+                  type: array
+                  maxItems: 60
+                  description: English names of what is already on the recipe, so the description names only those.
+                  items:
+                    type: string
+                    maxLength: 150
+              additionalProperties: false
+      responses:
+        '200':
+          description: Suggestions for the recipe form.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RecipeAssistSuggestion'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /catalogue/recipe-step-photos:
+    post:
+      operationId: uploadRecipeStepPhoto
+      tags: [Recipes]
+      summary: Upload a cooking step's photo
+      description: |
+        A JPEG, PNG or WebP of at most 5 MB, sent as `photo` in a multipart body. It is
+        attached to no step yet: send the returned `id` as the step's `photo_id` when the
+        method is saved. Requires `recipe.manage_organisation`.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - $ref: '#/components/parameters/XClientRequestId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RecordPhotoUploadRequest'
+            encoding:
+              photo:
+                contentType: image/jpeg, image/png, image/webp
+      responses:
+        '200':
+          description: The photo was saved.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordPhotoEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -29824,6 +29915,25 @@ components:
         (high protein, low carb, Mediterranean, omnivore) describes a whole
         dish and is set on the listing.
 
+    RecipeAssistSuggestion:
+      type: object
+      required: [available, name_ar, category, description_en, description_ar]
+      properties:
+        available:
+          type: boolean
+          description: False when the assistant did not answer; everything else is then null.
+        name_ar:
+          type: ['string', 'null']
+        category:
+          description: The kind the recipe is filed under. Null when the name does not say.
+          type: ['string', 'null']
+          enum: [meal, sauce, dressing, frozen_meal, dessert, null]
+        description_en:
+          type: ['string', 'null']
+        description_ar:
+          type: ['string', 'null']
+      additionalProperties: false
+
     IngredientDietSuggestion:
       type: object
       required: [diets, reason]
@@ -29949,6 +30059,21 @@ components:
           type: boolean
       additionalProperties: false
 
+    TypedNutrition:
+      type: object
+      description: The eight per-100 g figures typed by hand, in kcal, grams and (sodium) milligrams. All eight; 0 is an answer.
+      required: [energy, protein, carbohydrate, fat, fibre, sugars, saturated_fat, sodium]
+      additionalProperties: false
+      properties:
+        energy: { type: number, minimum: 0, maximum: 1000 }
+        protein: { type: number, minimum: 0, maximum: 100 }
+        carbohydrate: { type: number, minimum: 0, maximum: 100 }
+        fat: { type: number, minimum: 0, maximum: 100 }
+        fibre: { type: number, minimum: 0, maximum: 100 }
+        sugars: { type: number, minimum: 0, maximum: 100 }
+        saturated_fat: { type: number, minimum: 0, maximum: 100 }
+        sodium: { type: number, minimum: 0, maximum: 100000 }
+
     CreateIngredientRequest:
       type: object
       required: [name_en, default_unit_id]
@@ -29958,8 +30083,6 @@ components:
         nutrition_reference: [nutrition_reference_hash, nutrition_reference_confirmed]
         nutrition_reference_hash: [nutrition_reference, nutrition_reference_confirmed]
         nutrition_reference_confirmed: [nutrition_reference, nutrition_reference_hash]
-        nutrition_suggestion: [nutrition_pending, nutrition_suggestion_hash]
-        nutrition_suggestion_hash: [nutrition_suggestion]
       properties:
         allergen_reference_token: { type: string, maxLength: 30000 }
         allergen_reference_confirmed: { type: boolean, const: true }
@@ -29967,25 +30090,31 @@ components:
           type: string
           pattern: '^usda:[0-9]+$'
           maxLength: 40
-          description: Required for new food and packaging-to-food transitions; prohibited on packaging and derived ingredients.
+          description: This or `nutrition_typed` is required for new food and packaging-to-food transitions; prohibited on packaging and derived ingredients.
         nutrition_reference_hash:
           type: string
           pattern: '^[a-f0-9]{64}$'
         nutrition_reference_confirmed:
           type: boolean
           const: true
-        nutrition_pending:
+        nutrition_typed:
+          $ref: '#/components/schemas/TypedNutrition'
+        allergens:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: The classes the ingredient carries, declared by hand. Not with `confirm_no_allergens` or a product.
+          items:
+            type: object
+            required: [allergen_code, containment]
+            additionalProperties: false
+            properties:
+              allergen_code: { type: string, maxLength: 20 }
+              containment: { type: string, enum: [contains, may_contain] }
+        confirm_no_allergens:
           type: boolean
           const: true
-          description: Quick add — create a food row owing its nutrition reference. Prohibits `nutrition_reference`.
-        nutrition_suggestion:
-          type: string
-          pattern: '^usda:[0-9]+$'
-          maxLength: 40
-          description: The assistant's pick, kept as an unconfirmed suggestion. Only with `nutrition_pending`.
-        nutrition_suggestion_hash:
-          type: string
-          pattern: '^[a-f0-9]{64}$'
+          description: The ingredient was checked and contains none of the allergens.
         name_en:
           type: string
           maxLength: 255
@@ -30108,13 +30237,15 @@ components:
           type: string
           pattern: '^usda:[0-9]+$'
           maxLength: 40
-          description: Required for new food and packaging-to-food transitions; prohibited on packaging and derived ingredients.
+          description: This or `nutrition_typed` is required for new food and packaging-to-food transitions; prohibited on packaging and derived ingredients.
         nutrition_reference_hash:
           type: string
           pattern: '^[a-f0-9]{64}$'
         nutrition_reference_confirmed:
           type: boolean
           const: true
+        nutrition_typed:
+          $ref: '#/components/schemas/TypedNutrition'
         name_en:
           type: string
           maxLength: 255
@@ -30388,6 +30519,12 @@ components:
           $ref: '#/components/schemas/RecipeStatus'
         notes:
           type: ['string', 'null']
+        filed_kind:
+          type: ['string', 'null']
+          enum: [meal, sauce, dressing, frozen_meal, dessert, null]
+          description: |
+            What a recipe nothing sells is filed under. A sold recipe's kind is its
+            sellers', and this is not read.
         shelf_life_days:
           type: ['integer', 'null']
           minimum: 0
@@ -30493,7 +30630,7 @@ components:
 
     RecipeKind:
       type: string
-      enum: [meal, sauce, dressing, frozen_meal, preparation]
+      enum: [meal, sauce, dressing, frozen_meal, dessert, preparation]
       description: |
         What a recipe is sold as. The first four are the catalogue item types
         that sell a formulation; `preparation` is a recipe none of them sells —
@@ -30537,7 +30674,7 @@ components:
           $ref: '#/components/schemas/Uuid'
         item_type:
           type: string
-          enum: [meal, sauce, dressing, frozen_meal]
+          enum: [meal, sauce, dressing, frozen_meal, dessert]
         status:
           $ref: '#/components/schemas/CatalogueItemStatus'
         lock_version:
@@ -30920,6 +31057,12 @@ components:
         minutes:
           type: ['integer', 'null']
           minimum: 0
+        photo_id:
+          description: The step's own photo, uploaded through `uploadRecipeStepPhoto`.
+          type: ['string', 'null']
+          format: uuid
+        photo_url:
+          type: ['string', 'null']
       additionalProperties: false
 
     RecipeVersionAllergen:
@@ -31442,6 +31585,12 @@ components:
                   type: ['string', 'null']
                 line_cost_amount:
                   type: ['string', 'null']
+                previous_unit_cost_amount:
+                  description: |
+                    What one unit cost the week before, per the line's own unit, on a draft
+                    preview. Only for a line costed from its weekly price; absent or null
+                    when there is no earlier week to compare with.
+                  type: ['string', 'null']
                 cost_source:
                   type: ['string', 'null']
                   enum: [weekly, latest_purchase, component_recipe, ingredient_fallback, quoted, null]
@@ -31662,6 +31811,12 @@ components:
         notes:
           type: ['string', 'null']
           maxLength: 2000
+        filed_kind:
+          type: ['string', 'null']
+          enum: [meal, sauce, dressing, frozen_meal, dessert, null]
+          description: |
+            What a recipe nothing sells is filed under. A sold recipe's kind is its
+            sellers', and this is not read.
         shelf_life_days:
           type: ['integer', 'null']
           minimum: 0
@@ -31712,11 +31867,22 @@ components:
         notes:
           type: ['string', 'null']
           maxLength: 2000
+        filed_kind:
+          type: ['string', 'null']
+          enum: [meal, sauce, dressing, frozen_meal, dessert, null]
+          description: |
+            What a recipe nothing sells is filed under. A sold recipe's kind is its
+            sellers', and this is not read.
         shelf_life_days:
           type: ['integer', 'null']
           minimum: 0
           maximum: 3650
           description: Days a batch keeps; null clears it. See `AdminRecipe.shelf_life_days`.
+        produces_ingredient:
+          type: boolean
+          description: |
+            True gives a recipe with no ingredient twin its own, so other recipes can
+            use it. False changes nothing: a twin other recipes name is never removed.
       additionalProperties: false
 
     CreateRecipeVersionRequest:
@@ -31959,6 +32125,12 @@ components:
                 type: ['integer', 'null']
                 minimum: 0
                 maximum: 10000
+              photo_id:
+                description: |
+                  The `id` returned by `uploadRecipeStepPhoto`. A photo that is not this
+                  organisation's is a `422`.
+                type: ['string', 'null']
+                format: uuid
             additionalProperties: false
       additionalProperties: false
 
@@ -32132,7 +32304,7 @@ components:
 
     CatalogueItemType:
       type: string
-      enum: [product, meal, subscription_plan, sauce, dressing, frozen_meal]
+      enum: [product, meal, subscription_plan, sauce, dressing, frozen_meal, dessert]
       description: |
         Which kind of sellable thing an item is — the discriminator that lets
         products, meals and subscription plans share one table, one price path,
@@ -33198,7 +33370,7 @@ components:
       additionalProperties: false
     ItemPack:
       type: object
-      required: [id, code, name_en, name_ar, is_default, fill, components, prices]
+      required: [id, code, name_en, name_ar, is_default, fill, components, prices, margins, sells_in]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -33240,6 +33412,25 @@ components:
                 - $ref: '#/components/schemas/ItemPackPrice'
                 - type: 'null'
           additionalProperties: false
+        margins:
+          type: object
+          description: |
+            The margin each price is worked out from (`cost ÷ (1 − margin)`), as a decimal string; the
+            price then follows the cost. Null is a fixed price. A margin beside a null price is
+            waiting for the pack's first complete cost.
+          required: [home, business]
+          properties:
+            home:
+              type: ['string', 'null']
+            business:
+              type: ['string', 'null']
+          additionalProperties: false
+        sells_in:
+          type: array
+          description: Where this pack is offered today.
+          items:
+            type: string
+            enum: [home, business, counter]
       additionalProperties: false
     ItemPacksEnvelope:
       type: object
@@ -33328,6 +33519,27 @@ components:
               type: ['integer', 'null']
               minimum: 1
           additionalProperties: false
+        margins:
+          type: object
+          description: |
+            The margin each price is worked out from. The amount in `prices` is what it works out to
+            now; from then on the price follows the cost. Absent or null is a fixed price.
+          properties:
+            home:
+              type: ['number', 'null']
+              exclusiveMinimum: 0
+              exclusiveMaximum: 100
+            business:
+              type: ['number', 'null']
+              exclusiveMinimum: 0
+              exclusiveMaximum: 100
+          additionalProperties: false
+        sells_in:
+          type: array
+          description: The places this pack sells in, of the ones ticked in `places`. Absent is all of them.
+          items:
+            type: string
+            enum: [home, business, counter]
       additionalProperties: false
     SetItemPacksRequest:
       type: object
@@ -35567,7 +35779,7 @@ components:
           type: string
         item_type:
           type: string
-          enum: [meal, product, sauce, dressing, frozen_meal]
+          enum: [meal, product, sauce, dressing, frozen_meal, dessert]
           description: |
             Whether this listing is a prepared meal, a resold product
             (frozen pack, drink, bread and so on), a kitchen-made sauce, a
@@ -44500,7 +44712,7 @@ components:
           type: [string, 'null']
         item_type:
           type: string
-          enum: [meal, sauce, dressing, frozen_meal]
+          enum: [meal, sauce, dressing, frozen_meal, dessert]
           description: The recipe kind the dish is sold as. Products and plans are never priced here.
         place:
           type: string

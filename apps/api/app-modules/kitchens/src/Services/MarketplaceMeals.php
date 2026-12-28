@@ -13,6 +13,7 @@ use Healthy360\Catalogues\Models\CatalogueItemAvailabilityDay;
 use Healthy360\Catalogues\Models\CatalogueItemDietClassification;
 use Healthy360\Catalogues\Models\CatalogueItemPackVariant;
 use Healthy360\Catalogues\Models\CatalogueItemVariant;
+use Healthy360\Catalogues\Models\ChannelCatalogueItem;
 use Healthy360\Catalogues\Models\SalesChannel;
 use Healthy360\Catalogues\Services\CatalogueItemService;
 use Healthy360\Catalogues\Services\DerivedAllergenService;
@@ -80,7 +81,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 final readonly class MarketplaceMeals
 {
     /** @var list<string> */
-    public const array LISTING_ITEM_TYPES = ['meal', 'product', 'sauce', 'dressing', 'frozen_meal'];
+    public const array LISTING_ITEM_TYPES = ['meal', 'product', 'sauce', 'dressing', 'frozen_meal', 'dessert'];
 
     public function __construct(
         private PriceResolver $prices,
@@ -254,7 +255,7 @@ final readonly class MarketplaceMeals
         }
 
         $variantIds = $meal->item_type->variantType() === VariantType::Pack
-            ? $this->listingPackVariantIds($meal)
+            ? $this->listingPackVariantIds($meal, $channels)
             : [null];
 
         return $this->tenantContext->during(null, $meal->organisation_id, null, function () use ($meal, $channels, $variantIds): ?ResolvedPrice {
@@ -299,7 +300,7 @@ final readonly class MarketplaceMeals
             return [];
         }
 
-        $candidates = $this->listingCandidatesOf($items);
+        $candidates = $this->listingCandidatesOf($items, $channels);
         // Every item has at least the item-level candidate, so the deepest list is at least one.
         $depth = max(1, ...array_values(array_map(count(...), $candidates)));
 
@@ -349,9 +350,10 @@ final readonly class MarketplaceMeals
      * not sold by the pack tries the item-level row alone, as `priceOf()` does.
      *
      * @param  list<CatalogueItem>  $items
+     * @param  list<SalesChannel>  $channels
      * @return array<string, list<string|null>>
      */
-    private function listingCandidatesOf(array $items): array
+    private function listingCandidatesOf(array $items, array $channels): array
     {
         $packItemIds = [];
 
@@ -367,6 +369,7 @@ final readonly class MarketplaceMeals
         if ($packItemIds !== []) {
             $rows = CatalogueItemVariant::withoutTenancy()
                 ->whereIn('catalogue_item_id', $packItemIds)
+                ->whereNotIn('id', $this->packsNotSold($packItemIds, $channels))
                 ->where('status', VariantStatus::Active->value)
                 ->orderByDesc('is_default')
                 ->orderBy('created_at')
@@ -456,6 +459,7 @@ final readonly class MarketplaceMeals
     {
         $packs = CatalogueItemVariant::withoutTenancy()
             ->where('catalogue_item_id', $meal->getKey())
+            ->whereNotIn('id', $this->packsNotSold([(string) $meal->getKey()], $channels))
             ->where('status', VariantStatus::Active->value)
             ->orderByDesc('is_default')
             ->orderBy('created_at')
@@ -513,14 +517,30 @@ final readonly class MarketplaceMeals
     }
 
     /**
+     * @param  list<string>  $itemIds
+     * @param  list<SalesChannel>  $channels
+     * @return list<string>
+     */
+    private function packsNotSold(array $itemIds, array $channels): array
+    {
+        return ChannelCatalogueItem::packsNotSoldOn(
+            $itemIds,
+            array_map(static fn (SalesChannel $channel): string => (string) $channel->getKey(), $channels),
+            CarbonImmutable::now(),
+        );
+    }
+
+    /**
      * Packs to try for an unattended consumer price, default first.
      *
+     * @param  list<SalesChannel>  $channels
      * @return list<string|null>
      */
-    private function listingPackVariantIds(CatalogueItem $item): array
+    private function listingPackVariantIds(CatalogueItem $item, array $channels): array
     {
         $ids = array_values(CatalogueItemVariant::withoutTenancy()
             ->where('catalogue_item_id', $item->getKey())
+            ->whereNotIn('id', $this->packsNotSold([(string) $item->getKey()], $channels))
             ->where('status', VariantStatus::Active->value)
             ->orderByDesc('is_default')
             ->orderBy('created_at')

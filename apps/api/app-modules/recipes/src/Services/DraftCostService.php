@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Healthy360\Recipes\Services;
 
+use Healthy360\Ingredients\Contracts\IngredientWeeklyPriceLookup;
 use Healthy360\Recipes\Enums\PackagingBasis;
 use Healthy360\Recipes\Exceptions\MixedCostCurrency;
 use Healthy360\Recipes\Models\RecipeVersion;
@@ -52,6 +53,7 @@ final readonly class DraftCostService
         private RecipeCostingService $costing,
         private PackCost $packCost,
         private TenantContext $context,
+        private IngredientWeeklyPriceLookup $weeklyPrices,
     ) {}
 
     /**
@@ -66,7 +68,7 @@ final readonly class DraftCostService
      * @param  list<array{ingredient_id: string, quantity?: float|string|null, unit_id?: string|null}>  $lines
      * @param  list<array{ingredient_id: string, basis: string, quantity?: float|string|null}>  $packaging
      * @param  list<array{key: string, fill_quantity: float|int|string, fill_unit: string, components: list<array{ingredient_id: string, quantity: float|int|string, is_container: bool}>}>  $packs  costed by {@see PackCost} over this draft's production half
-     * @return array{production: CostComputation, packaging: PackagingCostComputation, total: numeric-string|null, packages: list<array{line_number: int, ingredient_id: string, cost_per_package_amount: numeric-string|null}>, packs: list<array{key: string, contents_amount: numeric-string|null, packaging_amount: numeric-string|null, cost_amount: numeric-string|null, withheld_reason: string|null}>, production_lines: list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null, cost_source: string|null, source_recipe: array{id: string, name_en: string, name_ar: string}|null}>, packaging_lines: list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null}>}|null
+     * @return array{production: CostComputation, packaging: PackagingCostComputation, total: numeric-string|null, packages: list<array{line_number: int, ingredient_id: string, cost_per_package_amount: numeric-string|null}>, packs: list<array{key: string, contents_amount: numeric-string|null, packaging_amount: numeric-string|null, cost_amount: numeric-string|null, withheld_reason: string|null}>, production_lines: list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null, previous_unit_cost_amount: numeric-string|null, cost_source: string|null, source_recipe: array{id: string, name_en: string, name_ar: string}|null}>, packaging_lines: list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null}>}|null
      *
      * @throws ApiException
      */
@@ -134,7 +136,7 @@ final readonly class DraftCostService
      *
      * @param  list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null}>  $costs
      * @param  list<array{line_number: int, cost_source: string|null, source_recipe_version_id: string|null, ...}>  $prepared
-     * @return list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null, cost_source: string|null, source_recipe: array{id: string, name_en: string, name_ar: string}|null}>
+     * @return list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null, previous_unit_cost_amount: numeric-string|null, cost_source: string|null, source_recipe: array{id: string, name_en: string, name_ar: string}|null}>
      */
     private function withSources(array $costs, array $prepared): array
     {
@@ -149,6 +151,8 @@ final readonly class DraftCostService
             }
         }
 
+        $previous = $this->previousUnitCosts($costs, $byLine);
+
         $recipes = $versionIds === [] ? collect() : RecipeVersion::withoutTenancy()
             ->join('recipes', 'recipes.id', '=', 'recipe_versions.recipe_id')
             ->whereIn('recipe_versions.id', array_values(array_unique($versionIds)))
@@ -156,11 +160,12 @@ final readonly class DraftCostService
             ->get(['recipe_versions.id as version_id', 'recipes.id', 'recipes.name_en', 'recipes.name_ar'])
             ->keyBy('version_id');
 
-        return array_map(static function (array $line) use ($byLine, $recipes): array {
+        return array_map(static function (array $line) use ($byLine, $recipes, $previous): array {
             $row = $byLine[$line['line_number']] ?? null;
             $recipe = $row === null || $row['source_recipe_version_id'] === null ? null : $recipes->get($row['source_recipe_version_id']);
 
             return $line + [
+                'previous_unit_cost_amount' => $previous[$line['line_number']] ?? null,
                 'cost_source' => $row['cost_source'] ?? null,
                 'source_recipe' => $recipe === null ? null : [
                     'id' => (string) $recipe->id,
@@ -169,6 +174,56 @@ final readonly class DraftCostService
                 ],
             ];
         }, $costs);
+    }
+
+    /**
+     * What each line costed from a weekly price cost per unit the week before, by line number.
+     *
+     * The line's own unit cost scaled by the two weeks' ratio, so the figure is in the line's unit
+     * without converting twice. A week priced in another unit or currency is not comparable and is
+     * left out rather than guessed at.
+     *
+     * @param  list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null}>  $costs
+     * @param  array<int, array{cost_source: string|null, ...}>  $byLine
+     * @return array<int, numeric-string>
+     */
+    private function previousUnitCosts(array $costs, array $byLine): array
+    {
+        $weekly = array_values(array_filter(
+            $costs,
+            static fn (array $line): bool => $line['unit_cost_amount'] !== null
+                && ($byLine[$line['line_number']]['cost_source'] ?? null) === WeeklyLineCost::SOURCE_WEEKLY,
+        ));
+        $organisationId = $this->context->organisationId();
+
+        if ($weekly === [] || $organisationId === null) {
+            return [];
+        }
+
+        $ids = array_values(array_unique(array_column($weekly, 'ingredient_id')));
+        $before = $this->weeklyPrices->previousFor($organisationId, $ids);
+
+        if ($before === []) {
+            return [];
+        }
+
+        $now = $this->weeklyPrices->standingFor($organisationId, array_keys($before));
+        $previous = [];
+
+        foreach ($weekly as $line) {
+            $was = $before[$line['ingredient_id']] ?? null;
+            $is = $now[$line['ingredient_id']] ?? null;
+
+            if ($was === null || $is === null || $line['unit_cost_amount'] === null
+                || $was->unitId !== $is->unitId || $was->currencyCode !== $is->currencyCode
+                || bccomp($is->amount, '0', 6) !== 1) {
+                continue;
+            }
+
+            $previous[$line['line_number']] = bcdiv(bcmul($line['unit_cost_amount'], $was->amount, 12), $is->amount, 6);
+        }
+
+        return $previous;
     }
 
     /**

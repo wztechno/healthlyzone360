@@ -84,7 +84,11 @@ final readonly class CatalogueItemService
     private const array REFERENCE_SERIES = [
         'sauce' => 'SAC-',
         'dressing' => 'DRS-',
+        'dessert' => 'DST-',
     ];
+
+    /** The kinds that get an ingredient twin: the shelf a batch lands on and what other recipes name. */
+    private const array TWINNED = [CatalogueItemType::Sauce, CatalogueItemType::Dressing, CatalogueItemType::Dessert];
 
     /**
      * The free-from tags and the allergen classes that contradict each one.
@@ -237,8 +241,10 @@ final readonly class CatalogueItemService
             if ($prefix !== null) {
                 $item->source_ref = $this->nextReferenceFor($organisationId, $prefix);
             }
-            if ($item->ingredient_id === null && in_array($type, [CatalogueItemType::Sauce, CatalogueItemType::Dressing], true)) {
-                $item->ingredient_id = (string) $this->twinOf($item)->getKey();
+            if ($item->ingredient_id === null && in_array($type, self::TWINNED, true)) {
+                // A recipe used inside others before it was sold already has a twin, and other
+                // recipes' lines name it: the item takes that one rather than making a second.
+                $item->ingredient_id = $this->ownTwinOf($item->recipe_id) ?? (string) $this->twinOf($item)->getKey();
             }
             $item->created_by = $this->context->userId();
             $item->updated_by = $this->context->userId();
@@ -260,6 +266,13 @@ final readonly class CatalogueItemService
 
             return $item;
         });
+    }
+
+    private function ownTwinOf(?string $recipeId): ?string
+    {
+        $twinId = $recipeId === null ? null : Recipe::withoutTenancy()->whereKey($recipeId)->value('twin_ingredient_id');
+
+        return is_string($twinId) ? $twinId : null;
     }
 
     /**
@@ -284,7 +297,11 @@ final readonly class CatalogueItemService
     {
         $category = IngredientCategory::withoutTenancy()
             ->whereNull('organisation_id')
-            ->where('code', $item->item_type === CatalogueItemType::Sauce ? 'sauce' : 'dressings')
+            ->where('code', match ($item->item_type) {
+                CatalogueItemType::Sauce => 'sauce',
+                CatalogueItemType::Dessert => RecipeTwinOutputs::PREPARATION_CATEGORY,
+                default => 'dressings',
+            })
             ->value('id');
 
         // Kilograms whatever the item is sold in: every sauce and dressing is weighed, and a twin
@@ -440,7 +457,7 @@ final readonly class CatalogueItemService
     private function followRecipeYield(CatalogueItem $item): void
     {
         if ($item->recipe_id === null || $item->ingredient_id === null
-            || ! in_array($item->item_type, [CatalogueItemType::Sauce, CatalogueItemType::Dressing], true)) {
+            || ! in_array($item->item_type, self::TWINNED, true)) {
             return;
         }
 

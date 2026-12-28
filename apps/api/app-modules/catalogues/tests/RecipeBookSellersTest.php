@@ -472,3 +472,31 @@ it('carries each seller’s channels and default pack', function (): void {
         ->and($sellers[1]['default_pack'])->toBeNull()
         ->and($sellers[1]['channel_codes'])->toBe([]);
 });
+
+it('files a recipe nothing sells under the kind it says it is', function (): void {
+    $filed = recipeBookRecipe($this->a, 'Pudding base');
+    $filed->forceFill(['filed_kind' => 'dessert'])->save();
+
+    // Sold as a sauce: what it was once filed under is not read.
+    $sold = recipeBookRecipe($this->a, 'Caramel');
+    $sold->forceFill(['filed_kind' => 'dessert'])->save();
+    recipeBookSeller($this->a, $sold, CatalogueItemType::Sauce, 'caramel');
+
+    $cake = recipeBookRecipe($this->a, 'Cheesecake');
+    recipeBookSeller($this->a, $cake, CatalogueItemType::Dessert, 'cheesecake');
+
+    $this->actingAs($this->a->user);
+    $headers = CatalogueWorld::headers($this->a);
+
+    expect(recipeBookIds('kind=dessert', $headers))->toBe(recipeBookIdsOf([$filed, $cake]))
+        ->and(recipeBookIds('kind=sauce', $headers))->toBe(recipeBookIdsOf([$sold]))
+        // Still every recipe nothing sells.
+        ->and(recipeBookIds('kind=preparation', $headers))->toBe(recipeBookIdsOf([$filed]))
+        // Filed is not on sale.
+        ->and(recipeBookIds('kind=dessert&selling_status=draft', $headers))->not->toContain((string) $filed->getKey());
+
+    $this->getJson("/api/v1/catalogue/recipes/{$filed->getKey()}", $headers)
+        ->assertOk()
+        ->assertJsonPath('data.recipe.kinds', ['dessert'])
+        ->assertJsonPath('data.recipe.filed_kind', 'dessert');
+});

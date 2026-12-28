@@ -6,6 +6,8 @@ namespace Healthy360\Recipes\Services;
 
 use Closure;
 use Healthy360\Audit\Services\AuditRecorder;
+use Healthy360\Catalogues\Enums\RecordPhotoSubject;
+use Healthy360\Catalogues\Services\RecordPhotoService;
 use Healthy360\Ingredients\Enums\AllergenContainment;
 use Healthy360\Ingredients\Enums\IngredientStatus;
 use Healthy360\Ingredients\Models\Ingredient;
@@ -76,6 +78,7 @@ final readonly class RecipeVersionService
         private RecipeOutputAllergenWriter $outputAllergens,
         private WeeklyRecipeCostingService $paidPrices,
         private RecipeTwinOutputs $twins,
+        private RecordPhotoService $photos,
     ) {}
 
     /**
@@ -112,14 +115,15 @@ final readonly class RecipeVersionService
             $version->yield_unit_id = $copyFrom?->yield_unit_id;
             $version->yield_piece_count = $copyFrom?->yield_piece_count;
             $version->input_quantity_total = $copyFrom?->input_quantity_total;
-            $version->waste_coefficient_percent = $copyFrom === null ? '3.00' : $copyFrom->waste_coefficient_percent;
 
-            // Zero on a blank draft, where process waste starts at the source
-            // sheets' three per cent. The asymmetry is deliberate: three is what
-            // the sheets state for process loss and is a defensible default,
-            // whereas nothing states a conventional packaging loss, and a
-            // version whose packaging nobody has thought about should not
-            // quietly inflate its cost by a figure nobody chose.
+            // Zero on a blank draft (owner decision, 28 Dec 2026). What is lost in the pan is
+            // already in the cost: the lines are what went in and the yield is what came out, so
+            // dividing one by the other pays for the difference. A percentage on top charges the
+            // same loss twice. A version copied from one that carries a coefficient keeps it, so
+            // no existing recipe's cost moves by itself.
+            $version->waste_coefficient_percent = $copyFrom === null ? '0.00' : $copyFrom->waste_coefficient_percent;
+
+            // Zero for its own reason: nothing states a conventional packaging loss.
             $version->packaging_waste_percent = $copyFrom === null ? '0.00' : $copyFrom->packaging_waste_percent;
 
             /*
@@ -747,7 +751,7 @@ final readonly class RecipeVersionService
     }
 
     /**
-     * @param  list<array{instruction_en: string, instruction_ar?: string|null, minutes?: int|null}>  $steps
+     * @param  list<array{instruction_en: string, instruction_ar?: string|null, minutes?: int|null, photo_id?: string|null}>  $steps
      *
      * @throws ApiException
      */
@@ -756,6 +760,11 @@ final readonly class RecipeVersionService
         $this->assertEditable($version);
 
         $prepared = [];
+        $photoIds = array_values(array_filter(array_map(
+            static fn (array $step): ?string => $step['photo_id'] ?? null,
+            $steps,
+        )));
+        $ownPhotos = $this->photos->ownedAmong(RecordPhotoSubject::RecipeStep, $photoIds);
 
         foreach ($steps as $index => $step) {
             $instruction = trim($step['instruction_en']);
@@ -770,11 +779,18 @@ final readonly class RecipeVersionService
                 throw $this->invalid("steps.{$index}.minutes", 'A step duration cannot be negative.');
             }
 
+            $photoId = $step['photo_id'] ?? null;
+
+            if ($photoId !== null && ! in_array($photoId, $ownPhotos, true)) {
+                throw $this->invalid("steps.{$index}.photo_id", 'That photo does not exist.');
+            }
+
             $prepared[] = [
                 'step_number' => $index + 1,
                 'instruction_en' => $instruction,
                 'instruction_ar' => $this->trimmedOrNull(isset($step['instruction_ar']) ? (string) $step['instruction_ar'] : null),
                 'minutes' => $minutes,
+                'photo_id' => $photoId,
             ];
         }
 
@@ -789,6 +805,7 @@ final readonly class RecipeVersionService
                 $row->instruction_en = $attributes['instruction_en'];
                 $row->instruction_ar = $attributes['instruction_ar'];
                 $row->minutes = $attributes['minutes'];
+                $row->photo_id = $attributes['photo_id'];
                 $row->save();
             }
         });

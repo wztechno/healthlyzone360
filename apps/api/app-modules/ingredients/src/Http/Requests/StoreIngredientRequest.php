@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Healthy360\Ingredients\Http\Requests;
 
 use Closure;
+use Healthy360\Ingredients\Enums\AllergenContainment;
 use Healthy360\Ingredients\Enums\AvailabilityTier;
+use Healthy360\Ingredients\Services\IngredientCatalogueService;
 use Healthy360\Ingredients\Services\IngredientDietService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -87,6 +89,58 @@ class StoreIngredientRequest extends FormRequest
         ];
     }
 
+    /**
+     * The eight per-100 g figures typed by hand — off a packet or a supplier's sheet — in place of
+     * a USDA reference. All eight or none: a zero is an answer, a blank is not.
+     *
+     * @return array<string, mixed>
+     */
+    public static function typedNutritionRules(): array
+    {
+        $rules = ['nutrition_typed' => ['sometimes', 'array:'.implode(',', array_keys(self::CANONICAL_NUTRIENT_UNITS)), 'prohibits:nutrition_reference']];
+
+        foreach (array_keys(self::CANONICAL_NUTRIENT_UNITS) as $nutrient) {
+            // Nothing weighs more than itself; energy and sodium are not in grams.
+            $rules['nutrition_typed.'.$nutrient] = ['required_with:nutrition_typed', 'numeric', 'min:0', 'max:'.(['energy' => 1000, 'sodium' => 100000][$nutrient] ?? 100)];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * The typed figures as the stored per-100 g envelope.
+     *
+     * @param  array<string, float|int|string>  $typed
+     * @return array{basis: string, amounts: list<array{nutrient_id: string, value: float, unit: string}>}
+     */
+    public static function typedNutrition(array $typed): array
+    {
+        $amounts = [];
+
+        foreach (self::CANONICAL_NUTRIENT_UNITS as $nutrient => $unit) {
+            $amounts[] = ['nutrient_id' => $nutrient, 'value' => (float) $typed[$nutrient], 'unit' => $unit];
+        }
+
+        return ['basis' => 'per_100g', 'amounts' => $amounts];
+    }
+
+    /**
+     * The allergen answer a new food row must arrive with, one of three: a confirmed Open Food
+     * Facts product, the classes declared by hand, or "it contains none" said outright.
+     * {@see IngredientCatalogueService::createPublic()} refuses a food row with none of them.
+     *
+     * @return array<string, mixed>
+     */
+    public static function allergenAnswerRules(): array
+    {
+        return [
+            'allergens' => ['sometimes', 'array', 'min:1', 'max:50', 'prohibits:confirm_no_allergens,allergen_reference_token'],
+            'allergens.*.allergen_code' => ['required', 'string', 'max:20', 'distinct', Rule::exists('allergens', 'code')],
+            'allergens.*.containment' => ['required', new Enum(AllergenContainment::class)],
+            'confirm_no_allergens' => ['sometimes', 'accepted', 'prohibits:allergen_reference_token'],
+        ];
+    }
+
     /** @return array<string, mixed> */
     public static function referenceRules(): array
     {
@@ -106,6 +160,7 @@ class StoreIngredientRequest extends FormRequest
                     $fail('Confirm the purchased preparation state before saving.');
                 }
             }],
+            ...self::typedNutritionRules(),
         ];
     }
 
@@ -253,14 +308,7 @@ class StoreIngredientRequest extends FormRequest
             ...self::packagingRules(),
             ...self::referenceRules(),
             ...self::dietRules(),
-            /*
-             * The recipe editor's quick add: a food row created with nobody there to confirm a
-             * nutrition reference. It lands owing one (`pending_nutrition`), holding the
-             * assistant's pick as a suggestion the cook confirms later — never as figures.
-             */
-            'nutrition_pending' => ['sometimes', 'accepted', 'prohibits:nutrition_reference'],
-            'nutrition_suggestion' => ['prohibited_unless:nutrition_pending,true', 'required_with:nutrition_suggestion_hash', 'string', 'regex:/^usda:[0-9]+$/D', 'max:40'],
-            'nutrition_suggestion_hash' => ['required_with:nutrition_suggestion', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+            ...self::allergenAnswerRules(),
             'allergen_reference_token' => ['required_with:allergen_reference_confirmed', 'string', 'max:30000'],
             'allergen_reference_confirmed' => ['required_with:allergen_reference_token', 'boolean', function (string $attribute, mixed $value, Closure $fail): void {
                 if ($value !== true && $value !== 1 && $value !== '1') {

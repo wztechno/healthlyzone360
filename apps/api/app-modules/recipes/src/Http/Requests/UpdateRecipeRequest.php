@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Healthy360\Recipes\Http\Requests;
 
+use Healthy360\Recipes\Contracts\RecipeUsageRegistry;
 use Healthy360\Recipes\Enums\RecipeConfidentiality;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,6 +39,11 @@ class UpdateRecipeRequest extends FormRequest
             'source_kind' => ['sometimes', 'nullable', 'string', 'max:40'],
             'confidentiality' => ['sometimes', new Enum(RecipeConfidentiality::class)],
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            // What it is filed under while nothing sells it; a sold recipe's kind is its sellers'.
+            'filed_kind' => ['sometimes', 'nullable', Rule::in(RecipeUsageRegistry::KINDS)],
+            // Gives a saved recipe its ingredient twin, once. False never takes one away: other
+            // recipes may already name it.
+            'produces_ingredient' => ['sometimes', 'boolean'],
             // On the recipe, so writable whatever state the current version is
             // in — a live version is frozen, and this must not need a new one.
             'shelf_life_days' => ['sometimes', 'nullable', 'integer', 'between:0,3650'],

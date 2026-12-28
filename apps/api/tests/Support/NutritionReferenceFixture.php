@@ -28,7 +28,9 @@ final class NutritionReferenceFixture
             return $payload;
         }
 
-        return $payload + self::selection();
+        $answered = array_intersect_key($payload, array_flip(['allergens', 'confirm_no_allergens', 'allergen_reference_token'])) !== [];
+
+        return $payload + self::selection() + ($answered ? [] : ['confirm_no_allergens' => true]);
     }
 
     /** @param array<string, mixed>|null $nutrition

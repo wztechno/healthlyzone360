@@ -341,3 +341,75 @@ it('answers the selling check from what it stored, inherited prices included', f
 
     expect($reasons())->toBe([]);
 });
+
+it('sells each pack in its own places, and offers the item as a whole again once every pack sells there', function (): void {
+    $packs = [
+        ($this->pack)(null, $this->bottle, [], 600, null) + ['sells_in' => ['home', 'counter']],
+        ($this->pack)(null, $this->jar, [], null, 800, 1) + ['sells_in' => ['business']],
+    ];
+
+    ($this->put)(['places' => ($this->places)(), 'packs' => $packs], 0)
+        ->assertOk()
+        ->assertJsonPath('data.packs.0.sells_in', ['home', 'counter'])
+        ->assertJsonPath('data.packs.1.sells_in', ['business']);
+
+    $ids = ($this->packsOf)()->map(static fn ($pack): string => (string) $pack->getKey());
+    $itemId = (string) $this->meal->getKey();
+    $notSold = static fn ($channel): array => ChannelCatalogueItem::packsNotSoldOn([$itemId], [(string) $channel->getKey()], CarbonImmutable::now());
+
+    expect($notSold($this->shop))->toBe([$ids['pack-'.substr(str_replace('-', '', (string) $this->jar->getKey()), -8)]])
+        ->and($notSold($this->wholesale))->toBe([$ids['btl-500']])
+        ->and($notSold($this->desk))->toHaveCount(1);
+
+    $packs[0]['id'] = $ids['btl-500'];
+    $packs[1]['id'] = $notSold($this->shop)[0];
+    $packs[1]['sells_in'] = ['home', 'business'];
+    $packs[1]['prices']['home'] = 1100;
+
+    ($this->put)(['places' => ($this->places)(), 'packs' => $packs], 1)
+        ->assertOk()
+        ->assertJsonPath('data.packs.1.sells_in', ['home', 'business']);
+
+    expect($notSold($this->shop))->toBe([])
+        ->and($notSold($this->desk))->toBe([$packs[1]['id']])
+        ->and(ChannelCatalogueItem::withoutTenancy()->where('sales_channel_id', $this->shop->getKey())->whereNull('catalogue_item_variant_id')->sole()->is_available)->toBeTrue();
+});
+
+it('refuses, on a published listing, a place only an unpriced pack sells in', function (): void {
+    ($this->put)(['places' => ($this->places)(true, false, false), 'packs' => [($this->pack)(null, $this->bottle, [], 600, null)]], 0)->assertOk();
+    $this->meal->refresh()->forceFill(['status' => CatalogueItemStatus::Published])->save();
+
+    ($this->put)(['places' => ($this->places)(true, true, false), 'packs' => [
+        ($this->pack)((string) ($this->packsOf)()['btl-500']->getKey(), $this->bottle, [], 600, 450) + ['sells_in' => ['home']],
+        ($this->pack)(null, $this->jar, [], 1100, null, 1) + ['sells_in' => ['business']],
+    ]], 1)->assertUnprocessable()->assertJsonPath('error.details.fields', fn (array $fields): bool => array_keys($fields) === ['places.business']);
+});
+
+it('remembers a margin while the price is the one it produced, and reads fixed once a price is typed elsewhere', function (): void {
+    ($this->put)(['places' => ($this->places)(), 'packs' => [
+        ($this->pack)(null, $this->bottle, [], 600, 800) + ['margins' => ['home' => null, 'business' => 40]],
+    ]], 0)
+        ->assertOk()
+        ->assertJsonPath('data.packs.0.margins', ['home' => null, 'business' => '40.00'])
+        ->assertJsonPath('data.packs.0.prices.business', ['amount_minor' => 800, 'inherited' => false]);
+
+    PriceListItem::withoutTenancy()->where('price_list_id', $this->tradeList->getKey())->update(['unit_amount_minor' => 900]);
+
+    $this->getJson($this->url, $this->headers)
+        ->assertJsonPath('data.packs.0.margins.business', null)
+        ->assertJsonPath('data.packs.0.prices.business.amount_minor', 900);
+
+    ($this->put)(['places' => ($this->places)(), 'packs' => [($this->pack)(null, $this->bottle, [], 600, 800) + ['margins' => ['business' => 100]]]], 1)
+        ->assertUnprocessable();
+});
+
+it('keeps a margin and a place given before there is a price', function (): void {
+    ($this->put)(['places' => ($this->places)(true, true, false), 'packs' => [
+        ($this->pack)(null, $this->bottle, [], null, null) + ['margins' => ['business' => 35], 'sells_in' => ['home', 'business']],
+    ]], 0)->assertOk();
+
+    $this->getJson($this->url, $this->headers)
+        ->assertJsonPath('data.packs.0.margins', ['home' => null, 'business' => '35.00'])
+        ->assertJsonPath('data.packs.0.prices', ['home' => null, 'business' => null])
+        ->assertJsonPath('data.packs.0.sells_in', ['home', 'business']);
+});

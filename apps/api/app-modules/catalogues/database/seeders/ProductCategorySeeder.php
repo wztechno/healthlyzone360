@@ -49,6 +49,7 @@ class ProductCategorySeeder extends Seeder
         ['code' => 'meal', 'name_en' => 'Meals', 'name_ar' => 'وجبات'],
         ['code' => 'beverage', 'name_en' => 'Beverages', 'name_ar' => 'مشروبات'],
         ['code' => 'dressing', 'name_en' => 'Dressings', 'name_ar' => 'صلصات السلطة'],
+        ['code' => 'dessert', 'name_en' => 'Desserts', 'name_ar' => 'حلويات'],
     ];
 
     public function run(): void

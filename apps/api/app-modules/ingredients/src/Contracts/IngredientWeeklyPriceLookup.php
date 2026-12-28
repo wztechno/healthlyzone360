@@ -52,6 +52,17 @@ interface IngredientWeeklyPriceLookup
     public function standingFor(string $organisationId, array $ingredientIds): array;
 
     /**
+     * The weekly price each ingredient carried in the week before its standing one — what a line
+     * table compares against to say "↑ 12%".
+     *
+     * Absent for an ingredient priced for one week only: there is nothing to compare with.
+     *
+     * @param  list<string>  $ingredientIds
+     * @return array<string, WeeklyIngredientPrice> keyed by ingredient id
+     */
+    public function previousFor(string $organisationId, array $ingredientIds): array;
+
+    /**
      * The prices as one specific publication published them — what a completed
      * production batch pinned, so that later publications cannot move a historical
      * estimate.

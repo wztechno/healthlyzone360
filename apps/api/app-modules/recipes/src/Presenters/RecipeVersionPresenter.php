@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Healthy360\Recipes\Presenters;
 
+use Healthy360\Catalogues\Services\RecordPhotoService;
 use Healthy360\Recipes\Models\RecipeVersion;
 use Healthy360\Recipes\Models\RecipeVersionAllergen;
 use Healthy360\Recipes\Models\RecipeVersionLine;
@@ -29,6 +30,8 @@ use Healthy360\Recipes\Models\RecipeVersionStep;
  */
 final class RecipeVersionPresenter
 {
+    public function __construct(private readonly RecordPhotoService $photos) {}
+
     /**
      * The version header — enough for a list row, and the same shape inside
      * the single-version response so a client has one thing to parse.
@@ -188,7 +191,7 @@ final class RecipeVersionPresenter
     }
 
     /**
-     * @return array{id: string, step_number: int, instruction_en: string, instruction_ar: string|null, minutes: int|null}
+     * @return array{id: string, step_number: int, instruction_en: string, instruction_ar: string|null, minutes: int|null, photo_id: string|null, photo_url: string|null}
      */
     public function step(RecipeVersionStep $step): array
     {
@@ -198,6 +201,8 @@ final class RecipeVersionPresenter
             'instruction_en' => $step->instruction_en,
             'instruction_ar' => $step->instruction_ar,
             'minutes' => $step->minutes,
+            'photo_id' => $step->photo_id,
+            'photo_url' => $this->photos->linkTo($step->photo_id),
         ];
     }
 

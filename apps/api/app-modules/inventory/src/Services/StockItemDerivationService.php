@@ -89,14 +89,14 @@ final readonly class StockItemDerivationService
 
     /**
      * The sellable kinds a supplier-mode row of which is a shelf. A sauce,
-     * dressing or frozen meal a kitchen resells behaves exactly like a resold
+     * dressing, frozen meal or dessert a kitchen resells behaves exactly like a resold
      * product; the usual production-mode ones are not stock — their ingredients
      * are, and what they *produce* reaches the shelf as the ingredient their
      * recipe outputs rather than as a second row for the catalogue item.
      *
      * @var list<string>
      */
-    private const array RESOLD_ITEM_TYPES = ['product', 'sauce', 'dressing', 'frozen_meal'];
+    private const array RESOLD_ITEM_TYPES = ['product', 'sauce', 'dressing', 'frozen_meal', 'dessert'];
 
     /**
      * Bring one organisation's stock items in line with its ingredients and its

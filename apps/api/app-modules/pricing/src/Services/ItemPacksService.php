@@ -55,6 +55,21 @@ use Throwable;
  * explicit and closes the item's pack-less rows on both tariffs, so from then on
  * a pack with no price is not sold there.
  *
+ * ## Fixed price or margin
+ *
+ * A price is stated as an amount, or as the margin it keeps (`margins`) together with
+ * the amount that margin works out to now. The amount is the price either way; the
+ * margin is remembered beside it, on the pack, and {@see DishMargins} moves the price
+ * when the cost moves ({@see self::followMargin()}). A price typed anywhere else — a
+ * price list — no longer matches the remembered amount, and reads as fixed. A margin
+ * with no amount is a pack not costed yet; its price comes with the first complete cost.
+ *
+ * ## Which pack sells where
+ *
+ * `sells_in` names each pack's places. A place every pack sells in is one item-level
+ * offer, as before; a place only some do is offered pack by pack, which is what
+ * checkout already reads. Left out, a pack sells in every ticked place.
+ *
  * ## One write, one lock
  *
  * Variants, pack rows, components, prices and offers are written directly in
@@ -96,6 +111,8 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
      *         fill: array{quantity: string, unit: string},
      *         components: list<array{ingredient_id: string, quantity: string, is_container: bool}>,
      *         prices: array{home: array{amount_minor: int, inherited: bool}|null, business: array{amount_minor: int, inherited: bool}|null},
+     *         margins: array{home: numeric-string|null, business: numeric-string|null},
+     *         sells_in: list<'home'|'business'|'counter'>,
      *     }>,
      * }
      */
@@ -139,6 +156,14 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
             ];
         }
 
+        $offers = [];
+
+        foreach (SellingReadiness::PLACES as $place) {
+            $offers[$place] = $places[$place] === null ? null : $this->openOffers($item, $places[$place]['channel']);
+        }
+
+        $margins = $this->marginsOf($ids);
+
         $counter = $places['counter'];
         $out['places']['counter'] = $counter === null ? null : [
             'sales_channel_id' => (string) $counter['channel']->getKey(),
@@ -149,6 +174,35 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
 
         foreach ($packs as $pack) {
             $id = (string) $pack->getKey();
+            $prices = [];
+            $byMargin = [];
+
+            foreach (self::PRICED_PLACES as $place => $kind) {
+                $price = $standing[$place] === null ? null : self::effective($standing[$place], $id);
+                $margin = $margins[$id][$place] ?? null;
+                $prices[$place] = $price;
+                // In force while the price is the one it produced; typed over anywhere, it is not.
+                $byMargin[$place] = $margin !== null && $margin['amount'] === ($price['amount_minor'] ?? null) ? $margin['percent'] : null;
+            }
+
+            // An offer naming the pack is that pack's own. One naming none is the whole item's, and
+            // there a blank price has always meant "not sold here". A desk on a list of its own is
+            // priced elsewhere.
+            $sellsIn = array_values(array_filter(SellingReadiness::PLACES, static function (string $place) use ($offers, $prices, $counter, $id): bool {
+                $open = $offers[$place];
+
+                if ($open === null || in_array($id, $open, true)) {
+                    return $open !== null;
+                }
+
+                if (! in_array(null, $open, true)) {
+                    return false;
+                }
+
+                return $place === 'counter'
+                    ? ! ($counter['follows_home'] ?? false) || $prices['home'] !== null
+                    : $prices[$place] !== null;
+            }));
 
             $out['packs'][] = [
                 'id' => $id,
@@ -159,10 +213,9 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
                 // A pack nobody sized has no row; the wire's fill is a required object, so it reads empty.
                 'fill' => isset($sizes[$id]) ? ['quantity' => $sizes[$id]['size'], 'unit' => $sizes[$id]['unit']] : ['quantity' => '', 'unit' => ''],
                 'components' => $components[$id] ?? [],
-                'prices' => [
-                    'home' => $standing['home'] === null ? null : self::effective($standing['home'], $id),
-                    'business' => $standing['business'] === null ? null : self::effective($standing['business'], $id),
-                ],
+                'prices' => $prices,
+                'margins' => $byMargin,
+                'sells_in' => $sellsIn,
             ];
         }
 
@@ -177,6 +230,8 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
      *         fill: array{quantity: string, unit: string},
      *         components: list<array{ingredient_id: string, quantity: string, is_container: bool}>,
      *         prices: array{home: int|null, business: int|null},
+     *         margins: array{home: numeric-string|null, business: numeric-string|null},
+     *         sells_in: list<string>|null,
      *     }>,
      * }  $statement
      *
@@ -292,6 +347,8 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
                 'unit_id' => $unitId,
                 'components' => $pack['components'],
                 'prices' => $pack['prices'],
+                'margins' => $pack['margins'],
+                'sells_in' => $pack['sells_in'],
                 'container' => $container === null ? null : [
                     'id' => (string) $container->getKey(),
                     'source_ref' => $container->source_ref,
@@ -319,6 +376,8 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
             }
 
             $kept = [];
+            $selling = ['home' => [], 'business' => [], 'counter' => []];
+            $alike = ['home' => true, 'business' => true, 'counter' => true];
 
             foreach ($plan as $step) {
                 $variant = $step['variant'] ?? $this->createPack($item, $step['container']);
@@ -330,7 +389,7 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
                     $variant->save();
                 }
 
-                $this->writeFill($item, $variant, $step['fill']['quantity'], $step['unit_id']);
+                $this->writeFill($item, $variant, $step['fill']['quantity'], $step['unit_id'], $step['prices'], $step['margins']);
                 $this->replaceComponents($item, $variant, $step['components']);
 
                 foreach (self::PRICED_PLACES as $place => $kind) {
@@ -340,6 +399,16 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
                 }
 
                 $kept[] = $variant;
+
+                foreach (SellingReadiness::PLACES as $place) {
+                    if ($step['sells_in'] === null || in_array($place, $step['sells_in'], true)) {
+                        $selling[$place][] = (string) $variant->getKey();
+                        // A pack ticked before it is priced keeps an offer of its own, or the tick would be lost.
+                        $alike[$place] = $alike[$place] && ($step['sells_in'] === null || $step['prices'][$place === 'business' ? 'business' : 'home'] !== null);
+                    } else {
+                        $alike[$place] = false;
+                    }
+                }
             }
 
             $this->keepOneDefault($item, $kept);
@@ -360,7 +429,7 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
                 $channel = $places[$place]['channel'] ?? null;
 
                 if ($channel instanceof SalesChannel) {
-                    $this->setOffered($item, $channel, $ticked[$place]);
+                    $this->setOffered($item, $channel, $ticked[$place], $alike[$place] ? null : $selling[$place]);
                 }
             }
         });
@@ -384,7 +453,7 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
     }
 
     /**
-     * @return list<array{id: string, code: string, name_en: string|null, fill: array{quantity: string, unit: string}, components: list<array{ingredient_id: string, quantity: string, is_container: bool}>, prices: array{home: array{amount_minor: int, currency_code: string, inherited: bool}|null, business: array{amount_minor: int, currency_code: string, inherited: bool}|null}}>
+     * @return list<array{id: string, code: string, name_en: string|null, fill: array{quantity: string, unit: string}, components: list<array{ingredient_id: string, quantity: string, is_container: bool}>, prices: array{home: array{amount_minor: int, currency_code: string, inherited: bool}|null, business: array{amount_minor: int, currency_code: string, inherited: bool}|null}, margins: array{home: array{percent: numeric-string, currency_code: string}|null, business: array{percent: numeric-string, currency_code: string}|null}}>
      */
     public function packPricesOf(CatalogueItem $item): array
     {
@@ -394,9 +463,13 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
         foreach ($read['packs'] as $pack) {
             $prices = ['home' => null, 'business' => null];
 
+            $margins = ['home' => null, 'business' => null];
+
             foreach (self::PRICED_PLACES as $place => $kind) {
                 $price = $pack['prices'][$place];
                 $currency = $read['places'][$place]['currency_code'] ?? null;
+                $percent = $pack['margins'][$place];
+                $margins[$place] = $percent === null || $currency === null ? null : ['percent' => $percent, 'currency_code' => $currency];
                 $prices[$place] = $price === null || $currency === null ? null : [...$price, 'currency_code' => $currency];
             }
 
@@ -407,6 +480,7 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
                 'fill' => $pack['fill'],
                 'components' => $pack['components'],
                 'prices' => $prices,
+                'margins' => $margins,
             ];
         }
 
@@ -590,27 +664,40 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
      */
     private function isOffered(CatalogueItem $item, SalesChannel $channel): bool
     {
+        return $this->openOffers($item, $channel) !== [];
+    }
+
+    /**
+     * The offers of this item open on a channel today: a pack id for a pack offered by
+     * itself, null for the item as a whole.
+     *
+     * @return list<string|null>
+     */
+    private function openOffers(CatalogueItem $item, SalesChannel $channel): array
+    {
         $today = CarbonImmutable::now()->toDateString();
         $activePacks = CatalogueItemVariant::withoutTenancy()
             ->select('id')
             ->where('catalogue_item_id', $item->getKey())
             ->where('status', VariantStatus::Active->value);
 
-        return ChannelCatalogueItem::withoutTenancy()
+        return array_values(ChannelCatalogueItem::withoutTenancy()
             ->where('sales_channel_id', $channel->getKey())
             ->where('catalogue_item_id', $item->getKey())
             ->where(static fn ($query) => $query->whereNull('catalogue_item_variant_id')->orWhereIn('catalogue_item_variant_id', $activePacks))
             ->where('is_available', true)
             ->where(static fn ($query) => $query->whereNull('available_from')->orWhere('available_from', '<=', $today))
             ->where(static fn ($query) => $query->whereNull('available_to')->orWhere('available_to', '>=', $today))
-            ->exists();
+            ->pluck('catalogue_item_variant_id')
+            ->map(static fn (mixed $id): ?string => $id === null ? null : (string) $id)
+            ->all());
     }
 
     /**
      * The published-listing rule (S3): a write may pause a listing, never leave
      * it offered somewhere nothing can be bought.
      *
-     * @param  array{places: array{home: bool, business: bool, counter: bool}, packs: list<array{prices: array{home: int|null, business: int|null}, ...}>}  $statement
+     * @param  array{places: array{home: bool, business: bool, counter: bool}, packs: list<array{prices: array{home: int|null, business: int|null}, sells_in: list<string>|null, ...}>}  $statement
      * @param  array{home: mixed, business: mixed, counter: array{follows_home: bool, ...}|null}  $places
      *
      * @throws ApiException
@@ -624,18 +711,18 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
 
         $priced = [];
 
-        foreach (self::PRICED_PLACES as $place => $kind) {
-            foreach ($statement['packs'] as $pack) {
-                if ($pack['prices'][$place] !== null) {
-                    $priced[] = $place;
+        foreach ($statement['packs'] as $pack) {
+            foreach (SellingReadiness::PLACES as $place) {
+                $amount = match ($place) {
+                    'counter' => ($places['counter']['follows_home'] ?? false) ? $pack['prices']['home'] : null,
+                    default => $pack['prices'][$place],
+                };
 
-                    break;
+                // Priced means by a pack that sells there: another pack's price is not on offer.
+                if ($amount !== null && ($pack['sells_in'] === null || in_array($place, $pack['sells_in'], true)) && ! in_array($place, $priced, true)) {
+                    $priced[] = $place;
                 }
             }
-        }
-
-        if (in_array('home', $priced, true) && ($places['counter']['follows_home'] ?? false)) {
-            $priced[] = 'counter';
         }
 
         $fields = [];
@@ -699,7 +786,11 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
         return $variant;
     }
 
-    private function writeFill(CatalogueItem $item, CatalogueItemVariant $variant, string $quantity, string $unitId): void
+    /**
+     * @param  array{home: int|null, business: int|null}  $prices
+     * @param  array{home: numeric-string|null, business: numeric-string|null}  $margins
+     */
+    private function writeFill(CatalogueItem $item, CatalogueItemVariant $variant, string $quantity, string $unitId, array $prices, array $margins): void
     {
         $pack = CatalogueItemPackVariant::withoutTenancy()->whereKey($variant->getKey())->first() ?? new CatalogueItemPackVariant;
         $pack->catalogue_item_variant_id = (string) $variant->getKey();
@@ -714,7 +805,60 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
             default => null,
         };
         $pack->net_weight_grams = $grams !== null && $grams > 0 ? $grams : null;
+
+        foreach (self::PRICED_PLACES as $place => $kind) {
+            $pack->setAttribute("{$place}_margin_percent", $margins[$place]);
+            $pack->setAttribute("{$place}_margin_amount_minor", $margins[$place] === null ? null : $prices[$place]);
+        }
+
         $pack->save();
+    }
+
+    /**
+     * The margins remembered for these packs, with the amount each last produced.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, array<'home'|'business', array{percent: numeric-string, amount: int|null}>>
+     */
+    private function marginsOf(array $ids): array
+    {
+        $out = [];
+
+        foreach (CatalogueItemPackVariant::withoutTenancy()->whereIn('catalogue_item_variant_id', $ids)->get() as $pack) {
+            foreach (['home' => [$pack->home_margin_percent, $pack->home_margin_amount_minor], 'business' => [$pack->business_margin_percent, $pack->business_margin_amount_minor]] as $place => [$percent, $amount]) {
+                if ($percent !== null && is_numeric($percent)) {
+                    $out[(string) $pack->getKey()][$place] = ['percent' => $percent, 'amount' => $amount];
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The price is moved on the place's tariff through the same history rules a typed price
+     * goes through, so what it was stays on record. The item's lock does not move: nobody edited
+     * the item, and an open editor must not be refused because the night's costs came in.
+     *
+     * A tariff that cannot be written leaves the price as it stands — the pack keeps selling at
+     * it — and the failure is reported rather than stopping the rest of the kitchen's run.
+     */
+    public function followMargin(CatalogueItem $item, string $packId, string $place, int $amountMinor): void
+    {
+        $list = $this->places($item)[$place]['list'] ?? null;
+
+        if (! $list instanceof PriceList) {
+            return;
+        }
+
+        try {
+            DB::transaction(function () use ($item, $packId, $place, $amountMinor, $list): void {
+                $this->entries->setBasePrice($list, (string) $item->getKey(), $packId, $amountMinor);
+                CatalogueItemPackVariant::withoutTenancy()->whereKey($packId)->update(["{$place}_margin_amount_minor" => $amountMinor, 'updated_at' => now()]);
+            });
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /**
@@ -769,28 +913,44 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
      * item has on the channel is switched off, its packs' own rows included:
      * a pack still offered by itself would keep the item on sale behind an
      * unticked place. Nothing is deleted, and date windows are left as they are.
+     *
+     * With `$packs`, only those packs are sold there: the item-level row is switched off,
+     * each named pack's own row on, and every other pack's off.
+     *
+     * @param  list<string>|null  $packs  null when every pack is
      */
-    private function setOffered(CatalogueItem $item, SalesChannel $channel, bool $offered): void
+    private function setOffered(CatalogueItem $item, SalesChannel $channel, bool $offered, ?array $packs): void
     {
         $rows = ChannelCatalogueItem::withoutTenancy()
             ->where('sales_channel_id', $channel->getKey())
             ->where('catalogue_item_id', $item->getKey());
 
+        if (! $offered || $packs !== null) {
+            (clone $rows)
+                ->where('is_available', true)
+                ->when($offered, static fn ($query) => $query->where(static fn ($other) => $other->whereNull('catalogue_item_variant_id')->orWhereNotIn('catalogue_item_variant_id', $packs ?? [])))
+                ->update(['is_available' => false, 'updated_at' => now()]);
+        }
+
         if (! $offered) {
-            $rows->where('is_available', true)->update(['is_available' => false, 'updated_at' => now()]);
-
             return;
         }
 
-        if ($rows->whereNull('catalogue_item_variant_id')->update(['is_available' => true, 'updated_at' => now()]) > 0) {
-            return;
+        foreach ($packs ?? [null] as $packId) {
+            if ((clone $rows)->where('catalogue_item_variant_id', $packId)->update(['is_available' => true, 'updated_at' => now()]) === 0) {
+                $this->createOffer($item, $channel, $packId);
+            }
         }
+    }
+
+    private function createOffer(CatalogueItem $item, SalesChannel $channel, ?string $packId): void
+    {
 
         $new = new ChannelCatalogueItem;
         $new->organisation_id = $item->organisation_id;
         $new->sales_channel_id = (string) $channel->getKey();
         $new->catalogue_item_id = (string) $item->getKey();
-        $new->catalogue_item_variant_id = null;
+        $new->catalogue_item_variant_id = $packId;
         $new->is_available = true;
         $new->created_by = $this->context->userId();
         $new->save();
