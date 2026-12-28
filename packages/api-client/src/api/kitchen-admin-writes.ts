@@ -40,6 +40,7 @@ import type {
     AllergenReferenceSearchResult,
     NutritionReferenceCandidate,
     NutritionReferenceSelection,
+    TypedNutrition,
     IngredientAssistReference,
     LockedRequest,
     MealAdmin,
@@ -66,6 +67,7 @@ import type {
     SetRecipeLinesRequest,
     SetRecipePackagingRequest,
     SetRecipeOutputsRequest,
+    RecipeStepPhoto,
     SetRecipeStepsRequest,
     SetZoneAreasRequest,
     SetZoneWindowsRequest,
@@ -89,6 +91,7 @@ import type {
     IngredientAssistReference as IngredientAssistReferenceWire,
     IngredientAssistSuggestion as IngredientAssistSuggestionWire,
     IngredientDietSuggestion as IngredientDietSuggestionWire,
+    RecipeAssistSuggestion as RecipeAssistSuggestionWire,
     IngredientCategory,
     MealCombinationOption,
     PlanDurationOption,
@@ -133,6 +136,7 @@ export type ApiKitchenAdminWrites = Pick<
     | 'searchNutritionReferences'
     | 'assistIngredient'
     | 'assistIngredientDiets'
+    | 'assistRecipe'
     | 'confirmIngredientAllergens'
     | 'createRecipe'
     | 'createRecipeVersion'
@@ -140,6 +144,7 @@ export type ApiKitchenAdminWrites = Pick<
     | 'setRecipeLines'
     | 'setRecipePackaging'
     | 'setRecipeSteps'
+    | 'uploadRecipeStepPhoto'
     | 'setRecipeOutputs'
     | 'previewRecipeRollup'
     | 'publishRecipe'
@@ -672,6 +677,13 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
               };
     }
 
+    /** The eight figures typed by hand, in the server's spelling. */
+    function typedNutritionFields(typed: TypedNutrition | undefined): Record<string, unknown> {
+        if (typed === undefined) return {};
+        const { saturatedFat, ...rest } = typed;
+        return { nutrition_typed: { ...rest, saturated_fat: saturatedFat } };
+    }
+
     /**
      * The price fields of an ingredient body, and of a recipe version's.
      *
@@ -826,6 +838,21 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
             });
             return wire.diets?.filter(isIngredientDiet) ?? null;
         },
+        async assistRecipe({ nameEn, ingredients }) {
+            const wire = await transport.request<RecipeAssistSuggestionWire>({
+                method: 'POST',
+                path: '/catalogue/recipes/assist',
+                body: { name_en: nameEn, ingredients: ingredients.slice(0, 60) },
+            });
+            return wire.available
+                ? {
+                      nameAr: wire.name_ar,
+                      category: wire.category,
+                      descriptionEn: wire.description_en,
+                      descriptionAr: wire.description_ar,
+                  }
+                : null;
+        },
         async confirmIngredientAllergens(ingredientId, request) {
             await transport.requestEnvelope({
                 method: 'POST',
@@ -943,19 +970,17 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                               allergen_reference_confirmed: request.allergenReference.confirmed,
                           }),
                     ...referenceFields(request.nutritionReference),
-                    ...(request.nutritionPending === undefined
+                    ...typedNutritionFields(request.nutritionTyped),
+                    ...(request.allergens === undefined
                         ? {}
-                        : {
-                              nutrition_pending: true,
-                              ...(request.nutritionPending.suggestion === null
-                                  ? {}
-                                  : {
-                                        nutrition_suggestion:
-                                            request.nutritionPending.suggestion.ref,
-                                        nutrition_suggestion_hash:
-                                            request.nutritionPending.suggestion.sourceHash,
-                                    }),
-                          }),
+                        : request.allergens.length === 0
+                          ? { confirm_no_allergens: true }
+                          : {
+                                allergens: request.allergens.map((entry) => ({
+                                    allergen_code: entry.allergenCode,
+                                    containment: entry.containment,
+                                })),
+                            }),
                     ...priceFields(request.b2bPrice, request.b2cPrice, request.unitPrice),
                     ...(await packagingFields(
                         request.purchasePrice,
@@ -1039,6 +1064,7 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
             );
             if (request.isSellable !== undefined) body.is_sellable = request.isSellable;
             Object.assign(body, referenceFields(request.nutritionReference));
+            Object.assign(body, typedNutritionFields(request.nutritionTyped));
             if (request.notes !== undefined) body.notes = request.notes;
             if (request.dietClassifications !== undefined) {
                 body.diet_classifications = request.dietClassifications;
@@ -1144,6 +1170,7 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                         ? {}
                         : { shelf_life_days: request.shelfLifeDays }),
                     ...(request.producesIngredient === true ? { produces_ingredient: true } : {}),
+                    ...(request.filedKind === undefined ? {} : { filed_kind: request.filedKind }),
                 },
             });
 
@@ -1201,6 +1228,8 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
             if (request.recipeCategory !== undefined) body.recipe_category = request.recipeCategory;
             // The recipe's, never the version's: this body is the one a published recipe accepts.
             if (request.shelfLifeDays !== undefined) body.shelf_life_days = request.shelfLifeDays;
+            if (request.filedKind !== undefined) body.filed_kind = request.filedKind;
+            if (request.producesIngredient === true) body.produces_ingredient = true;
 
             if (Object.keys(body).length > 0) {
                 await transport.request({
@@ -1313,6 +1342,17 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
             return reads.getRecipe(recipeId);
         },
 
+        async uploadRecipeStepPhoto(photo: Blob, fileName: string): Promise<RecipeStepPhoto> {
+            const form = new FormData();
+            form.append('photo', photo, fileName);
+            const wire = await transport.request<{ readonly photo: RecipeStepPhoto }>({
+                method: 'POST',
+                path: '/catalogue/recipe-step-photos',
+                body: new MultipartBody(form),
+            });
+            return { id: wire.photo.id, url: wire.photo.url };
+        },
+
         async setRecipeSteps(
             recipeId: RecipeId,
             request: SetRecipeStepsRequest,
@@ -1329,6 +1369,7 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                         instruction_en: step.instruction.en,
                         instruction_ar: step.instruction.ar,
                         minutes: step.minutes ?? null,
+                        photo_id: step.photoId ?? null,
                     })),
                 },
             });
@@ -1595,6 +1636,15 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                             is_container: component.isContainer,
                         })),
                         prices: { home: pack.prices.home, business: pack.prices.business },
+                        ...(pack.margins === undefined
+                            ? {}
+                            : {
+                                  margins: {
+                                      home: pack.margins.home,
+                                      business: pack.margins.business,
+                                  },
+                              }),
+                        ...(pack.sellsIn === undefined ? {} : { sells_in: pack.sellsIn }),
                     })),
                 },
             });

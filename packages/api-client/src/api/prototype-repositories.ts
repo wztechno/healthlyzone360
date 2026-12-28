@@ -124,6 +124,7 @@ import type {
     SetRecipeLinesRequest,
     SetRecipePackagingRequest,
     SetRecipeOutputsRequest,
+    RecipeStepPhoto,
     SetRecipeStepsRequest,
     SetZoneAreasRequest,
     UpdateDeliveryZoneRequest,
@@ -761,6 +762,9 @@ export const apiKitchenAdminRepository: KitchenAdminRepository = {
     assistIngredientDiets() {
         return notImplemented(`POST ${BASE}/catalogue/ingredients/{ingredient}/assist-diets`);
     },
+    assistRecipe() {
+        return notImplemented(`POST ${BASE}/catalogue/recipes/assist`);
+    },
     confirmIngredientAllergens() {
         return notImplemented(`POST ${BASE}/catalogue/ingredients/{ingredient}/allergens/confirm`);
     },
@@ -860,6 +864,9 @@ export const apiKitchenAdminRepository: KitchenAdminRepository = {
     },
     setRecipeLines(_recipeId: RecipeId, _request: SetRecipeLinesRequest): Promise<RecipeAdmin> {
         return notImplemented(`PUT ${BASE}/catalogue/recipes/{recipe}/versions/{version}/lines`);
+    },
+    uploadRecipeStepPhoto(): Promise<RecipeStepPhoto> {
+        return notImplemented(`POST ${BASE}/catalogue/recipe-step-photos`);
     },
     setRecipeSteps(_recipeId: RecipeId, _request: SetRecipeStepsRequest): Promise<RecipeAdmin> {
         return notImplemented(`PUT ${BASE}/catalogue/recipes/{recipe}/versions/{version}/steps`);

@@ -136,6 +136,7 @@ function mapItemKind(itemType: string): CatalogueItemKind {
         case 'product':
         case 'sauce':
         case 'dressing':
+        case 'dessert':
             return 'bulk_package';
         default:
             return 'meal';
