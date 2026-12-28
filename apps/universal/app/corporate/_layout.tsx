@@ -7,7 +7,6 @@ import {
     useCorporateTrail,
 } from '../../src/features/business/corporate-chrome.tsx';
 import { AdminTrail } from '../../src/ui/admin-trail.tsx';
-import { AreaRailTop, DESK_SIDEBAR_WIDTH } from '../../src/shell/area-brand-block.tsx';
 import { AreaShell } from '../../src/shell/area-shell.tsx';
 import { TrailLeafProvider } from '../../src/shell/area-trail.tsx';
 
@@ -40,8 +39,6 @@ function CorporateAreaShell() {
             area="corporate"
             testID="corporate-shell"
             navigation={navigation}
-            sidebarWidth={DESK_SIDEBAR_WIDTH}
-            sidebarStartCollapsed={<AreaRailTop testID="corporate-rail-top" />}
             topbarTitle={<AdminTrail testID="corporate-breadcrumbs" crumbs={crumbs} />}
         >
             <DensityProvider value="compact">

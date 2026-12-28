@@ -16,6 +16,15 @@
             "commercial_manager": "Commercial manager",
             "organisation_owner": "Owner",
             "order_desk_agent": "Cashier",
+            "reference_editor": "Platform super admin",
+            "organisation_admin": "Organisation administrator",
+            "branch_manager": "Branch manager",
+            "member": "Member",
+            "kitchen_chef": "Chef",
+            "kitchen_staff": "Cook",
+            "procurement_manager": "Storekeeper or buyer",
+            "finance_manager": "Finance",
+            "kitchen_driver": "Driver",
             "unknown": "{{code}}"
         }
     },

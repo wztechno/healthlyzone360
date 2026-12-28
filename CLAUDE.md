@@ -38,13 +38,15 @@ from the newest accepted boards of the same surface:
   which is git-excluded and must never be committed.
 - **Kitchen admin:** the board to copy is `apps/universal/public/design/Orders-main.dc.html`
   (local, git-excluded). Copy its chrome and its parts:
-    - the chrome: the floating green module rail, the 240px page panel, and the pill top bar;
+    - the chrome: the pill top bar only. The boards still draw the **old** sidebar (a floating
+      green icon rail and a 240px page panel); replace it with the one described under
+      "The admin sidebar" below;
     - the parts: figures, the tool row, tables with uppercase headers, the canopy and tiles.
     - Then apply the Phase C top bar (`https://claude.ai/artifact/LpdLj8aQCAyUfvqWW43oZV`, option A):
       round icon buttons, bell with a red count, ع, moon, then Workspaces. The trail is ⌂ / Module ⌄ /
       a soft green "current page" pill.
-    - A ready-made copy of all of this, chrome included, is `project/Main.dc.html` on the batch
-      planner canvas (`https://claude.ai/artifact/6xqpu7FfNx111T4qiCRDQu`).
+    - A ready-made copy of all of this is `project/Main.dc.html` on the batch planner canvas
+      (`https://claude.ai/artifact/6xqpu7FfNx111T4qiCRDQu`); its sidebar is the old one too.
     - Table columns are all left-aligned; row actions sit behind a 3-dots menu.
     - New admin designs go on that module's own canvas (the list is in the auto-memory note
       "Admin to design canvases").
@@ -105,8 +107,26 @@ design.
 | Say                      | Means                                                               | Implement in                                                  |
 | ------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------- |
 | customer header / navbar | Logo, Menu/Kitchens/Weekly plans/Offers, search, account, cart pill | `shell/marketplace-shell.tsx`, `consumer-shell.tsx`           |
-| admin sidebar            | floating green module rail + 240px page panel with counts           | `shell/area-shell.tsx`, `kitchen-admin/kitchen-ops-shell.tsx` |
-| admin topbar             | pill bar: trail, search (Ctrl K), bell, ع, theme, Workspaces        | same shells                                                   |
+| admin sidebar / rail     | one green labelled sidebar; modules open in place, with counts      | `design-system/src/shell/workspace-sidebar.tsx`               |
+| admin topbar             | pill bar: ☰, trail, search (Ctrl K), bell, ع, theme, Workspaces    | `shell/area-shell.tsx`, `kitchen-admin/kitchen-ops-shell.tsx` |
+
+### The admin sidebar (since 2026-12-26)
+
+One sidebar on Kitchen, Corporate and Platform admin (`WorkspaceSidebar`, drawn by the design
+system's `AppShell`). It replaced the icon rail and its separate page panel; never bring those back.
+
+- **Place:** flush to the start edge at full height, 256px wide. Not floating, no rounded corners.
+- **Order:** logo with the area's name, Overview, a "Modules" heading, the modules, then the account
+  at the foot.
+- **Modules open in place**, one at a time, following the page the reader is on. The current module
+  is the white pill with green text and a marker on the screen edge; the current page is a soft tint
+  on the green.
+- **☰ in the top bar** shrinks it to 72px of icons; pointing at an icon opens its pages beside it.
+  The choice is remembered. With no choice yet it opens from 1440px.
+- **Account:** name, then role and branch in full (they wrap, never "…"). The role is in words from
+  `invitations:invite.role.*`; add a new role's English and Arabic name there.
+- **Colour:** the `sidebar` tokens, which are the platform green. Never a darker green of its own.
+- **Phones** keep their own menu; this sidebar is for wide screens.
 
 > **Trap — the black bar at the top of the design is not product chrome.** The
 > `HEALTHZONE / PROTOTYPE` rail with the customer/admin screen buttons is the canvas's own screen

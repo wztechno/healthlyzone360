@@ -113,430 +113,171 @@ describe('AppShell — workspace', () => {
         expect(screen.queryByTestId('shell-menu')).toBeNull();
     });
 
-    it('slides the page panel shut from its « button and open again from the rail', async () => {
-        setViewport(1440);
-        await renderWithI18n(
-            <AppShell testID="shell" variant="workspace" title="Kitchen" navigation={navigation}>
-                <Text>Body</Text>
-            </AppShell>,
-        );
-
-        expect(screen.getByTestId('shell-rail')).toBeTruthy();
-        expect(screen.getByTestId('nav-overview')).toBeTruthy();
-        // Nothing grouped: the panel lists every destination under the area's name.
-        expect(screen.getByTestId('shell-panel-title')).toHaveTextContent('Kitchen');
-        // The bar no longer carries a panel toggle.
-        expect(screen.queryByTestId('shell-sidebar-toggle')).toBeNull();
-        const close = screen.getByTestId('shell-panel-close');
-        expect(close.props.accessibilityLabel).toBe('Close the pages panel');
-
-        await fireEvent.press(close);
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 0 });
-        // The rail stays; the shut panel's links leave the tree once the slide has finished.
-        expect(screen.getByTestId('nav-overview-rail')).toBeTruthy();
-        await waitFor(() => {
-            expect(screen.queryByTestId('nav-overview')).toBeNull();
-        });
-
-        // With no module icon to open it from, a rail destination brings it back.
-        await fireEvent.press(screen.getByTestId('nav-overview-rail'));
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 272 });
-        expect(screen.getByTestId('nav-overview')).toBeTruthy();
+    const page = (
+        key: string,
+        label: string,
+        group: string | undefined,
+        extra: Partial<NavigationItem> = {},
+    ): NavigationItem => ({
+        key,
+        label,
+        group,
+        onPress: jest.fn(),
+        testID: `nav-${key}`,
+        ...extra,
     });
+    const desk = (active: string): readonly NavigationItem[] =>
+        [
+            page('home', 'Home', undefined, { icon: 'home' }),
+            page('meals', 'Meals', 'Catalogue', { groupIcon: 'leaf' }),
+            page('plans', 'Plans', 'Catalogue'),
+            page('orders', 'Orders', 'Operations'),
+        ].map((item) => ({ ...item, active: item.key === active }));
+    const deskShell = (active: string, items = desk(active)) => (
+        <AppShell testID="shell" variant="workspace" navigation={items} sidebarWidth={256}>
+            <WidthProbe />
+        </AppShell>
+    );
+    const width = () =>
+        (screen.getByTestId('shell-sidebar').props.style as { width: number }).width;
+    const module = (group: string) => screen.getByTestId(`shell-rail-group-${group}`);
 
-    it('floats the rail and the panel, and pushes the page from 96px to 348px', async () => {
-        setViewport(1440);
-        await renderWithI18n(
-            <AppShell
-                testID="shell"
-                variant="workspace"
-                navigation={navigation}
-                sidebarWidth={240}
-                railEnd={<Text testID="rail-foot">Avatar</Text>}
-            >
-                <WidthProbe />
-            </AppShell>,
-        );
+    it('shrinks to its icons from the hamburger and widens again, giving the page the room', async () => {
+        await renderWithI18n(deskShell('meals'));
 
-        expect(screen.getByTestId('shell-rail-panel').props.style).toMatchObject({ width: 72 });
-        expect(screen.getByTestId('shell-rail-panel').props.className).toContain('rounded-2xl');
-        expect(within(screen.getByTestId('shell-rail-end')).getByTestId('rail-foot')).toBeTruthy();
-        // 240 and the 12px gutter after it.
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 252 });
-        expect(screen.getByTestId('shell-panel-card').props.style).toMatchObject({ width: 240 });
-        // 1440 − 96 − 252 − 12px padding each side.
-        expect(screen.getByTestId('content-width')).toHaveTextContent('1068');
-        // The bar is a floating pill.
-        expect(screen.getByTestId('shell-topbar-pill').props.className).toContain('rounded-full');
-    });
-
-    /*
-     * A 1920×1080 laptop at 150% scaling hands the browser 1280px. With the panel open the page had
-     * ~920 of it, which is what put the order desk's primary on a line of its own.
-     */
-    it('opens a laptop-width window with the page panel shut and the room given to the page', async () => {
-        setViewport(1280);
-        await renderWithI18n(
-            <AppShell testID="shell" variant="workspace" navigation={navigation} sidebarWidth={232}>
-                <WidthProbe />
-            </AppShell>,
-        );
-
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 0 });
-        // Shut from the start means out of the tree, not an invisible card still in the tab order.
-        expect(screen.queryByTestId('shell-panel-card')).toBeNull();
-        expect(screen.getByTestId('shell-rail')).toBeTruthy();
-        // 1280 − the rail and its two 12px gutters (96) − 12px padding each side.
+        expect(width()).toBe(256);
+        // 1440 − 256 − 12px padding each side.
         expect(screen.getByTestId('content-width')).toHaveTextContent('1160');
+        const toggle = screen.getByTestId('shell-sidebar-toggle');
+        expect(toggle.props.accessibilityLabel).toBe('Collapse the menu');
 
-        await fireEvent.press(screen.getByTestId('nav-overview-rail'));
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 244 });
-        // The page re-lays on the press, not after the slide.
-        expect(screen.getByTestId('content-width')).toHaveTextContent('916');
+        await fireEvent.press(toggle);
+        expect(width()).toBe(72);
+        expect(screen.getByTestId('content-width')).toHaveTextContent('1344');
+        // Every destination and module is still there, as an icon; no page is in the tab order.
+        expect(screen.getByTestId('nav-home')).toBeTruthy();
+        expect(module('Catalogue')).toBeTruthy();
+        expect(screen.queryByTestId('nav-meals')).toBeNull();
+        expect(screen.getByTestId('shell-sidebar-toggle').props.accessibilityLabel).toBe(
+            'Expand the menu',
+        );
+
+        await fireEvent.press(screen.getByTestId('shell-sidebar-toggle'));
+        expect(width()).toBe(256);
+    });
+
+    it('opens a laptop-width window on the icons', async () => {
+        setViewport(1280);
+        await renderWithI18n(deskShell('meals'));
+        expect(width()).toBe(72);
     });
 
     it('opens on the reader’s remembered choice over the window’s default', async () => {
         jest.replaceProperty(Platform, 'OS', 'web');
-        const document_ = { cookie: 'h360_locale=en; h360_panel=open' };
+        const document_ = {
+            cookie: 'h360_locale=en; h360_sidebar=open',
+            addEventListener: jest.fn(),
+            removeEventListener: jest.fn(),
+        };
         Object.defineProperty(globalThis, 'document', { value: document_, configurable: true });
         try {
             setViewport(1280);
-            await renderWithI18n(
-                <AppShell testID="shell" variant="workspace" navigation={navigation}>
-                    <Text>Body</Text>
-                </AppShell>,
-            );
-            expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 272 });
+            await renderWithI18n(deskShell('meals'));
+            expect(width()).toBe(256);
 
-            await fireEvent.press(screen.getByTestId('shell-panel-close'));
-            expect(document_.cookie).toContain('h360_panel=shut');
+            await fireEvent.press(screen.getByTestId('shell-sidebar-toggle'));
+            expect(document_.cookie).toContain('h360_sidebar=shut');
         } finally {
             Reflect.deleteProperty(globalThis, 'document');
             jest.restoreAllMocks();
         }
     });
 
-    it('does not reopen a shut panel on a laptop-width window when the page changes', async () => {
-        setViewport(1280);
-        const items = (active: string): readonly NavigationItem[] => [
-            {
-                key: 'meals',
-                label: 'Meals',
-                group: 'Catalogue',
-                active: active === 'meals',
-                onPress: jest.fn(),
-                testID: 'nav-meals',
-            },
-            {
-                key: 'stock',
-                label: 'Stock',
-                group: 'Inventory',
-                active: active === 'stock',
-                onPress: jest.fn(),
-                testID: 'nav-stock',
-            },
-        ];
-        const shell = (active: string) => (
-            <AppShell testID="shell" variant="workspace" navigation={items(active)}>
-                <Text>Body</Text>
-            </AppShell>
-        );
-        const { rerender } = await renderWithI18n(shell('meals'));
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 0 });
+    it('opens the page’s module in place, one module at a time', async () => {
+        await renderWithI18n(deskShell('meals'));
 
-        await rerender(withI18n(shell('stock')));
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 0 });
-
-        // A module icon is the reader asking, so it still opens.
-        await fireEvent.press(screen.getByTestId('shell-rail-group-Inventory'));
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 272 });
-    });
-
-    it('lists a module’s pages from its rail icon, and shuts the panel on the same icon', async () => {
-        setViewport(1440);
-        await renderWithI18n(
-            <AppShell
-                testID="shell"
-                variant="workspace"
-                navigation={[
-                    {
-                        key: 'home',
-                        label: 'Home',
-                        icon: 'home',
-                        onPress: jest.fn(),
-                        testID: 'nav-home',
-                    },
-                    {
-                        key: 'meals',
-                        label: 'Meals',
-                        group: 'Catalogue',
-                        groupIcon: 'leaf',
-                        active: true,
-                        onPress: jest.fn(),
-                        testID: 'nav-meals',
-                    },
-                    {
-                        key: 'plans',
-                        label: 'Plans',
-                        group: 'Catalogue',
-                        onPress: jest.fn(),
-                        testID: 'nav-plans',
-                    },
-                    {
-                        key: 'orders',
-                        label: 'Orders',
-                        group: 'Operations',
-                        onPress: jest.fn(),
-                        testID: 'nav-orders',
-                    },
-                ]}
-            >
-                <Text>Body</Text>
-            </AppShell>,
-        );
-
-        // The panel follows the page: the module holding the active item is listed and lit.
-        expect(screen.getByTestId('nav-home-rail')).toBeTruthy();
-        expect(
-            screen.getByTestId('shell-rail-group-Catalogue').props.accessibilityState,
-        ).toMatchObject({
+        expect(module('Catalogue').props.accessibilityState).toMatchObject({
             selected: true,
             expanded: true,
         });
-        expect(screen.getByTestId('nav-meals')).toBeTruthy();
+        expect(screen.getByTestId('nav-meals').props['aria-current']).toBe('page');
+        expect(screen.getByTestId('nav-plans')).toBeTruthy();
         expect(screen.queryByTestId('nav-orders')).toBeNull();
 
-        // Another module's icon lists its pages instead.
-        await fireEvent.press(screen.getByTestId('shell-rail-group-Operations'));
+        await fireEvent.press(module('Operations'));
         expect(screen.getByTestId('nav-orders')).toBeTruthy();
-        expect(screen.queryByTestId('nav-meals')).toBeNull();
+        await waitFor(() => {
+            expect(screen.queryByTestId('nav-meals')).toBeNull();
+        });
+        // Lit is where the page is, not what is open.
+        expect(module('Catalogue').props.accessibilityState).toMatchObject({ selected: true });
+        expect(module('Operations').props.accessibilityState).toMatchObject({ selected: false });
 
-        // One icon lit: the picked module, not the page's module beside it.
-        expect(
-            screen.getByTestId('shell-rail-group-Operations').props.accessibilityState,
-        ).toMatchObject({ selected: true });
-        expect(
-            screen.getByTestId('shell-rail-group-Catalogue').props.accessibilityState,
-        ).toMatchObject({ selected: false });
-
-        // The listed module's icon again slides the panel shut; any module icon opens it.
-        await fireEvent.press(screen.getByTestId('shell-rail-group-Operations'));
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 0 });
-        await fireEvent.press(screen.getByTestId('shell-rail-group-Catalogue'));
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 272 });
-        expect(screen.getByTestId('nav-meals')).toBeTruthy();
+        await fireEvent.press(module('Operations'));
+        await waitFor(() => {
+            expect(screen.queryByTestId('nav-orders')).toBeNull();
+        });
     });
 
-    it('orders the rail as the caller lists it, and labels runs inside a module panel', async () => {
-        setViewport(1440);
+    it('follows the page to its module when it changes', async () => {
+        const { rerender } = await renderWithI18n(deskShell('meals'));
+        await rerender(withI18n(deskShell('orders')));
+
+        expect(screen.getByTestId('nav-orders')).toBeTruthy();
+        expect(module('Operations').props.accessibilityState).toMatchObject({
+            selected: true,
+            expanded: true,
+        });
+        expect(module('Catalogue').props.accessibilityState).toMatchObject({ expanded: false });
+    });
+
+    it('opens a module’s pages beside its icon when shrunk, and shuts on a choice', async () => {
+        setViewport(1280);
+        const items = desk('meals');
+        await renderWithI18n(deskShell('meals', items));
+
+        expect(screen.queryByTestId('shell-flyout')).toBeNull();
+        await fireEvent.press(module('Operations'));
+        const flyout = screen.getByTestId('shell-flyout');
+        assertSubtreeIsLogical(flyout);
+        await fireEvent.press(within(flyout).getByTestId('nav-orders'));
+
+        expect(items[3]?.onPress).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('shell-flyout')).toBeNull();
+    });
+
+    it('keeps the caller’s order, and labels runs of pages inside a module', async () => {
         await renderWithI18n(
-            <AppShell
-                testID="shell"
-                variant="workspace"
-                navigation={[
-                    {
-                        key: 'kitchen',
-                        label: 'Kitchen',
-                        group: 'Workspace',
-                        section: 'Workspaces',
-                        onPress: jest.fn(),
-                        testID: 'nav-kitchen',
-                    },
-                    {
-                        key: 'kds',
-                        label: 'Kitchen display',
-                        group: 'Workspace',
-                        section: 'Workspaces',
-                        onPress: jest.fn(),
-                        testID: 'nav-kds',
-                    },
-                    {
-                        key: 'profile',
-                        label: 'Profile',
-                        group: 'Workspace',
-                        section: 'Account',
-                        active: true,
-                        onPress: jest.fn(),
-                        testID: 'nav-profile',
-                    },
-                    {
-                        key: 'overview',
-                        label: 'Overview',
-                        icon: 'dashboard',
-                        onPress: jest.fn(),
-                        testID: 'nav-overview',
-                    },
-                ]}
-            >
-                <Text>Body</Text>
-            </AppShell>,
+            deskShell('', [
+                page('kitchen', 'Kitchen', 'Workspace', { section: 'Workspaces' }),
+                page('kds', 'Kitchen display', 'Workspace', { section: 'Workspaces' }),
+                page('profile', 'Profile', 'Workspace', { section: 'Account', active: true }),
+                page('overview', 'Overview', undefined),
+            ]),
         );
 
-        // Workspace is listed before Overview, so it sits above it on the rail.
-        const order = within(screen.getByTestId('shell-rail'))
-            .getAllByTestId(/^(shell-rail-group-|nav-.*-rail$)/)
+        const order = within(screen.getByTestId('shell-navigation'))
+            .getAllByTestId(/^(shell-rail-group-Workspace|nav-overview)$/)
             .map((entry) => entry.props.testID as string);
-        expect(order.indexOf('shell-rail-group-Workspace')).toBeGreaterThanOrEqual(0);
-        expect(order.indexOf('shell-rail-group-Workspace')).toBeLessThan(
-            order.indexOf('nav-overview-rail'),
-        );
-
+        expect(order).toEqual(['shell-rail-group-Workspace', 'nav-overview']);
         // One label per run, not one per item.
         expect(screen.getAllByText('Workspaces')).toHaveLength(1);
         expect(screen.getAllByText('Account')).toHaveLength(1);
-        expect(screen.getByTestId('nav-kds')).toBeTruthy();
     });
 
-    it('follows the page to its module when it is reached from outside the panel', async () => {
-        setViewport(1440);
-        const items = (active: string): readonly NavigationItem[] => [
-            {
-                key: 'meals',
-                label: 'Meals',
-                group: 'Catalogue',
-                groupIcon: 'leaf',
-                active: active === 'meals',
-                onPress: jest.fn(),
-                testID: 'nav-meals',
-            },
-            {
-                key: 'orders',
-                label: 'Orders',
-                group: 'Operations',
-                active: active === 'orders',
-                onPress: jest.fn(),
-                testID: 'nav-orders',
-            },
-            {
-                key: 'stock',
-                label: 'Stock',
-                group: 'Inventory',
-                active: active === 'stock',
-                onPress: jest.fn(),
-                testID: 'nav-stock',
-            },
-        ];
-        const shell = (active: string) => (
-            <AppShell testID="shell" variant="workspace" navigation={items(active)}>
-                <Text>Body</Text>
-            </AppShell>
-        );
-        const { rerender } = await renderWithI18n(shell('meals'));
-
-        // The reader browses Operations in the panel, then the page search opens Stock.
-        await fireEvent.press(screen.getByTestId('shell-rail-group-Operations'));
-        expect(screen.getByTestId('nav-orders')).toBeTruthy();
-        await rerender(withI18n(shell('stock')));
-
-        expect(screen.getByTestId('nav-stock')).toBeTruthy();
-        expect(screen.queryByTestId('nav-orders')).toBeNull();
-        expect(
-            screen.getByTestId('shell-rail-group-Inventory').props.accessibilityState,
-        ).toMatchObject({ selected: true });
-
-        // And from a shut panel it slides open on the page's module.
-        await fireEvent.press(screen.getByTestId('shell-rail-group-Inventory'));
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 0 });
-        await rerender(withI18n(shell('meals')));
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 272 });
-        expect(screen.getByTestId('nav-meals')).toBeTruthy();
-    });
-
-    it('lights one rail icon: Overview on its page, a picked module once one is picked', async () => {
-        setViewport(1440);
+    it('holds the foot under the modules, and floats the bar', async () => {
         await renderWithI18n(
             <AppShell
                 testID="shell"
                 variant="workspace"
-                navigation={[
-                    {
-                        key: 'overview',
-                        label: 'Overview',
-                        icon: 'home',
-                        active: true,
-                        onPress: jest.fn(),
-                        testID: 'nav-overview',
-                    },
-                    {
-                        key: 'desk',
-                        label: 'Order desk',
-                        group: 'Order desk',
-                        onPress: jest.fn(),
-                        testID: 'nav-desk',
-                    },
-                    {
-                        key: 'meals',
-                        label: 'Meals',
-                        group: 'Catalogue',
-                        onPress: jest.fn(),
-                        testID: 'nav-meals',
-                    },
-                ]}
+                navigation={desk('meals')}
+                railEnd={<Text testID="rail-foot">Avatar</Text>}
             >
                 <Text>Body</Text>
             </AppShell>,
         );
-
-        const selected = (id: string) =>
-            (screen.getByTestId(id).props.accessibilityState as { selected?: boolean }).selected;
-
-        expect(selected('nav-overview-rail')).toBe(true);
-        expect(selected('shell-rail-group-Order desk')).toBe(false);
-
-        await fireEvent.press(screen.getByTestId('shell-rail-group-Catalogue'));
-        expect(selected('shell-rail-group-Catalogue')).toBe(true);
-        expect(selected('nav-overview-rail')).toBe(false);
-    });
-
-    it('opens Overview with the panel shut, opens a module from there, and shuts again on Overview', async () => {
-        setViewport(1440);
-        const overviewPress = jest.fn();
-        await renderWithI18n(
-            <AppShell
-                testID="shell"
-                variant="workspace"
-                navigation={[
-                    {
-                        key: 'overview',
-                        label: 'Overview',
-                        icon: 'dashboard',
-                        active: true,
-                        onPress: overviewPress,
-                        testID: 'nav-overview',
-                    },
-                    {
-                        key: 'desk',
-                        label: 'Order desk',
-                        group: 'Order desk',
-                        onPress: jest.fn(),
-                        testID: 'nav-desk',
-                    },
-                    {
-                        key: 'meals',
-                        label: 'Meals',
-                        group: 'Catalogue',
-                        onPress: jest.fn(),
-                        testID: 'nav-meals',
-                    },
-                ]}
-            >
-                <Text>Body</Text>
-            </AppShell>,
-        );
-
-        // Overview has no pages under it: the page takes the width, and no module is borrowed.
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 0 });
-        expect(screen.queryByTestId('nav-desk')).toBeNull();
-
-        // A module's icon opens the panel on that module.
-        await fireEvent.press(screen.getByTestId('shell-rail-group-Order desk'));
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 272 });
-        expect(screen.getByTestId('nav-desk')).toBeTruthy();
-
-        // Back to Overview from an open panel: the panel shuts.
-        await fireEvent.press(screen.getByTestId('nav-overview-rail'));
-        expect(overviewPress).toHaveBeenCalled();
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 0 });
+        expect(within(screen.getByTestId('shell-rail-end')).getByTestId('rail-foot')).toBeTruthy();
+        expect(screen.getByTestId('shell-topbar-pill').props.className).toContain('rounded-full');
     });
 
     /**
@@ -654,82 +395,6 @@ describe('AppShell — rail', () => {
     });
 });
 
-describe('AppShell — sidebar navigation', () => {
-    const grouped = [
-        { key: 'home', label: 'Home', onPress: () => {}, testID: 'nav-home', active: true },
-        {
-            key: 'meals',
-            label: 'Meals',
-            group: 'Catalogue',
-            onPress: () => {},
-            testID: 'nav-meals',
-        },
-        {
-            key: 'plans',
-            label: 'Plans',
-            group: 'Catalogue',
-            onPress: () => {},
-            testID: 'nav-plans',
-        },
-        { key: 'orders', label: 'Orders', group: 'Operations', onPress: () => {}, testID: 'nav-o' },
-    ];
-
-    it('lists one module under its heading in the panel, and every module on the rail', async () => {
-        setViewport(1440);
-        await renderWithI18n(
-            <AppShell testID="shell" variant="workspace" navigation={grouped}>
-                <Text>Body</Text>
-            </AppShell>,
-        );
-
-        // Home is ungrouped and active: the panel starts shut rather than borrowing the first
-        // module, and a module's icon then lists that module.
-        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 0 });
-        await fireEvent.press(screen.getByTestId('shell-rail-group-Catalogue'));
-        // The panel's header names the module; its list draws no heading of its own.
-        expect(screen.getByTestId('shell-panel-title')).toHaveTextContent('Catalogue');
-        expect(screen.queryByTestId('shell-navigation-group-Catalogue')).toBeNull();
-        expect(screen.queryByTestId('nav-o')).toBeNull();
-        for (const id of ['nav-meals', 'nav-plans']) {
-            expect(screen.getAllByTestId(id)).toHaveLength(1);
-        }
-        // Every module and every ungrouped destination is reachable from the rail.
-        expect(screen.getByTestId('nav-home-rail')).toBeTruthy();
-        expect(screen.getByTestId('shell-rail-group-Catalogue')).toBeTruthy();
-        expect(screen.getByTestId('shell-rail-group-Operations')).toBeTruthy();
-    });
-
-    it('draws the active item as the sidebar pill', async () => {
-        setViewport(1440);
-        await renderWithI18n(
-            <AppShell testID="shell" variant="workspace" navigation={grouped}>
-                <Text>Body</Text>
-            </AppShell>,
-        );
-
-        // The sidebar roles, not a raw ramp stop: the pill and its #16A34A text are theme tokens,
-        // so dark mode swaps both.
-        const active = screen.getByTestId('nav-home-rail');
-        expect(active.props.className).toContain('bg-surface-sidebar-active');
-        expect(active.props.className).not.toContain('bg-brand-500');
-    });
-
-    it('renders no headings at all when nothing is grouped', async () => {
-        setViewport(1440);
-        await renderWithI18n(
-            <AppShell
-                testID="shell"
-                variant="workspace"
-                navigation={[{ key: 'a', label: 'A', onPress: () => {}, testID: 'nav-a' }]}
-            >
-                <Text>Body</Text>
-            </AppShell>,
-        );
-        expect(screen.queryByTestId('shell-navigation-group-Catalogue')).toBeNull();
-        expect(screen.getByTestId('nav-a')).toBeTruthy();
-    });
-});
-
 describe('AppShell — kiosk', () => {
     it('renders no chrome whatsoever', async () => {
         await renderWithI18n(
@@ -786,7 +451,9 @@ describe('AppShell — the workspace switcher bar', () => {
 
         const tabs = screen.getByTestId('shell-tabs');
         expect(tabs.props.accessibilityRole).toBe('tablist');
-        expect(within(screen.getByTestId('shell-rail')).queryByTestId('switch-kitchen')).toBeNull();
+        expect(
+            within(screen.getByTestId('shell-sidebar')).queryByTestId('switch-kitchen'),
+        ).toBeNull();
         expect(screen.getByTestId('switch-kitchen').props.accessibilityState).toMatchObject({
             selected: true,
         });
@@ -802,7 +469,7 @@ describe('AppShell — the workspace switcher bar', () => {
             );
 
             expect(screen.getByTestId('shell-tabs')).toBeTruthy();
-            expect(screen.queryByTestId('shell-rail')).toBeNull();
+            expect(screen.queryByTestId('shell-sidebar')).toBeNull();
             fireEvent.press(screen.getByTestId('switch-kds'));
             expect(switcher[1]?.onPress).toHaveBeenCalled();
         },
@@ -1118,7 +785,7 @@ describe('AppShell — sidebar slots', () => {
         expect(screen.getByTestId('shell-sidebar-sign-out')).toBeTruthy();
     });
 
-    it('applies a caller width as style and leaves the default classes alone', async () => {
+    it('takes the caller’s width', async () => {
         setViewport(1440);
         await renderWithI18n(
             <AppShell testID="shell" variant="workspace" navigation={navigation} sidebarWidth={232}>
@@ -1126,12 +793,7 @@ describe('AppShell — sidebar slots', () => {
             </AppShell>,
         );
 
-        const sidebar = screen.getByTestId('shell-sidebar');
-        // The panel and the gutter after it.
-        expect(sidebar.props.style).toMatchObject({ width: 244 });
-        // The class stays: the style wins at runtime, and the suites asserting the default keep
-        // meaning something.
-        expect(sidebar.props.className).toContain('w-[260px]');
+        expect(screen.getByTestId('shell-sidebar').props.style).toMatchObject({ width: 232 });
     });
 });
 
@@ -1236,7 +898,7 @@ describe('AppShell — the docked bar', () => {
 });
 
 describe('AppShell — the admin frame', () => {
-    it('adds a module’s page counts into one amber badge on its rail icon', async () => {
+    it('adds a shut module’s page counts into one amber badge, and gives an open one’s to its pages', async () => {
         setViewport(1440);
         await renderWithI18n(
             <AppShell
@@ -1274,14 +936,16 @@ describe('AppShell — the admin frame', () => {
             </AppShell>,
         );
 
-        expect(screen.getByTestId('shell-rail-group-Workbench-count')).toHaveTextContent('5');
+        expect(screen.queryByTestId('shell-rail-group-Workbench-count')).toBeNull();
         expect(screen.queryByTestId('shell-rail-group-Catalogue-count')).toBeNull();
-        // Each page's own count in the panel, named as the callers' badges were.
         expect(screen.getByTestId('nav-review-badge')).toHaveTextContent('3');
         expect(screen.getByTestId('nav-exceptions-badge')).toHaveTextContent('2');
         expect(screen.getByTestId('nav-review-badge').props.className).toContain(
             'bg-warning-subtle',
         );
+
+        await fireEvent.press(screen.getByTestId('shell-rail-group-Workbench'));
+        expect(screen.getByTestId('shell-rail-group-Workbench-count')).toHaveTextContent('5');
     });
 });
 

@@ -7,7 +7,6 @@ import {
     usePlatformAdminNavigation,
     usePlatformTrail,
 } from '../../src/features/platform-admin/platform-admin-chrome.tsx';
-import { DESK_SIDEBAR_WIDTH } from '../../src/shell/area-brand-block.tsx';
 import { AreaShell } from '../../src/shell/area-shell.tsx';
 import { TrailLeafProvider } from '../../src/shell/area-trail.tsx';
 
@@ -21,10 +20,9 @@ import { TrailLeafProvider } from '../../src/shell/area-trail.tsx';
  * `<Gate area="platform-admin">` refuses anyone without it — including a signed-in organisation
  * owner, who may run a kitchen but does not run the platform.
  *
- * The chrome is the desk shell the kitchen and corporate areas share: the green rail with one
- * Platform module and its 240px page panel, and the pill trail, ع, the theme and Workspaces in the
- * top bar. The rail carries no brand mark at its top (the user's call, 2026-11-23). Toasts take the
- * desk look, and an operator works at a desk with a mouse, so pages render on the compact ladder.
+ * The chrome is the desk shell the kitchen and corporate areas share: the green sidebar with
+ * one Platform module, and the pill trail, ع, the theme and Workspaces in the top bar. Toasts take
+ * the desk look, and an operator works at a desk with a mouse, so pages render on the compact ladder.
  */
 export default function PlatformAdminLayout() {
     return (
@@ -45,7 +43,6 @@ function PlatformAreaShell() {
             area="platform-admin"
             testID="platform-admin-shell"
             navigation={navigation}
-            sidebarWidth={DESK_SIDEBAR_WIDTH}
             topbarTitle={<AdminTrail testID="platform-admin-breadcrumbs" crumbs={crumbs} />}
         >
             <DensityProvider value="compact">

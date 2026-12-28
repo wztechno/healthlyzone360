@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { useIsRtl } from '@healthy360/i18n';
 import { useTranslation } from 'react-i18next';
@@ -14,10 +14,7 @@ import {
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 
 import { IconButton } from '../actions/button.tsx';
-import { showFloatingLabel } from '../actions/floating-label.ts';
-import type { FloatingLabel } from '../actions/floating-label.ts';
 import { Icon } from '../icons/icon.tsx';
-import { CascadeItem } from '../motion/cascade.tsx';
 import type { IconName } from '../icons/icon.tsx';
 import { useBreakpoint } from '../hooks/use-breakpoint.ts';
 import { ContentWidthProvider } from '../hooks/use-content-width.tsx';
@@ -27,6 +24,13 @@ import { startAfterPaint } from '../motion/start-after-paint.ts';
 import { useMotion } from '../motion/use-motion.ts';
 import { Drawer } from '../overlays/drawer.tsx';
 import { ShellDockHost, ShellTopbarHost } from './shell-dock.tsx';
+import {
+    RAIL_WIDTH,
+    RowCount,
+    SIDEBAR_TRANSITION_MS,
+    SIDEBAR_WIDTH,
+    WorkspaceSidebar,
+} from './workspace-sidebar.tsx';
 
 export const APP_SHELL_VARIANTS = [
     'public',
@@ -129,9 +133,8 @@ export interface AppShellProps {
     /** `sidebarEnd` for the collapsed sidebar — the same control as an icon. */
     readonly sidebarEndCollapsed?: ReactNode | undefined;
     /**
-     * The foot of the two-pane workspace's module rail, under the modules — the Workspaces control
-     * and the account avatar (`ShellRailButton`, `RailAccount`). Two-pane only: below `lg` there is
-     * no rail, and the caller keeps those controls in the top bar.
+     * The foot of the workspace's sidebar, under the modules — the account (`RailAccount`). Below
+     * `lg` there is no sidebar, and the caller keeps it in the top bar.
      */
     readonly railEnd?: ReactNode | undefined;
     /**
@@ -195,7 +198,7 @@ export const CONTENT_SCROLL_THROTTLE_MS = 100;
  * | ------------- | --------------------------------------------------------------------- |
  * | `public`      | top bar, centred content, no navigation                               |
  * | `auth`        | no navigation at all — a centred card on a sunken background          |
- * | `workspace`   | sidebar at `lg` and above; below that a top bar with a drawer         |
+ * | `workspace`   | `WorkspaceSidebar` at `lg`+; below that a top bar with a drawer       |
  * | `rail`        | permanent narrow icon rail — tablets, where a full sidebar is greedy  |
  * | `kiosk`       | bare: no chrome whatsoever (POS/KDS hardware)                         |
  * | `driver`      | bottom tab bar, thumb-reachable                                       |
@@ -264,7 +267,6 @@ function AppShellLayout({
 }: AppShellProps & { readonly dock: ReactNode; readonly topbarHidden: boolean }) {
     const { t } = useTranslation();
     const { atLeast, width: windowWidth } = useBreakpoint();
-    const isRtl = useIsRtl();
     const [drawerOpen, setDrawerOpen] = useState(false);
     /*
      * A change of path closes the drawer (CHROME-15). Adjusted during render rather than in an
@@ -289,156 +291,52 @@ function AppShellLayout({
         onLayout: onContentLayout,
     };
     /**
-     * Whether the window has room for the page panel *as well as* a page. Below this the panel
-     * starts shut — see `PANEL_OPEN_MIN_WIDTH`.
-     */
-    const roomyWindow = windowWidth >= PANEL_OPEN_MIN_WIDTH;
-    /**
-     * The workspace's page panel, slid shut by the top bar's hamburger. Held here, in the shell, so it
-     * survives navigation: a layout keeps one shell mounted across every route under it.
+     * The workspace's sidebar, shrunk to its icons by the top bar's hamburger. Held here, in the
+     * shell, so it survives navigation: a layout keeps one shell mounted across every route under it.
      *
-     * It opens on the reader's last choice when there is one, and otherwise on the window: open
-     * where there is room for it, shut on a laptop, where its 232px is a quarter of the page.
+     * It opens on the reader's last choice when there is one, and otherwise on the window: labelled
+     * where there is room for it, icons on a laptop, where its width is a fifth of the page.
      */
     const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-        // Opened on an ungrouped destination (Overview), which has no pages to list: shut.
-        const onUngrouped =
-            navigation.some((item) => item.group !== undefined) &&
-            navigation.some((item) => item.active === true && item.group === undefined);
-        if (onUngrouped) return true;
-        const stored = readPersistedPanel();
-        return stored === null ? !roomyWindow : stored === 'shut';
+        const stored = readPersistedSidebar();
+        return stored === null ? windowWidth < SIDEBAR_OPEN_MIN_WIDTH : stored === 'shut';
     });
-    /**
-     * The panel's contents stay mounted until the slide has finished, then leave the tree — a shut
-     * panel's links must not stay in the tab order behind a zero-width box.
-     */
-    // A panel that starts shut starts unmounted too.
-    const [panelContentMounted, setPanelContentMounted] = useState(!sidebarCollapsed);
-    /** The module the panel lists. `null` follows the page: the module holding the active item. */
-    const [chosenGroup, setChosenGroup] = useState<string | null>(null);
     const wideEnoughForSidebar = atLeast('lg');
     const twoPane = variant === 'workspace' && wideEnoughForSidebar && navigation.length > 0;
+    const workspaceSidebarWidth = sidebarWidth ?? SIDEBAR_WIDTH;
     /*
-     * What the page loses to the chrome, for `useContentWidth`. The panel term follows the panel's
-     * target state, so a page re-lays itself the moment the hamburger is pressed rather than after
-     * the slide. The `rail` variant's tablet strip is left out: no desk page renders under it.
+     * What the page loses to the chrome, for `useContentWidth`. It follows the sidebar's target
+     * state, so a page re-lays itself the moment the hamburger is pressed rather than after the
+     * slide. The `rail` variant's tablet strip is left out: no desk page renders under it.
      */
     const contentInset = {
-        chrome: twoPane
-            ? SIDEBAR_COLLAPSED_WIDTH +
-              (sidebarCollapsed ? 0 : (sidebarWidth ?? 260) + FRAME_GUTTER)
-            : 0,
+        chrome: twoPane ? (sidebarCollapsed ? RAIL_WIDTH : workspaceSidebarWidth) : 0,
         padding: twoPane ? 12 : wideEnoughForSidebar ? CONTENT_PADDING_LG : CONTENT_PADDING,
     };
 
-    const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+    const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(
         () => () => {
-            for (const timer of timers.current) clearTimeout(timer);
+            if (settleTimer.current !== null) clearTimeout(settleTimer.current);
         },
         [],
     );
-    const setCollapsed = useCallback((next: boolean) => {
+    /** The reader's own choice — remembered. */
+    const toggleSidebar = () => {
+        const next = !sidebarCollapsed;
         setSidebarCollapsed(next);
-        for (const timer of timers.current) clearTimeout(timer);
-        timers.current = [];
-        if (!next) setPanelContentMounted(true);
-        const settle = () => {
-            if (next) setPanelContentMounted(false);
-            // Lists that fit their columns to the port measure on `resize`. The port changed width
-            // with the panel but the window did not, so they are told once the slide has settled.
+        persistSidebar(next ? 'shut' : 'open');
+        if (settleTimer.current !== null) clearTimeout(settleTimer.current);
+        // Lists that fit their columns to the port measure on `resize`. The port changed width with
+        // the sidebar but the window did not, so they are told once the slide has settled.
+        settleTimer.current = setTimeout(() => {
             if (Platform.OS === 'web' && typeof window !== 'undefined') {
                 window.dispatchEvent(new Event('resize'));
             }
-        };
-        timers.current.push(setTimeout(settle, SIDEBAR_TRANSITION_MS + 20));
-    }, []);
+        }, SIDEBAR_TRANSITION_MS + 20);
+    };
 
-    const groups: string[] = [];
-    for (const item of navigation) {
-        if (item.group !== undefined && !groups.includes(item.group)) groups.push(item.group);
-    }
-    const activeGroup = navigation.find(
-        (item) => item.active === true && item.group !== undefined,
-    )?.group;
-    /** The page is an ungrouped destination (Overview) — a module with no pages of its own. */
-    const activeUngrouped = navigation.find(
-        (item) => item.active === true && item.group === undefined,
-    );
-    /**
-     * `undefined` on an ungrouped destination nobody has picked a module over: the panel says there
-     * is nothing under it rather than borrowing the first module's pages. The borrowed list was the
-     * bug — the rail lit Overview while the panel showed that module, so pressing its icon read as
-     * "the module already listed" and slid the panel shut instead of opening it.
-     */
-    const shownGroup =
-        chosenGroup !== null && groups.includes(chosenGroup)
-            ? chosenGroup
-            : (activeGroup ?? (activeUngrouped === undefined ? groups[0] : undefined));
-
-    /*
-     * Arriving on a page the panel does not list — from the page search, a link in the content, the
-     * browser's back button — drops the module the reader last picked, so the panel follows the page
-     * to its own module, sliding open if it was shut. Keyed on the page, not on the module, so
-     * moving between two pages of the module already listed changes nothing.
-     *
-     * Only where the window has room for the panel. On a laptop it starts shut to give the page its
-     * width back, and reopening it on every page change would undo that on the first click.
-     */
     const activeKey = navigation.find((item) => item.active === true)?.key;
-    const lastActiveKey = useRef(activeKey);
-    useEffect(() => {
-        if (lastActiveKey.current === activeKey) return;
-        lastActiveKey.current = activeKey;
-        setChosenGroup(null);
-        if (twoPane && roomyWindow && sidebarCollapsed && activeGroup !== undefined) {
-            setCollapsed(false);
-        }
-        // An ungrouped destination (Overview) has no pages to list: the page takes the width. Not
-        // remembered, so the next module page opens the panel again.
-        if (twoPane && !sidebarCollapsed && activeGroup === undefined && groups.length > 0) {
-            if (activeKey !== undefined) setCollapsed(true);
-        }
-    }, [
-        activeKey,
-        activeGroup,
-        twoPane,
-        roomyWindow,
-        sidebarCollapsed,
-        setCollapsed,
-        groups.length,
-    ]);
-
-    /** The reader's own open or shut — remembered, unlike the shell following a page. */
-    const chooseCollapsed = (next: boolean) => {
-        setCollapsed(next);
-        persistPanel(next ? 'shut' : 'open');
-    };
-    /** A module icon: show its pages, opening the panel if it is shut; the same icon again shuts it. */
-    const chooseGroup = (group: string) => {
-        if (!sidebarCollapsed && shownGroup === group) {
-            chooseCollapsed(true);
-            return;
-        }
-        setChosenGroup(group);
-        if (sidebarCollapsed) chooseCollapsed(false);
-    };
-    /**
-     * An ungrouped destination (Overview): go there with the page panel shut — it has no pages to
-     * list, so the page gets the whole width. Where nothing is grouped the panel lists every
-     * destination and there is no module icon to open it from, so a press on any of them is what
-     * brings a shut panel back.
-     */
-    const chooseUngrouped = (item: NavigationItem) => {
-        setChosenGroup(null);
-        if (groups.length === 0) {
-            if (sidebarCollapsed) chooseCollapsed(false);
-        } else if (!sidebarCollapsed) {
-            setCollapsed(true);
-        }
-        item.onPress();
-    };
 
     // One bottom bar, shared by `driver` and `consumer` (their `navigation`) and by the admin
     // variants (their `bottomNavigation`). Extracted rather than duplicated so they can never drift
@@ -594,7 +492,7 @@ function AppShellLayout({
         );
 
     /*
-     * The staff desks' bar floats: a 60px pill with a 12px gutter from the window and the rail, as
+     * The staff desks' bar floats: a 60px pill with a 12px gutter from the window and the sidebar, as
      * the admin frame boards draw it. The customer variants keep the flat bar under a hairline.
      */
     const floatingBar = variant === 'workspace' || variant === 'rail';
@@ -609,6 +507,22 @@ function AppShellLayout({
                     onPress={() => {
                         setDrawerOpen(true);
                     }}
+                />
+            ) : null}
+            {twoPane ? (
+                <IconButton
+                    testID={testID === undefined ? undefined : `${testID}-sidebar-toggle`}
+                    size="sm"
+                    variant="quiet"
+                    round
+                    label={
+                        sidebarCollapsed
+                            ? t('designSystem:shell.showNavigation')
+                            : t('designSystem:shell.hideNavigation')
+                    }
+                    aria-expanded={!sidebarCollapsed}
+                    icon={<Icon name="menu" size="lg" className="text-content-primary" />}
+                    onPress={toggleSidebar}
                 />
             ) : null}
             {topbarStart}
@@ -650,7 +564,7 @@ function AppShellLayout({
             role="banner"
             // Raised above the page it heads: on the web every View is its own stacking context, so
             // a panel dropped from the bar — the top bar's Continue list — was painted under the page.
-            className={cx('z-raised pe-3 pt-3', twoPane ? null : 'ps-3')}
+            className="z-raised px-3 pt-3"
         >
             <View
                 testID={testID === undefined ? undefined : `${testID}-topbar-pill`}
@@ -672,106 +586,78 @@ function AppShellLayout({
     /**
      * The navigation list, in one of two tones.
      *
-     * `sidebar` is the module panel (`surface-sidebar`, the primary green in light mode):
-     * `on-sidebar` item text, `on-sidebar-muted` headings and icons, and the active item a pill
-     * (`surface-sidebar-active`, white) in green text. `surface` is the drawer, a white overlay with
-     * its own title bar, where the active item takes the subtle green. Every pair is gated in
-     * `colour.test.ts`.
+     * `sidebar` is the `rail` and `consumer` variants' column (`surface-sidebar`): `on-sidebar` item
+     * text, `on-sidebar-muted` headings and icons, and the active item a `surface-sidebar-active`
+     * pill. `surface` is the drawer, a white overlay with its own title bar, where the active item
+     * takes the subtle green. Every pair is gated in `colour.test.ts`. The workspace's own sidebar
+     * is `WorkspaceSidebar`.
      */
-    const navigationList = (
-        compact: boolean,
-        tone: 'sidebar' | 'surface' = 'surface',
-        /** Draw one module only — its heading and pages. The workspace page panel. */
-        onlyGroup?: string,
-    ) => {
+    const navigationList = (compact: boolean, tone: 'sidebar' | 'surface' = 'surface') => {
         const onSidebar = tone === 'sidebar';
-        // The workspace page panel — one module's pages beside the rail.
-        const panel = onlyGroup !== undefined && !compact;
-        const source =
-            onlyGroup === undefined
-                ? navigation
-                : navigation.filter((item) => item.group === onlyGroup);
-
-        const renderItem = (item: NavigationItem, index: number) =>
-            panel ? (
-                /*
-                 * The module's pages rise in one after another when its icon is pressed. The list
-                 * is keyed by module (below), so choosing another module mounts a fresh cascade;
-                 * a page change inside the module keeps the items, which have already arrived.
-                 */
-                <CascadeItem key={item.key} index={index}>
-                    <PanelNavLink
-                        item={item}
-                        onPress={() => {
-                            setDrawerOpen(false);
-                            item.onPress();
-                        }}
+        const renderItem = (item: NavigationItem) => (
+            <Pressable
+                key={item.key}
+                testID={item.testID}
+                role="link"
+                accessibilityRole="link"
+                accessibilityLabel={item.label}
+                accessibilityState={{ selected: item.active === true }}
+                aria-current={item.active === true ? 'page' : undefined}
+                focusable
+                onPress={() => {
+                    setDrawerOpen(false);
+                    item.onPress();
+                }}
+                className={cx(
+                    'min-h-touch flex-row items-center gap-2 rounded-lg px-3 py-2',
+                    compact ? 'justify-center' : null,
+                    item.active !== true
+                        ? 'bg-transparent'
+                        : onSidebar
+                          ? 'bg-surface-sidebar-active'
+                          : 'bg-surface-brand-subtle',
+                )}
+            >
+                {/*
+                 * The item's own icon only on the compact rail, where it is the whole item. With
+                 * labels, every destination takes the same bullet: the module heading above names
+                 * the group, so a distinct glyph per item was a second thing to read.
+                 */}
+                {compact && item.icon === undefined ? null : (
+                    <Icon
+                        name={compact && item.icon !== undefined ? item.icon : 'dot'}
+                        {...(compact ? {} : { size: 'sm' as const })}
+                        className={
+                            item.active === true
+                                ? onSidebar
+                                    ? 'text-content-on-sidebar-active'
+                                    : 'text-content-on-brand-subtle'
+                                : onSidebar
+                                  ? 'text-content-on-sidebar-muted'
+                                  : 'text-content-secondary'
+                        }
                     />
-                </CascadeItem>
-            ) : (
-                <Pressable
-                    key={item.key}
-                    testID={item.testID}
-                    role="link"
-                    accessibilityRole="link"
-                    accessibilityLabel={item.label}
-                    accessibilityState={{ selected: item.active === true }}
-                    aria-current={item.active === true ? 'page' : undefined}
-                    focusable
-                    onPress={() => {
-                        setDrawerOpen(false);
-                        item.onPress();
-                    }}
-                    className={cx(
-                        'min-h-touch flex-row items-center gap-2 rounded-lg px-3 py-2',
-                        compact ? 'justify-center' : null,
-                        item.active !== true
-                            ? 'bg-transparent'
-                            : onSidebar
-                              ? 'bg-surface-sidebar-active'
-                              : 'bg-surface-brand-subtle',
-                    )}
-                >
-                    {/*
-                     * The item's own icon only on the compact rail, where it is the whole item. With
-                     * labels, every destination takes the same bullet: the module heading above names
-                     * the group, so a distinct glyph per item was a second thing to read.
-                     */}
-                    {compact && item.icon === undefined ? null : (
-                        <Icon
-                            name={compact && item.icon !== undefined ? item.icon : 'dot'}
-                            {...(compact ? {} : { size: 'sm' as const })}
-                            className={
-                                item.active === true
-                                    ? onSidebar
-                                        ? 'text-content-on-sidebar-active'
-                                        : 'text-content-on-brand-subtle'
-                                    : onSidebar
-                                      ? 'text-content-on-sidebar-muted'
-                                      : 'text-content-secondary'
-                            }
-                        />
-                    )}
-                    {compact ? null : (
-                        <RNText
-                            numberOfLines={1}
-                            className={cx(
-                                'flex-1 text-sm text-start',
-                                item.active === true
-                                    ? onSidebar
-                                        ? 'text-content-on-sidebar-active font-bold'
-                                        : 'text-content-on-brand-subtle font-medium'
-                                    : onSidebar
-                                      ? 'text-content-on-sidebar font-medium'
-                                      : 'text-content-primary',
-                            )}
-                        >
-                            {item.label}
-                        </RNText>
-                    )}
-                    {compact ? null : <RowCount item={item} />}
-                </Pressable>
-            );
+                )}
+                {compact ? null : (
+                    <RNText
+                        numberOfLines={1}
+                        className={cx(
+                            'flex-1 text-sm text-start',
+                            item.active === true
+                                ? onSidebar
+                                    ? 'text-content-on-sidebar-active font-bold'
+                                    : 'text-content-on-brand-subtle font-medium'
+                                : onSidebar
+                                  ? 'text-content-on-sidebar font-medium'
+                                  : 'text-content-primary',
+                        )}
+                    >
+                        {item.label}
+                    </RNText>
+                )}
+                {compact ? null : <RowCount item={item} />}
+            </Pressable>
+        );
 
         /** A run of items, with a section label wherever an item's section changes. */
         const withSections = (members: readonly NavigationItem[]) =>
@@ -795,35 +681,28 @@ function AppShellLayout({
                           >
                               {item.section}
                           </RNText>,
-                          renderItem(item, index),
+                          renderItem(item),
                       ]
-                    : [renderItem(item, index)];
+                    : [renderItem(item)];
             });
 
         // Grouped by first appearance rather than by sorting, so the caller's order survives and a
         // group split across the table stays split rather than being silently reassembled.
-        const ungrouped = source.filter((item) => item.group === undefined);
+        const ungrouped = navigation.filter((item) => item.group === undefined);
         const groups: string[] = [];
-        for (const item of source) {
+        for (const item of navigation) {
             if (item.group !== undefined && !groups.includes(item.group)) groups.push(item.group);
         }
-        // The page panel names its module in its own header, so its list draws no heading.
-        const showGroups = !compact && !panel && groups.length > 0;
+        const showGroups = !compact && groups.length > 0;
 
         return (
             <View
-                key={onlyGroup}
                 testID={testID === undefined ? undefined : `${testID}-navigation`}
                 role="navigation"
                 aria-label={t('designSystem:shell.primaryNavigation')}
-                // A gap in the panel too: the active pill and a hovered one beside it touched.
-                className={panel ? 'flex-col gap-1 px-1.5' : 'flex-col gap-1 p-2'}
+                className="flex-col gap-1 p-2"
             >
-                {showGroups
-                    ? ungrouped.map(renderItem)
-                    : panel
-                      ? withSections(source)
-                      : source.map(renderItem)}
+                {(showGroups ? ungrouped : navigation).map(renderItem)}
                 {!showGroups
                     ? null
                     : groups.map((group) => (
@@ -852,103 +731,14 @@ function AppShellLayout({
                               >
                                   {group}
                               </RNText>
-                              {withSections(source.filter((item) => item.group === group))}
+                              {withSections(navigation.filter((item) => item.group === group))}
                           </View>
                       ))}
             </View>
         );
     };
 
-    /**
-     * The module rail: the fixed green strip down the workspace's leading edge, full height.
-     *
-     * Ungrouped destinations (Overview) keep their own icon and navigate. A module is one icon — its
-     * `groupIcon`, else its first item's. Pressing it lists that module's pages in the white panel
-     * beside the rail, sliding the panel open if it is shut; pressing the module already listed
-     * slides it shut. Every icon's name shows on hover.
-     *
-     * Exactly one icon is lit. A module the reader picked while the panel is open wins; otherwise the
-     * page decides — its own ungrouped destination (Overview), or the module holding it. Choosing an
-     * ungrouped destination clears the pick, so Overview never stays lit beside a module.
-     */
-    const moduleRail = () => {
-        const litKey: string | undefined =
-            !sidebarCollapsed && chosenGroup !== null && groups.includes(chosenGroup)
-                ? `group-${chosenGroup}`
-                : activeUngrouped !== undefined
-                  ? activeUngrouped.key
-                  : activeGroup === undefined
-                    ? undefined
-                    : `group-${activeGroup}`;
-        /*
-         * In the order the caller lists them: a destination where it appears, a module where its
-         * first page appears. So a module listed before Overview sits above it on the rail.
-         */
-        const railOrder: (NavigationItem | string)[] = [];
-        for (const item of navigation) {
-            if (item.group === undefined) railOrder.push(item);
-            else if (!railOrder.includes(item.group)) railOrder.push(item.group);
-        }
-        const entries = railOrder.map((slot) => {
-            if (typeof slot !== 'string') {
-                const item = slot;
-                return {
-                    key: item.key,
-                    label: item.label,
-                    icon: item.icon ?? ('dot' as const),
-                    active: litKey === item.key,
-                    expanded: undefined as boolean | undefined,
-                    count: item.count ?? 0,
-                    testID: item.testID === undefined ? undefined : `${item.testID}-rail`,
-                    onPress: () => {
-                        chooseUngrouped(item);
-                    },
-                };
-            }
-            const group = slot;
-            const members = navigation.filter((item) => item.group === group);
-            return {
-                key: `group-${group}`,
-                label: group,
-                icon:
-                    members.find((item) => item.groupIcon !== undefined)?.groupIcon ??
-                    members[0]?.icon ??
-                    ('dot' as const),
-                active: litKey === `group-${group}`,
-                expanded: !sidebarCollapsed && shownGroup === group,
-                // What is waiting anywhere in the module, so a queue shows while its panel is shut.
-                count: members.reduce((sum, item) => sum + (item.count ?? 0), 0),
-                testID: testID === undefined ? undefined : `${testID}-rail-group-${group}`,
-                onPress: () => {
-                    chooseGroup(group);
-                },
-            };
-        });
-
-        return (
-            <View
-                testID={testID === undefined ? undefined : `${testID}-rail`}
-                role="navigation"
-                aria-label={t('designSystem:shell.modules')}
-                className="flex-col items-center gap-1.5"
-            >
-                {entries.map((entry) => (
-                    <RailButton
-                        key={entry.key}
-                        label={entry.label}
-                        icon={entry.icon}
-                        active={entry.active}
-                        expanded={entry.expanded}
-                        count={entry.count}
-                        onPress={entry.onPress}
-                        testID={entry.testID}
-                    />
-                ))}
-            </View>
-        );
-    };
-
-    /** The `rail` variant's permanent strip — unchanged by the workspace's two panes. */
+    /** The `rail` and `consumer` variants' permanent column. */
     const sidebar = (
         <View
             testID={testID === undefined ? undefined : `${testID}-sidebar`}
@@ -1182,161 +972,32 @@ function AppShellLayout({
     }
 
     if (twoPane) {
-        const panelWidth = sidebarWidth ?? 260;
-        /*
-         * Smooth, not laggy: the panel's column animates its *width* as a CSS transition on the web
-         * — one property, run by the browser — which pushes the content over, and the card inside
-         * fades and slides in from the rail as the frame boards draw it. The card is laid out at its
-         * full width the whole time, so nothing in it reflows while it moves.
-         *
-         * It runs under reduced motion too, by the product owner's choice: a 200ms move started by
-         * the reader's own press, with no travel beyond the panel's own and no looping.
-         */
-        const timing = {
-            transitionDuration: `${String(SIDEBAR_TRANSITION_MS)}ms`,
-            transitionTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)',
-        };
-        const columnTransition =
-            Platform.OS === 'web'
-                ? ({ transitionProperty: 'width', ...timing } as object)
-                : undefined;
-        const cardTransition =
-            Platform.OS === 'web'
-                ? ({
-                      transitionProperty: 'opacity, transform',
-                      ...timing,
-                      opacity: sidebarCollapsed ? 0 : 1,
-                      transform: `translateX(${String(sidebarCollapsed ? (isRtl ? 18 : -18) : 0)}px)`,
-                  } as object)
-                : undefined;
-        // A module's name; the area's where nothing is grouped and the panel lists every page.
-        const panelTitle = groups.length === 0 ? title : (shownGroup ?? activeUngrouped?.label);
+        const foot = (
+            <>
+                {railEnd === undefined ? null : (
+                    <View
+                        testID={testID === undefined ? undefined : `${testID}-rail-end`}
+                        className="border-t border-content-on-sidebar/15 p-3"
+                    >
+                        {railEnd}
+                    </View>
+                )}
+                {sidebarCollapsed ? sidebarEndCollapsed : sidebarEnd}
+            </>
+        );
 
         return (
             <View testID={testID} className="flex-1 flex-row bg-surface-base">
-                {/*
-                 * The rail floats 12px in from the window's top, bottom and start. Raised over the
-                 * panel and the page so the account card it opens is painted above both.
-                 */}
-                <View className="z-raised h-full p-3">
-                    <View
-                        testID={testID === undefined ? undefined : `${testID}-rail-panel`}
-                        className="h-full flex-col items-center rounded-2xl bg-surface-sidebar py-[14px] shadow-elevation-bar"
-                        style={{ width: RAIL_WIDTH }}
-                    >
-                        {sidebarBackground === undefined ? null : (
-                            <View
-                                className="absolute inset-0 overflow-hidden rounded-2xl"
-                                pointerEvents="none"
-                            >
-                                {sidebarBackground}
-                            </View>
-                        )}
-                        {sidebarStartCollapsed}
-                        <ScrollView
-                            testID={testID === undefined ? undefined : `${testID}-rail-scroll`}
-                            className="w-full flex-1"
-                            showsVerticalScrollIndicator={false}
-                            contentContainerClassName="items-center py-0.5"
-                        >
-                            {moduleRail()}
-                        </ScrollView>
-                        {railEnd === undefined ? null : (
-                            <View
-                                testID={testID === undefined ? undefined : `${testID}-rail-end`}
-                                className="items-center gap-1.5 pt-1.5"
-                            >
-                                {railEnd}
-                            </View>
-                        )}
-                        {sidebarEndCollapsed}
-                    </View>
-                </View>
-
-                {/*
-                 * The page panel's column: the card and the gutter after it. Its width is what
-                 * pushes the page over — from 96px to 348px with the 240px panel.
-                 */}
-                <View
-                    testID={testID === undefined ? undefined : `${testID}-sidebar`}
-                    aria-hidden={sidebarCollapsed}
-                    className="h-full w-[260px]"
-                    style={{
-                        width: sidebarCollapsed ? 0 : panelWidth + FRAME_GUTTER,
-                        ...columnTransition,
-                    }}
-                >
-                    {panelContentMounted ? (
-                        <View
-                            testID={testID === undefined ? undefined : `${testID}-panel-card`}
-                            pointerEvents={sidebarCollapsed ? 'none' : 'auto'}
-                            className="absolute bottom-3 start-0 top-3 flex-col rounded-2xl border border-stroke-subtle bg-surface-raised shadow-elevation-bar"
-                            style={{ width: panelWidth, ...cardTransition }}
-                        >
-                            {sidebarStart}
-                            <View className="flex-row items-center gap-2 pb-2.5 pe-3.5 ps-[18px] pt-[18px]">
-                                {panelTitle === undefined ? (
-                                    <View className="flex-1" />
-                                ) : (
-                                    <RNText
-                                        testID={
-                                            testID === undefined
-                                                ? undefined
-                                                : `${testID}-panel-title`
-                                        }
-                                        accessibilityRole="header"
-                                        aria-level={2}
-                                        numberOfLines={1}
-                                        className="flex-1 font-display text-lg font-bold text-content-primary text-start"
-                                    >
-                                        {panelTitle}
-                                    </RNText>
-                                )}
-                                <IconButton
-                                    testID={
-                                        testID === undefined ? undefined : `${testID}-panel-close`
-                                    }
-                                    size="sm"
-                                    variant="ghost"
-                                    label={t('designSystem:shell.hideNavigation')}
-                                    icon={
-                                        <Icon
-                                            name="chevronsBackward"
-                                            className="text-content-secondary"
-                                        />
-                                    }
-                                    onPress={() => {
-                                        chooseCollapsed(true);
-                                    }}
-                                />
-                            </View>
-                            <ScrollView
-                                testID={
-                                    testID === undefined ? undefined : `${testID}-sidebar-scroll`
-                                }
-                                className="flex-1"
-                                contentContainerClassName="px-1 pb-3"
-                            >
-                                {shownGroup === undefined &&
-                                groups.length > 0 &&
-                                activeUngrouped !== undefined ? (
-                                    <PanelEmptyNote
-                                        item={activeUngrouped}
-                                        testID={
-                                            testID === undefined
-                                                ? undefined
-                                                : `${testID}-sidebar-empty`
-                                        }
-                                    />
-                                ) : (
-                                    navigationList(false, 'surface', shownGroup)
-                                )}
-                            </ScrollView>
-                            {/* A caller with no rail-sized end control keeps its full one here. */}
-                            {sidebarEndCollapsed === undefined ? sidebarEnd : null}
-                        </View>
-                    ) : null}
-                </View>
+                <WorkspaceSidebar
+                    testID={testID}
+                    navigation={navigation}
+                    collapsed={sidebarCollapsed}
+                    width={workspaceSidebarWidth}
+                    background={sidebarBackground}
+                    start={sidebarStart}
+                    startCollapsed={sidebarStartCollapsed}
+                    end={foot}
+                />
 
                 <View className="min-w-0 flex-1 flex-col">
                     {banner}
@@ -1396,288 +1057,43 @@ function AppShellLayout({
 }
 
 /**
- * The floating module rail's own width: a 48px button and 12px either side. The workspace is a desk
- * surface driven with a mouse (CLAUDE.md), so it sizes to the pointer, not to the 44px touch floor.
+ * The narrowest window the workspace sidebar opens labelled on by itself. Not a breakpoint: only
+ * whether the shell spends its width on labels the icons can summon. A 1920×1080 laptop at 150%
+ * scaling hands the browser 1280, where the page needs it back. The reader's own choice, once made,
+ * outranks this either way.
  */
-export const RAIL_WIDTH = 72;
-/** The gap the admin frame keeps between the window, the rail, the page panel and the page. */
-export const FRAME_GUTTER = 12;
-/** Where the page starts with the panel shut: the rail with a gutter either side — 96px. */
-export const SIDEBAR_COLLAPSED_WIDTH = FRAME_GUTTER + RAIL_WIDTH + FRAME_GUTTER;
-/** How long the page panel takes to slide shut or open. */
-export const SIDEBAR_TRANSITION_MS = 200;
-
-/**
- * The narrowest window the page panel opens on by itself.
- *
- * Not a breakpoint: nothing about the *page* changes here, only whether the shell spends 232px on
- * a list the module rail can summon. At 1440 the page keeps ~1100px with the panel open, which is
- * what the admin is drawn at. A 1920×1080 laptop at 150% scaling hands the browser 1280, where the
- * open panel left the page ~920 and shutting it gives back a quarter of the screen. The reader's
- * own choice, once made, outranks this either way.
- */
-export const PANEL_OPEN_MIN_WIDTH = 1440;
+export const SIDEBAR_OPEN_MIN_WIDTH = 1440;
 
 /** The content column's padding per side: `p-4`, and `lg:p-7` from `lg` up. */
 const CONTENT_PADDING = 16;
 const CONTENT_PADDING_LG = 28;
 
 /** Web only, beside the theme and locale cookies, and the same one-year, root, Lax shape. */
-const PANEL_COOKIE = 'h360_panel';
-const PANEL_COOKIE_MAX_AGE = 31_536_000;
+const SIDEBAR_COOKIE = 'h360_sidebar';
+const SIDEBAR_COOKIE_MAX_AGE = 31_536_000;
 
-type PanelChoice = 'open' | 'shut';
+type SidebarChoice = 'open' | 'shut';
 
-function readPersistedPanel(): PanelChoice | null {
+function readPersistedSidebar(): SidebarChoice | null {
     if (Platform.OS !== 'web') return null;
     try {
         const cookie = globalThis.document?.cookie ?? '';
-        const value = new RegExp(`(?:^|;\\s*)${PANEL_COOKIE}=([^;]*)`).exec(cookie)?.[1];
+        const value = new RegExp(`(?:^|;\\s*)${SIDEBAR_COOKIE}=([^;]*)`).exec(cookie)?.[1];
         return value === 'open' || value === 'shut' ? value : null;
     } catch {
         return null;
     }
 }
 
-function persistPanel(choice: PanelChoice): void {
+function persistSidebar(choice: SidebarChoice): void {
     if (Platform.OS !== 'web') return;
     try {
         const document_ = globalThis.document;
         if (document_ === undefined) return;
-        document_.cookie = `${PANEL_COOKIE}=${choice}; path=/; max-age=${String(PANEL_COOKIE_MAX_AGE)}; samesite=lax`;
+        document_.cookie = `${SIDEBAR_COOKIE}=${choice}; path=/; max-age=${String(SIDEBAR_COOKIE_MAX_AGE)}; samesite=lax`;
     } catch {
         // A refused cookie still leaves a working toggle; the choice just does not outlive the tab.
     }
-}
-
-/**
- * One destination in the workspace page panel — the module's pages beside the rail.
- *
- * ```
- *  ·  Ingredients
- *  ●  Recipes            3   <- current: brand dot, the row in brand-subtle; an amber count
- *  ·  Products               <- hover: the row takes the sunken tint
- * ```
- *
- * Hover is state, not a `hover:` class, so the tint follows the pointer on the web without a class
- * NativeWind would also have to generate for native.
- */
-function PanelNavLink({
-    item,
-    onPress,
-}: {
-    readonly item: NavigationItem;
-    readonly onPress: () => void;
-}) {
-    const [hovered, setHovered] = useState(false);
-    const active = item.active === true;
-
-    return (
-        <Pressable
-            testID={item.testID}
-            role="link"
-            accessibilityRole="link"
-            accessibilityLabel={item.label}
-            accessibilityState={{ selected: active }}
-            aria-current={active ? 'page' : undefined}
-            focusable
-            onPress={onPress}
-            onHoverIn={() => {
-                setHovered(true);
-            }}
-            onHoverOut={() => {
-                setHovered(false);
-            }}
-            className={cx(
-                'h-[38px] flex-row items-center gap-2.5 rounded-lg px-2.5',
-                active
-                    ? 'bg-surface-brand-subtle'
-                    : hovered
-                      ? 'bg-surface-sunken'
-                      : 'bg-transparent',
-            )}
-        >
-            <View
-                testID={item.testID === undefined ? undefined : `${item.testID}-marker`}
-                className={cx(
-                    'h-1.5 w-1.5 rounded-full',
-                    active ? 'bg-surface-brand' : 'bg-stroke-strong',
-                )}
-            />
-            <RNText
-                numberOfLines={1}
-                className={cx(
-                    'flex-1 text-sm text-start',
-                    active
-                        ? 'font-bold text-content-on-brand-subtle'
-                        : 'font-medium text-content-primary',
-                )}
-            >
-                {item.label}
-            </RNText>
-            <RowCount item={item} />
-        </Pressable>
-    );
-}
-
-/**
- * A row's trailing count: the shell's own amber pill when the item carries a `count`, else the
- * caller's `badge`. Named `<item testID>-badge`, as the callers' own badges were.
- */
-function RowCount({ item }: { readonly item: NavigationItem }) {
-    if (item.count === undefined) return <>{item.badge}</>;
-    if (item.count <= 0) return null;
-    return (
-        <View
-            testID={item.testID === undefined ? undefined : `${item.testID}-badge`}
-            className="h-[22px] min-w-[24px] items-center justify-center rounded-full bg-warning-subtle px-1.5"
-        >
-            <RNText className="text-xs font-bold tabular-nums text-warning-on-subtle">
-                {String(item.count)}
-            </RNText>
-        </View>
-    );
-}
-
-/**
- * What the page panel says on an ungrouped destination — Overview is one page with nothing under
- * it, so the panel names that and points at the rail rather than standing blank or borrowing
- * another module's pages. Laid out like a module's list: a heading-sized line where the module
- * heading sits, the hint a step down, both at the list's inset.
- */
-function PanelEmptyNote({
-    item,
-    testID,
-}: {
-    readonly item: NavigationItem;
-    readonly testID?: string | undefined;
-}) {
-    const { t } = useTranslation();
-    return (
-        // `p-5` is the list's `p-2` plus its heading's `px-3 pt-3`: the note starts where a module
-        // heading would.
-        <View testID={testID} className="flex-col items-start gap-2 p-5">
-            {item.icon === undefined ? null : (
-                <View className="h-10 w-10 items-center justify-center rounded-lg bg-surface-sunken">
-                    <Icon name={item.icon} size="lg" className="text-content-secondary" />
-                </View>
-            )}
-            <RNText
-                accessibilityRole="header"
-                aria-level={2}
-                className="text-sm font-bold text-content-primary text-start"
-            >
-                {t('designSystem:shell.emptyPanelTitle', { page: item.label })}
-            </RNText>
-            <RNText className="text-xs text-content-secondary text-start">
-                {t('designSystem:shell.emptyPanelBody')}
-            </RNText>
-        </View>
-    );
-}
-
-/**
- * One 48px control on the workspace's module rail: a module, an ungrouped destination, or — passed
- * to `railEnd` — the Workspaces control. Its glyph sits on the green rail, a white pill in green
- * when lit, a soft tint on hover and while its module's panel is open. Its name floats beside it on
- * hover, at the rail's inline end. A `count` over zero is an amber badge on its corner.
- */
-export interface ShellRailButtonProps {
-    readonly label: string;
-    readonly icon: IconName;
-    readonly active?: boolean | undefined;
-    /** A module icon whose pages the panel lists. `undefined` on a plain destination. */
-    readonly expanded?: boolean | undefined;
-    readonly count?: number | undefined;
-    /** `link` for a destination (the default); `button` for a control that opens something. */
-    readonly role?: 'link' | 'button' | undefined;
-    readonly onPress: () => void;
-    readonly testID?: string | undefined;
-}
-
-export function ShellRailButton({
-    label,
-    icon,
-    active = false,
-    expanded,
-    count = 0,
-    role = 'link',
-    onPress,
-    testID,
-}: ShellRailButtonProps) {
-    const floating = useRef<FloatingLabel | null>(null);
-    const [hovered, setHovered] = useState(false);
-    const hide = useCallback(() => {
-        floating.current?.hide();
-        floating.current = null;
-    }, []);
-    useEffect(() => hide, [hide]);
-
-    return (
-        <Pressable
-            testID={testID}
-            role={role}
-            accessibilityRole={role}
-            accessibilityLabel={count > 0 ? `${label}, ${String(count)}` : label}
-            {...(role === 'link'
-                ? {
-                      accessibilityState: { selected: active },
-                      'aria-current': active ? ('page' as const) : undefined,
-                  }
-                : {})}
-            focusable
-            {...(expanded === undefined ? {} : { 'aria-expanded': expanded })}
-            onPress={() => {
-                hide();
-                onPress();
-            }}
-            onHoverIn={(event) => {
-                setHovered(true);
-                if (Platform.OS !== 'web') return;
-                hide();
-                floating.current = showFloatingLabel(
-                    (event as unknown as { currentTarget?: unknown }).currentTarget,
-                    label,
-                    testID === undefined ? undefined : `${testID}-hover-label`,
-                    'end',
-                );
-            }}
-            onHoverOut={() => {
-                setHovered(false);
-                hide();
-            }}
-            className={cx(
-                'h-12 w-12 items-center justify-center rounded-xl',
-                active
-                    ? 'bg-surface-sidebar-active shadow-elevation-1'
-                    : expanded === true || hovered
-                      ? 'bg-content-on-sidebar/20'
-                      : 'bg-transparent',
-            )}
-        >
-            <Icon
-                name={icon}
-                size="lg"
-                className={active ? 'text-content-on-sidebar-active' : 'text-content-on-sidebar'}
-            />
-            {count > 0 ? (
-                <View
-                    testID={testID === undefined ? undefined : `${testID}-count`}
-                    aria-hidden
-                    className="absolute end-0 top-0.5 h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-surface-sidebar bg-warning px-1"
-                >
-                    <RNText className="text-xs font-bold tabular-nums text-warning-on-default">
-                        {String(count)}
-                    </RNText>
-                </View>
-            ) : null}
-        </Pressable>
-    );
-}
-
-/** The module rail's own buttons — `ShellRailButton` as the rail draws a module or destination. */
-function RailButton(props: ShellRailButtonProps) {
-    return <ShellRailButton {...props} />;
 }
 
 /** The accepted shop design's overshoot: the pill grows a little past full size and settles. */
