@@ -3,7 +3,14 @@ import type {
     RecipeStepAdmin,
     RecipeStepInput,
 } from '@healthy360/api-client/contracts';
-import { AddRow, BilingualField, QuantityInput, RowMenu, Text } from '@healthy360/design-system';
+import {
+    AddRow,
+    AiMark,
+    BilingualField,
+    QuantityInput,
+    RowMenu,
+    Text,
+} from '@healthy360/design-system';
 import type { MenuItem } from '@healthy360/design-system';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +19,7 @@ import { View } from 'react-native';
 import { focusField } from './field-focus.ts';
 import { parseQuantity } from './format.ts';
 import { ImageSlot } from './image-slot.tsx';
+import type { StepTranslations } from './step-translation.ts';
 
 /**
  * The recipe's method: a numbered row per step, in the order it is cooked.
@@ -104,6 +112,7 @@ export function CookingSteps({
     nextKey,
     canManage,
     problems,
+    translated = {},
     testID,
 }: {
     readonly steps: readonly StepDraft[];
@@ -113,6 +122,8 @@ export function CookingSteps({
     readonly canManage: boolean;
     /** The problems being shown — a blank one only after a save was tried. */
     readonly problems: ReturnType<typeof stepProblems>;
+    /** What the assistant wrote: the box is marked while it still holds that. */
+    readonly translated?: StepTranslations | undefined;
     readonly testID: string;
 }) {
     const { t } = useTranslation();
@@ -148,6 +159,11 @@ export function CookingSteps({
             {steps.map((step, index) => {
                 const number = index + 1;
                 const id = `${testID}-${step.key}`;
+                const given = translated[step.key];
+                const aiMark = (language: 'en' | 'ar') =>
+                    given?.to === language && step.instruction[language] === given.text ? (
+                        <AiMark testID={`${id}-ai-${language}`} />
+                    ) : undefined;
                 const actions: readonly MenuItem[] = [
                     ...(index === 0
                         ? []
@@ -225,6 +241,8 @@ export function CookingSteps({
                                     ar: t('kitchen:recipes.stepExampleAr'),
                                 }}
                                 value={step.instruction}
+                                englishAside={aiMark('en')}
+                                arabicAside={aiMark('ar')}
                                 disabled={!canManage}
                                 {...(flagged(step.key, 'text')
                                     ? { englishError: t('kitchen:recipes.stepNeedsText') }

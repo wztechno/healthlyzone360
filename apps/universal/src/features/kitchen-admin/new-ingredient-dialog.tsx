@@ -37,6 +37,7 @@ import { NutritionReferencePicker } from './nutrition-reference-picker.tsx';
 import type { NutritionDraft } from './nutrition-typed.ts';
 import { typedNutritionOf } from './nutrition-typed.ts';
 import { serverFieldErrors } from './server-field-errors.ts';
+import { useKitchenCurrency } from './use-kitchen-currency.ts';
 
 /** The USDA food the assistant chose, unless it said itself that it is a different food. */
 function matchFrom(result: IngredientAssistSuggestion | null): NutritionMatch | null {
@@ -65,13 +66,18 @@ function answerFrom(result: IngredientAssistSuggestion | null): AllergenAnswer |
  */
 export function NewIngredientDialog({
     name: typedName,
+    nameAr = null,
     result,
+    createLabel,
     onClose,
     onCreated,
     testID,
 }: {
     readonly name: string;
+    /** The Arabic name, when it came with the English one (a pasted recipe). */
+    readonly nameAr?: string | null | undefined;
     readonly result: IngredientAssistSuggestion | null;
+    readonly createLabel?: string | undefined;
     readonly onClose: () => void;
     readonly onCreated: (ingredient: IngredientAdmin) => void;
     readonly testID: string;
@@ -81,8 +87,11 @@ export function NewIngredientDialog({
     const categories = useIngredientCategoriesQuery();
     const classes = useAllergenClassesQuery();
     const create = useCreateIngredientMutation();
+    const currency = useKitchenCurrency();
     const [tried, setTried] = useState(false);
-    const [name, setName] = useState({ en: typedName, ar: result?.nameAr ?? '' });
+    const [name, setName] = useState({ en: typedName, ar: nameAr ?? result?.nameAr ?? '' });
+    /** Per stock unit, and optional: what the recipe costs with until the first delivery. */
+    const [price, setPrice] = useState('');
     const [category, setCategory] = useState<string | null>(result?.categoryCode ?? null);
     const [unit, setUnit] = useState<MeasureUnit | null>(result?.unit ?? null);
     const [grams, setGrams] = useState(
@@ -97,6 +106,8 @@ export function NewIngredientDialog({
     const needsWeight = unit !== null && unitDimension(unit) !== 'mass';
     const weight = grams.trim() === '' ? null : parseQuantity(grams);
     const weightWrong = needsWeight && grams.trim() !== '' && (weight === null || weight <= 0);
+    const amount = price.trim() === '' ? null : parseQuantity(price);
+    const priceWrong = price.trim() !== '' && (amount === null || amount < 0);
     const nutritionTyped = typedNutritionOf(typed);
     const nutritionReady = typed === null ? match !== null : nutritionTyped !== null;
     const ready =
@@ -104,6 +115,7 @@ export function NewIngredientDialog({
         category !== null &&
         unit !== null &&
         !weightWrong &&
+        !priceWrong &&
         nutritionReady &&
         answerComplete(allergens);
 
@@ -134,6 +146,9 @@ export function NewIngredientDialog({
                 measurementUnit: unit,
                 purchaseUnit: unit,
                 ...(needsWeight && weight !== null ? { gramsPerUnit: weight } : {}),
+                ...(amount === null || currency === null
+                    ? {}
+                    : { unitPrice: { amount, currency } }),
                 ...(result?.diets == null ? {} : { dietClassifications: result.diets }),
                 ...(nutritionTyped !== null
                     ? { nutritionTyped }
@@ -191,7 +206,7 @@ export function NewIngredientDialog({
                     />
                     <Button
                         testID={`${testID}-create`}
-                        label={t('kitchen:recipes.quickAddCreate')}
+                        label={createLabel ?? t('kitchen:recipes.quickAddCreate')}
                         loading={create.isPending}
                         onPress={submit}
                     />
@@ -291,6 +306,22 @@ export function NewIngredientDialog({
                                 : {})}
                         />
                     ) : null}
+                    {unit === null || currency === null ? null : (
+                        <QuantityInput
+                            testID={`${testID}-price`}
+                            id={`${testID}-price`}
+                            label={t('kitchen:recipes.newIngredientPrice', {
+                                unit: t(unitShortKey(unit)),
+                            })}
+                            unit={currency}
+                            placeholder={t('kitchen:fields.quantityPlaceholder')}
+                            value={price}
+                            onChangeText={setPrice}
+                            {...(priceWrong
+                                ? { error: t('kitchen:newIngredient.nutrition.blank') }
+                                : {})}
+                        />
+                    )}
                 </FormGrid>
 
                 <Stack space="xs">
