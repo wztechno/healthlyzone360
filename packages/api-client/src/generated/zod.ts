@@ -655,6 +655,13 @@ export const zRecipeUsualShare = z.object({
 
 export const zRecipeAssistSuggestion = z.object({
     available: z.boolean(),
+    existing_matches: z.array(z.object({
+        id: z.string(),
+        name: z.object({
+            en: z.string(),
+            ar: z.string()
+        })
+    })),
     name_ar: z.string().nullable(),
     category: z.enum([
         'meal',
@@ -662,6 +669,13 @@ export const zRecipeAssistSuggestion = z.object({
         'dressing',
         'frozen_meal',
         'dessert'
+    ]).nullable(),
+    subcategory: z.enum([
+        'cold_sauce_dip',
+        'cooking_sauce',
+        'dessert_sauce',
+        'marinade_prep',
+        'salad_dressing'
     ]).nullable(),
     description_en: z.string().nullable(),
     description_ar: z.string().nullable()

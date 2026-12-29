@@ -6,8 +6,7 @@ import { useTranslation } from 'react-i18next';
  *
  * The staff shell (`area-shell`) draws it in its top bar. The customer header (`marketplace-shell`,
  * which `consumer-shell` also wears) does not: HealthZone ends that header in the name and the cart,
- * so the appearance switch there is an item in the account menu and a link in the footer, both
- * calling the same `useTheme().toggleTheme`.
+ * and it draws its own round switch in that header, calling the same `useTheme().toggleTheme`.
  *
  * ## Why the glyph carries its own colour
  *

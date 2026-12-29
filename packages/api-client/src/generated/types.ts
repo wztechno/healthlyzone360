@@ -954,14 +954,28 @@ export type RecipeUsualShare = {
 
 export type RecipeAssistSuggestion = {
     /**
-     * False when the assistant did not answer; everything else is then null.
+     * False when the assistant did not answer; its own fields are then null.
      */
     available: boolean;
+    /**
+     * The kitchen's active recipes already carrying this name, whatever its capitals and spacing.
+     */
+    existing_matches: Array<{
+        id: string;
+        name: {
+            en: string;
+            ar: string;
+        };
+    }>;
     name_ar: string | null;
     /**
      * The kind the recipe is filed under. Null when the name does not say.
      */
     category: 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert' | null;
+    /**
+     * The `recipe_category` beneath a sauce or a dressing. Null under any other category.
+     */
+    subcategory: 'cold_sauce_dip' | 'cooking_sauce' | 'dessert_sauce' | 'marinade_prep' | 'salad_dressing' | null;
     description_en: string | null;
     description_ar: string | null;
 };

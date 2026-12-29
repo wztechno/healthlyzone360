@@ -1,10 +1,12 @@
 import type { RecipeAssistSuggestion, RecipeSellerKind } from '@healthy360/api-client/contracts';
 import type { LocalisedText } from '@healthy360/api-client/contracts';
 
-/** The four fields the assistant may write on a recipe. */
+/** The fields the assistant may write on a recipe. */
 export interface RecipeWords {
     readonly nameAr: string;
     readonly category: RecipeSellerKind | null;
+    /** `''` when none is picked. */
+    readonly subcategory: string;
     readonly description: LocalisedText;
 }
 
@@ -19,13 +21,21 @@ export function applyRecipeAssist(
 ): RecipeWords {
     const fill = (now: string, next: string | null, last: string | null | undefined) =>
         next !== null && (now.trim() === '' || now === last) ? next : now;
+    const category =
+        answer.category !== null &&
+        (current.category === null || current.category === previous?.category)
+            ? answer.category
+            : current.category;
+    // A sub-category belongs to the category it was picked under: a new category drops the old one,
+    // and the answer's own is only written beneath the answer's category.
+    const subcategory = category === current.category ? current.subcategory : '';
     return {
         nameAr: fill(current.nameAr, answer.nameAr, previous?.nameAr),
-        category:
-            answer.category !== null &&
-            (current.category === null || current.category === previous?.category)
-                ? answer.category
-                : current.category,
+        category,
+        subcategory:
+            category === answer.category
+                ? fill(subcategory, answer.subcategory, previous?.subcategory)
+                : subcategory,
         description: {
             en: fill(current.description.en, answer.descriptionEn, previous?.descriptionEn),
             ar: fill(current.description.ar, answer.descriptionAr, previous?.descriptionAr),
@@ -36,6 +46,7 @@ export function applyRecipeAssist(
 export interface RecipeAssistHeld {
     readonly nameAr: boolean;
     readonly category: boolean;
+    readonly subcategory: boolean;
     readonly descriptionEn: boolean;
     readonly descriptionAr: boolean;
 }
@@ -50,6 +61,7 @@ export function heldByAssist(
     return {
         nameAr: same(current.nameAr, answer?.nameAr),
         category: same(current.category, answer?.category),
+        subcategory: same(current.subcategory, answer?.subcategory),
         descriptionEn: same(current.description.en, answer?.descriptionEn),
         descriptionAr: same(current.description.ar, answer?.descriptionAr),
     };

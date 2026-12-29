@@ -6,7 +6,10 @@ namespace Healthy360\Recipes\Http\Controllers;
 
 use Healthy360\Recipes\Assistant\RecipeAssistant;
 use Healthy360\Recipes\Contracts\RecipeUsageRegistry;
+use Healthy360\Recipes\Enums\RecipeStatus;
+use Healthy360\Recipes\Models\Recipe;
 use Healthy360\Support\Api\ApiResponse;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -20,6 +23,7 @@ use Throwable;
  * A POST because it spends a model call, not because it writes: nothing here touches a row. Always
  * 200; `available` is false when the assistant did not answer, and every answer it did give is
  * checked here, so an unknown category or an "Arabic" name in Latin letters never reaches the form.
+ * `existing_matches` is found without the assistant, so it holds when that is down.
  */
 final class RecipeAssistController
 {
@@ -42,14 +46,40 @@ final class RecipeAssistController
         }
 
         $category = $answer['category'] ?? null;
+        $category = in_array($category, RecipeUsageRegistry::KINDS, true) ? $category : null;
+        $subcategory = $answer['subcategory'] ?? null;
 
         return ApiResponse::data([
             'available' => $answer !== null,
+            'existing_matches' => $this->existingMatches($validated['name_en']),
             'name_ar' => $this->arabic($answer['name_ar'] ?? null, 150),
-            'category' => in_array($category, RecipeUsageRegistry::KINDS, true) ? $category : null,
+            'category' => $category,
+            'subcategory' => in_array($subcategory, RecipeAssistant::SUBCATEGORIES[$category ?? ''] ?? [], true) ? $subcategory : null,
             'description_en' => $this->text($answer['description_en'] ?? null, 500),
             'description_ar' => $this->arabic($answer['description_ar'] ?? null, 500),
         ]);
+    }
+
+    /**
+     * The kitchen's own recipes already carrying this name, whatever its capitals and spacing.
+     *
+     * @return list<array{id: string, name: array{en: string, ar: string}}>
+     */
+    private function existingMatches(string $name): array
+    {
+        $normalised = mb_strtolower(Str::squish($name));
+
+        return array_values(Recipe::query()
+            ->where('status', RecipeStatus::Active->value)
+            ->where(fn (Builder $query) => $query
+                ->whereRaw('lower(name_en) = ?', [$normalised])
+                ->orWhereRaw('lower(name_ar) = ?', [$normalised]))
+            ->orderBy('name_en')
+            ->get(['id', 'name_en', 'name_ar'])
+            ->map(fn (Recipe $recipe): array => [
+                'id' => (string) $recipe->id,
+                'name' => ['en' => (string) $recipe->name_en, 'ar' => (string) $recipe->name_ar],
+            ])->all());
     }
 
     private function arabic(mixed $value, int $max): ?string

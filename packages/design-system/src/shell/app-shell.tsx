@@ -815,7 +815,7 @@ function AppShellLayout({
                              * own start (the brand, or where it delivers), the switches and the
                              * basket, and the menu button last.
                              */}
-                            <View className="mx-auto h-14 w-full max-w-[1312px] flex-row items-center gap-1 rounded-full border border-stroke-subtle bg-surface-raised pe-1.5 ps-2 shadow-elevation-bar md:h-[68px] md:gap-4 md:rounded-3xl md:pe-2.5 md:ps-3 lg:gap-[18px] lg:rounded-full">
+                            <View className="mx-auto h-14 w-full max-w-[1312px] flex-row items-center gap-1 rounded-full border border-stroke-subtle bg-surface-raised pe-1.5 ps-2 shadow-elevation-bar md:h-[68px] md:gap-3 md:rounded-3xl md:pe-2.5 md:ps-3 lg:gap-[18px] lg:rounded-full">
                                 {topbarStart}
 
                                 {/*
@@ -1303,7 +1303,7 @@ function MarketplaceNavItems({
                     // The design's tabs are one width, 118px, from `lg`, so the pill is the same
                     // size on every destination; narrower bars size each to its word.
                     className={cx(
-                        'relative min-h-touch flex-row items-center justify-center rounded-full px-3 lg:w-[118px] lg:px-0',
+                        'relative min-h-touch flex-row items-center justify-center rounded-full px-2 lg:w-[118px] lg:px-0',
                         item.active === true
                             ? null
                             : 'transition duration-normal ease-standard hover:bg-surface-brand-subtle',

@@ -850,14 +850,18 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                 path: '/catalogue/recipes/assist',
                 body: { name_en: nameEn, ingredients: ingredients.slice(0, 60) },
             });
-            return wire.available
-                ? {
-                      nameAr: wire.name_ar,
-                      category: wire.category,
-                      descriptionEn: wire.description_en,
-                      descriptionAr: wire.description_ar,
-                  }
-                : null;
+            return {
+                available: wire.available,
+                existingMatches: wire.existing_matches.map((row) => ({
+                    id: RecipeId.unsafe(row.id),
+                    name: row.name,
+                })),
+                nameAr: wire.name_ar,
+                category: wire.category,
+                subcategory: wire.subcategory,
+                descriptionEn: wire.description_en,
+                descriptionAr: wire.description_ar,
+            };
         },
         async readRecipeText(text) {
             const wire = await transport.request<RecipeTextReadingWire>({
