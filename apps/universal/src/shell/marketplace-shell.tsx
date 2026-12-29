@@ -409,7 +409,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
             </View>
             <RNText
                 numberOfLines={1}
-                className="shrink font-display text-lg font-bold tracking-display text-content-primary md:text-xl lg:shrink-0"
+                className="shrink font-display text-lg font-bold tracking-display text-content-primary md:hidden md:text-xl lg:flex lg:shrink-0"
             >
                 {t('marketplace:brand.name')}
             </RNText>
@@ -427,7 +427,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
      *
      * They used to sit behind the person's name in an account menu — account, profile, language,
      * appearance and sign out in one dropdown. The common pattern is flatter, so each is one press
-     * from the bar: the two switches are small controls here (and still links in the footer), the
+     * from the bar: the two switches are small controls here, the
      * account is an icon that opens the account page, and Sign out lives at the foot of that page's
      * own menu. Staff also get a second icon, to their staff profile.
      */
@@ -552,12 +552,12 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
                 navigateTo('/customer/cart');
             }}
             // The accepted design's cart: an ink pill, 48px tall, the word beside the basket glyph
-            // and the count in a brand disc. The word hides on a phone, where the pill is the glyph
+            // and the count in a brand disc. The word waits for `lg`; below it the pill is the glyph
             // and the count.
             className="h-12 flex-row items-center gap-2 rounded-full bg-content-primary pe-2.5 ps-3.5 transition duration-normal ease-standard active:opacity-80 md:pe-3"
         >
             <Icon name="shoppingBasket" className="text-surface-base" />
-            <RNText className="hidden text-sm font-semibold text-surface-base md:flex">
+            <RNText className="hidden text-sm font-semibold text-surface-base lg:flex">
                 {cartLabel}
             </RNText>
             <View
@@ -573,14 +573,13 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
 
     /*
      * Staff, viewing the shop: the way back to the workspace page, and Sign out — in place of the
-     * account, the staff profile and the basket, which are a customer's. Labelled buttons at every
-     * width: they are the only two things staff do here.
+     * account, the staff profile and the basket, which are a customer's. Their words wait for `lg`.
      */
     const staffControls = (
         <>
             {/*
              * The way back, drawn as the basket is for a shopper: the ink pill, the grid glyph and
-             * the word, which hides on a phone.
+             * the word, which waits for `lg`.
              */}
             <Pressable
                 testID="marketplace-workspaces-button"
@@ -594,7 +593,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
                 className="h-12 flex-row items-center gap-2 rounded-full bg-content-primary pe-3 ps-3.5 transition duration-normal ease-standard hover:opacity-90 active:opacity-80 md:pe-4"
             >
                 <Icon name="layoutGrid" className="text-surface-base" />
-                <RNText className="hidden text-sm font-semibold text-surface-base md:flex">
+                <RNText className="hidden text-sm font-semibold text-surface-base lg:flex">
                     {t('marketplace:nav.workspaces')}
                 </RNText>
             </Pressable>
@@ -618,7 +617,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
             >
                 {logout.isPending ? <LoadingSweep tint="bg-surface-brand opacity-20" /> : null}
                 <Icon name="signOut" className="text-content-primary" />
-                <RNText className="hidden text-sm font-semibold text-content-primary md:flex">
+                <RNText className="hidden text-sm font-semibold text-content-primary lg:flex">
                     {t('common:action.signOut')}
                 </RNText>
             </Pressable>
@@ -633,9 +632,10 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
      * React Native Web gives every `View` `flex-shrink: 0`, so without `shrink` and `wrap` the row
      * would take its max-content width and push the document sideways on a phone.
      *
-     * Narrower bars carry fewer controls rather than wrapping. The language and appearance switches
-     * and Register wait for `lg`: both switches are links in the footer at every width, and the
-     * sign-in page leads to registration. The staff profile icon waits for `lg` too — at 768px it
+     * Narrower bars carry fewer controls rather than wrapping. Register waits for `lg`: the sign-in
+     * page leads to registration. The language and appearance switches stay at every width, because
+     * they are nowhere else; between `md` and `lg` the brand's name and the words on the basket and
+     * staff's buttons give them the room, or the destinations would wrap. The staff profile icon waits for `lg` too — at 768px it
      * pushed "Plans" onto a second line in Arabic. What is left on a
      * phone is the menu, the brand and the account and basket (or Sign in) — the controls a person
      * reaches for mid-order. They are hidden by class, not left unrendered, so the bar is the same
@@ -644,8 +644,8 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
     const topbarEnd = (
         <Inline space="md" justify="end" wrap={!wideBar} className="min-w-0 shrink">
             <Inline space="sm" justify="end">
-                <View className="flex md:hidden lg:flex">{localeButton}</View>
-                <View className="flex md:hidden lg:flex">{themeButton}</View>
+                {localeButton}
+                {themeButton}
                 {viewOnly ? (
                     staffControls
                 ) : signedIn ? (
@@ -704,7 +704,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
     /*
      * The footer, as the accepted shop design draws it: a rounded canopy panel at the foot of every
      * shop page — the brand and who we are, then the destinations in four short columns, then the
-     * language and appearance switches and the year.
+     * year. The language and appearance switches are the top bar's alone.
      *
      * Every link is filtered by the same availability table the navigation uses: the footer is the
      * one place a dead link survives a redesign, because nobody looks at it. A column left with no
@@ -807,50 +807,6 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
         </Pressable>
     );
 
-    /** One half of a footer switch: a pill in the canopy track, white when it is the one in force. */
-    const footerChoice = (
-        testID: string,
-        label: string,
-        selected: boolean,
-        onPress: () => void,
-        icon?: 'sun' | 'moon',
-    ) => (
-        <Pressable
-            testID={testID}
-            role="radio"
-            accessibilityRole="radio"
-            accessibilityState={{ checked: selected }}
-            aria-checked={selected}
-            focusable
-            onPress={() => {
-                if (!selected) onPress();
-            }}
-            className={
-                selected
-                    ? 'min-h-touch flex-row items-center gap-1.5 rounded-full bg-content-on-canopy px-4'
-                    : 'min-h-touch flex-row items-center gap-1.5 rounded-full px-4'
-            }
-        >
-            {icon === undefined ? null : (
-                <Icon
-                    name={icon}
-                    size="sm"
-                    className={selected ? 'text-surface-canopy' : 'text-content-on-canopy-muted'}
-                />
-            )}
-            <RNText
-                className={
-                    selected
-                        ? 'text-sm font-semibold text-surface-canopy'
-                        : 'text-sm font-semibold text-content-on-canopy-muted'
-                }
-            >
-                {label}
-            </RNText>
-        </Pressable>
-    );
-
-    const arabic = locale.startsWith('ar');
     const footer = (
         <View
             testID="marketplace-footer"
@@ -912,40 +868,8 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
                 ))}
             </View>
 
-            <View className="mt-8 flex-row flex-wrap items-center gap-3 border-t border-content-on-canopy/15 pt-5">
-                <View
-                    role="radiogroup"
-                    aria-label={t('common:locale.label')}
-                    className="flex-row rounded-full bg-content-on-canopy/10 p-1"
-                >
-                    {footerChoice('footer-locale-en', t('common:locale.english'), !arabic, () => {
-                        void setLocale('en');
-                    })}
-                    {footerChoice('footer-locale-ar', t('common:locale.arabic'), arabic, () => {
-                        void setLocale('ar');
-                    })}
-                </View>
-                <View
-                    role="radiogroup"
-                    aria-label={t('common:theme.label')}
-                    className="flex-row rounded-full bg-content-on-canopy/10 p-1"
-                >
-                    {footerChoice(
-                        'footer-theme-light',
-                        t('common:theme.light'),
-                        !isDark,
-                        toggleTheme,
-                        'sun',
-                    )}
-                    {footerChoice(
-                        'footer-theme-dark',
-                        t('common:theme.dark'),
-                        isDark,
-                        toggleTheme,
-                        'moon',
-                    )}
-                </View>
-                <RNText className="min-w-[140px] flex-1 text-end text-sm text-content-on-canopy-muted/80">
+            <View className="mt-8 border-t border-content-on-canopy/15 pt-5">
+                <RNText className="text-end text-sm text-content-on-canopy-muted/80">
                     {t('marketplace:footer.copyright', { year: new Date().getFullYear() })}
                 </RNText>
             </View>
