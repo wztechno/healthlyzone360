@@ -909,6 +909,49 @@ export type IngredientAssistReference = {
  */
 export type IngredientDietCode = 'vegan' | 'vegetarian' | 'pescatarian' | 'halal_friendly' | 'keto' | 'gluten_free' | 'dairy_free' | 'nut_free';
 
+export type RecipeTextReading = {
+    /**
+     * False when the assistant did not answer; `lines` is then empty.
+     */
+    available: boolean;
+    lines: Array<{
+        /**
+         * The words of the text this line was read from.
+         */
+        source: string;
+        name_en: string | null;
+        name_ar: string | null;
+        quantity: number | null;
+        unit: 'g' | 'kg' | 'ml' | 'l' | 'tsp' | 'tbsp' | 'cup' | 'piece' | null;
+        /**
+         * The kitchen's ingredient. Null when it has none by that name.
+         */
+        ingredient_id: string | null;
+    }>;
+};
+
+export type RecipeStepTranslations = {
+    /**
+     * False when the assistant did not answer; every text is then null.
+     */
+    available: boolean;
+    texts: Array<string | null>;
+};
+
+export type RecipeUsualShare = {
+    ingredient_id: string;
+    /**
+     * How many published recipes the figures come from.
+     */
+    recipes: number;
+    low: number;
+    /**
+     * The median share.
+     */
+    typical: number;
+    high: number;
+};
+
 export type RecipeAssistSuggestion = {
     /**
      * False when the assistant did not answer; everything else is then null.
@@ -20856,6 +20899,54 @@ export type DownloadRecipeImportTemplateResponses = {
 
 export type DownloadRecipeImportTemplateResponse = DownloadRecipeImportTemplateResponses[keyof DownloadRecipeImportTemplateResponses];
 
+export type ListRecipeUsualSharesData = {
+    body?: never;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+    };
+    path?: never;
+    query?: never;
+    url: '/catalogue/recipes/usual-shares';
+};
+
+export type ListRecipeUsualSharesErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type ListRecipeUsualSharesError = ListRecipeUsualSharesErrors[keyof ListRecipeUsualSharesErrors];
+
+export type ListRecipeUsualSharesResponses = {
+    /**
+     * One entry per ingredient.
+     */
+    200: {
+        data: Array<RecipeUsualShare>;
+        meta?: Meta;
+    };
+};
+
+export type ListRecipeUsualSharesResponse = ListRecipeUsualSharesResponses[keyof ListRecipeUsualSharesResponses];
+
 export type ListRecipeTechnicalSheetsData = {
     body?: never;
     headers: {
@@ -38526,6 +38617,123 @@ export type AssistRecipeResponses = {
 };
 
 export type AssistRecipeResponse = AssistRecipeResponses[keyof AssistRecipeResponses];
+
+export type ReadRecipeTextData = {
+    body: {
+        /**
+         * The recipe as it was received, in English or Arabic.
+         */
+        text: string;
+    };
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+    };
+    path?: never;
+    query?: never;
+    url: '/catalogue/recipes/read-text';
+};
+
+export type ReadRecipeTextErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type ReadRecipeTextError = ReadRecipeTextErrors[keyof ReadRecipeTextErrors];
+
+export type ReadRecipeTextResponses = {
+    /**
+     * The lines found, in the order they appear.
+     */
+    200: {
+        data: RecipeTextReading;
+        meta?: Meta;
+    };
+};
+
+export type ReadRecipeTextResponse = ReadRecipeTextResponses[keyof ReadRecipeTextResponses];
+
+export type TranslateRecipeStepsData = {
+    body: {
+        steps: Array<{
+            /**
+             * The language to write the step in.
+             */
+            to: 'en' | 'ar';
+            text: string;
+        }>;
+    };
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+    };
+    path?: never;
+    query?: never;
+    url: '/catalogue/recipes/translate-steps';
+};
+
+export type TranslateRecipeStepsErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type TranslateRecipeStepsError = TranslateRecipeStepsErrors[keyof TranslateRecipeStepsErrors];
+
+export type TranslateRecipeStepsResponses = {
+    /**
+     * The steps in the language asked for.
+     */
+    200: {
+        data: RecipeStepTranslations;
+        meta?: Meta;
+    };
+};
+
+export type TranslateRecipeStepsResponse = TranslateRecipeStepsResponses[keyof TranslateRecipeStepsResponses];
 
 export type UploadRecipeStepPhotoData = {
     body: RecordPhotoUploadRequest;

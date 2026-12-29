@@ -31,6 +31,8 @@ import type {
     ProductAdminFilter,
     RecipeAdmin,
     RecipeAssistRequest,
+    RecipeStepToTranslate,
+    RecipeUsualShare,
     RecipeAdminFilter,
     RecipeAdminSummary,
     RecipeKind,
@@ -735,6 +737,40 @@ export function useRecipeAssist() {
         mutationFn: (request: RecipeAssistRequest) =>
             repositories.kitchenAdmin.assistRecipe(request),
         retry: false,
+    });
+}
+
+/** Reads a pasted recipe. `null` when the assistant did not answer; nothing is written. */
+export function useReadRecipeText() {
+    const repositories = useRepositories();
+    return useMutation({
+        mutationFn: (text: string) => repositories.kitchenAdmin.readRecipeText(text),
+        retry: false,
+    });
+}
+
+/** Cooking steps in the language they are missing. `null` when the assistant did not answer. */
+export function useTranslateRecipeSteps() {
+    const repositories = useRepositories();
+    return useMutation({
+        mutationFn: (steps: readonly RecipeStepToTranslate[]) =>
+            repositories.kitchenAdmin.translateRecipeSteps(steps),
+        retry: false,
+    });
+}
+
+/** What share of a batch each ingredient usually is, over the kitchen's published recipes. */
+export function useRecipeUsualSharesQuery(
+    enabled = true,
+): UseQueryResult<readonly RecipeUsualShare[]> {
+    const { repositories } = useRepositoryContext();
+    return useQuery({
+        queryKey: queryKeys.kitchenAdmin.recipeUsualShares(),
+        enabled: enabled && repositories !== null,
+        queryFn: () => {
+            if (repositories === null) throw new Error('Repositories are not ready.');
+            return repositories.kitchenAdmin.listRecipeUsualShares();
+        },
     });
 }
 

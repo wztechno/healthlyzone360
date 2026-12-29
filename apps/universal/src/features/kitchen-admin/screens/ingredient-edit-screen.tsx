@@ -3447,8 +3447,7 @@ function IngredientEditor({
                                 />
                                 {/*
                                  * The derived third cell, in the `readOnly` variant — a figure on the
-                                 * sunken fill, in a field's shape, that nobody types into. Four places:
-                                 * a cap costs a fraction of a unit, and two would round it to nothing.
+                                 * sunken fill, in a field's shape, that nobody types into.
                                  */}
                                 <QuantityInput
                                     testID="kitchen-ingredient-cost-per-item"
@@ -3462,8 +3461,8 @@ function IngredientEditor({
                                         costPerItem === null
                                             ? ''
                                             : formatter.formatNumber(costPerItem, {
-                                                  minimumFractionDigits: 4,
-                                                  maximumFractionDigits: 4,
+                                                  minimumFractionDigits: 2,
+                                                  maximumFractionDigits: 2,
                                               })
                                     }
                                     onChangeText={() => undefined}

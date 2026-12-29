@@ -350,6 +350,8 @@ export const queryKeys = {
             ['kitchenAdmin', 'ingredient', ingredientId] as const,
 
         recipes: (filter?: QueryScope) => ['kitchenAdmin', 'recipes', scope(filter)] as const,
+        /** Under `recipes`, so publishing one refreshes it. */
+        recipeUsualShares: () => ['kitchenAdmin', 'recipes', 'usual-shares'] as const,
         recipeTechnicalSheet: (recipeId: RecipeId, versionId: string) =>
             ['kitchenAdmin', 'recipe', recipeId, 'technical-sheet', versionId] as const,
         /** Up to twenty recipes' sheets in one read, for printing; the ids sorted so order is not identity. */

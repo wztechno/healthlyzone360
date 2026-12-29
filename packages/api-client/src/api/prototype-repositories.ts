@@ -765,6 +765,15 @@ export const apiKitchenAdminRepository: KitchenAdminRepository = {
     assistRecipe() {
         return notImplemented(`POST ${BASE}/catalogue/recipes/assist`);
     },
+    readRecipeText() {
+        return notImplemented(`POST ${BASE}/catalogue/recipes/read-text`);
+    },
+    translateRecipeSteps() {
+        return notImplemented(`POST ${BASE}/catalogue/recipes/translate-steps`);
+    },
+    listRecipeUsualShares() {
+        return notImplemented(`GET ${BASE}/catalogue/recipes/usual-shares`);
+    },
     confirmIngredientAllergens() {
         return notImplemented(`POST ${BASE}/catalogue/ingredients/{ingredient}/allergens/confirm`);
     },

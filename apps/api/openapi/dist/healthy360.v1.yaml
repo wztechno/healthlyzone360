@@ -3534,6 +3534,40 @@ paths:
           $ref: '#/components/responses/ContextOrPermissionDenied'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /catalogue/recipes/usual-shares:
+    get:
+      operationId: listRecipeUsualShares
+      tags:
+        - Recipes
+      summary: What share of a batch each ingredient usually is
+      description: |
+        Requires `recipe.view_organisation`. Worked out over the kitchen's published recipes, for
+        every ingredient that at least two of them use, so the recipe form can ask about a quantity
+        far outside it. A share is of the batch's weight, between 0 and 1.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+      responses:
+        '200':
+          description: One entry per ingredient.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RecipeUsualShare'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /catalogue/recipes/technical-sheets:
     get:
       operationId: listRecipeTechnicalSheets
@@ -17364,6 +17398,119 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /catalogue/recipes/read-text:
+    post:
+      operationId: readRecipeText
+      tags:
+        - Recipes
+      summary: Read the ingredient lines out of a pasted recipe
+      description: |
+        Requires `recipe.manage_organisation`. Writes nothing and keeps nothing of the text.
+        Always 200: `available` is false when the assistant did not answer, which is not the same
+        as an empty `lines`. A quantity or a unit it could not read is null, never a guess.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - text
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 8000
+                  description: The recipe as it was received, in English or Arabic.
+              additionalProperties: false
+      responses:
+        '200':
+          description: The lines found, in the order they appear.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RecipeTextReading'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /catalogue/recipes/translate-steps:
+    post:
+      operationId: translateRecipeSteps
+      tags:
+        - Recipes
+      summary: Write cooking steps in the language they are missing
+      description: |
+        Requires `recipe.manage_organisation`. Writes nothing. Always 200: `available` is false
+        when the assistant did not answer. `texts` has one entry per step sent, in the same order.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - steps
+              properties:
+                steps:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required:
+                      - to
+                      - text
+                    properties:
+                      to:
+                        type: string
+                        enum:
+                          - en
+                          - ar
+                        description: The language to write the step in.
+                      text:
+                        type: string
+                        minLength: 1
+                        maxLength: 4000
+                    additionalProperties: false
+              additionalProperties: false
+      responses:
+        '200':
+          description: The steps in the language asked for.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RecipeStepTranslations'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /catalogue/recipe-step-photos:
     post:
       operationId: uploadRecipeStepPhoto
@@ -30839,6 +30986,103 @@ components:
         The diets an ingredient can carry. The rest of the diet vocabulary
         (high protein, low carb, Mediterranean, omnivore) describes a whole
         dish and is set on the listing.
+    RecipeTextReading:
+      type: object
+      required:
+        - available
+        - lines
+      properties:
+        available:
+          type: boolean
+          description: False when the assistant did not answer; `lines` is then empty.
+        lines:
+          type: array
+          items:
+            type: object
+            required:
+              - source
+              - name_en
+              - name_ar
+              - quantity
+              - unit
+              - ingredient_id
+            properties:
+              source:
+                type: string
+                description: The words of the text this line was read from.
+              name_en:
+                type:
+                  - string
+                  - 'null'
+              name_ar:
+                type:
+                  - string
+                  - 'null'
+              quantity:
+                type:
+                  - number
+                  - 'null'
+              unit:
+                type:
+                  - string
+                  - 'null'
+                enum:
+                  - g
+                  - kg
+                  - ml
+                  - l
+                  - tsp
+                  - tbsp
+                  - cup
+                  - piece
+                  - null
+              ingredient_id:
+                description: The kitchen's ingredient. Null when it has none by that name.
+                type:
+                  - string
+                  - 'null'
+                format: uuid
+            additionalProperties: false
+      additionalProperties: false
+    RecipeStepTranslations:
+      type: object
+      required:
+        - available
+        - texts
+      properties:
+        available:
+          type: boolean
+          description: False when the assistant did not answer; every text is then null.
+        texts:
+          type: array
+          items:
+            type:
+              - string
+              - 'null'
+      additionalProperties: false
+    RecipeUsualShare:
+      type: object
+      required:
+        - ingredient_id
+        - recipes
+        - low
+        - typical
+        - high
+      properties:
+        ingredient_id:
+          type: string
+          format: uuid
+        recipes:
+          type: integer
+          description: How many published recipes the figures come from.
+        low:
+          type: number
+        typical:
+          type: number
+          description: The median share.
+        high:
+          type: number
+      additionalProperties: false
     RecipeAssistSuggestion:
       type: object
       required:

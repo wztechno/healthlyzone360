@@ -72,7 +72,11 @@ import { View } from 'react-native';
 
 import { Gate, useCan } from '../../../access/gate.tsx';
 import { toFailure } from '../../../data/hooks.ts';
-import { useRecipeAssist } from '../../../data/kitchen-admin-hooks.ts';
+import {
+    useRecipeAssist,
+    useRecipeUsualSharesQuery,
+    useTranslateRecipeSteps,
+} from '../../../data/kitchen-admin-hooks.ts';
 import {
     endProcess,
     endProcessSavedOn,
@@ -174,8 +178,13 @@ import { serverFieldErrors } from '../server-field-errors.ts';
 import { isNetworkOnline } from '../../../online/network.ts';
 import { useOnlineStatus } from '../../../online/online-status.tsx';
 import { IngredientFactsDialog } from '../ingredient-facts-dialog.tsx';
+import { addPastedRows } from '../paste-recipe.ts';
+import { PasteRecipeDialog } from '../paste-recipe-dialog.tsx';
 import { RecipeAssistBar } from '../recipe-assist-bar.tsx';
 import { applyRecipeAssist, heldByAssist } from '../recipe-assist.ts';
+import { applyStepTranslations, missingStepTexts, translationsFrom } from '../step-translation.ts';
+import type { StepTranslations } from '../step-translation.ts';
+import { oddQuantities } from '../usual-quantity.ts';
 import { useOptimisticConcurrency } from '../use-optimistic-concurrency.ts';
 import { useUnsavedGuard } from '../use-unsaved-guard.ts';
 
@@ -927,6 +936,18 @@ function RecipeEditor({
     const { online } = useOnlineStatus();
     const assist = useRecipeAssist();
     const [assistAnswer, setAssistAnswer] = useState<RecipeAssistSuggestion | null>(null);
+    const translate = useTranslateRecipeSteps();
+    const [translated, setTranslated] = useState<StepTranslations>({});
+    /** Paste a recipe: the window, and the text it was given. */
+    const [pasting, setPasting] = useState(false);
+    const [pastedText, setPastedText] = useState('');
+    /*
+     * The quantities the cook has finished typing here, and the ones they said to keep, by row. One
+     * is judged only while the row still says exactly that: never mid-word, and never a line of an
+     * older recipe nobody has touched.
+     */
+    const [doneQuantities, setDoneQuantities] = useState<Readonly<Record<string, string>>>({});
+    const [keptQuantities, setKeptQuantities] = useState<Readonly<Record<string, string>>>({});
     const [creatingNow, setCreatingNow] = useState(false);
     // The router may keep this instance when `new` becomes the created id; start clean either way —
     // adjusted during render, React's pattern for state that follows a prop.
@@ -1341,6 +1362,11 @@ function RecipeEditor({
     const batchIn = useMemo(() => goesIn(lines, libraryEntries), [lines, libraryEntries]);
     const batchOutKg =
         yieldMass !== null && yieldMass > 0 ? massKg(yieldMass, details.yieldUnit) : null;
+    const usualShares = useRecipeUsualSharesQuery(canManage).data;
+    const oddLines = useMemo(
+        () => oddQuantities(lines, libraryEntries, usualShares ?? [], batchOutKg),
+        [lines, libraryEntries, usualShares, batchOutKg],
+    );
     /** Worked out from what goes in and what comes out; never typed. */
     const autoWaste = autoWastePercent(batchIn.kg, batchOutKg);
     /*
@@ -2792,6 +2818,42 @@ function RecipeEditor({
     };
     const held = heldByAssist(wordsNow, assistAnswer);
     const canFile = filing !== undefined && !filing.fixed && !soldNow;
+    /** The empty language of every step written in the other one. What is typed is never touched. */
+    const translateSteps = () => {
+        const asked = missingStepTexts(steps);
+        const failed = () => {
+            toast.show({
+                testID: 'kitchen-recipe-translate-down-toast',
+                tone: 'warning',
+                message: t('kitchen:newIngredient.ai.downTitle'),
+            });
+        };
+        translate.mutate(asked, {
+            onError: failed,
+            onSuccess: (texts) => {
+                if (texts === null) {
+                    failed();
+                    return;
+                }
+                const given = translationsFrom(asked, texts);
+                const written = Object.keys(given).length;
+                if (written > 0) {
+                    setTranslated((now) => ({ ...now, ...given }));
+                    // Over the steps as they are now: the cook may have typed while it was working.
+                    setStepsDraft((now) => applyStepTranslations(now, asked, given));
+                    markDirty('steps');
+                }
+                if (written < asked.length) {
+                    toast.show({
+                        testID: 'kitchen-recipe-translate-some-toast',
+                        tone: 'warning',
+                        message: t('kitchen:recipes.stepsNotTranslated'),
+                    });
+                }
+            },
+        });
+    };
+
     const fillWithAi = () => {
         const last = assistAnswer;
         assist.mutate(
@@ -4175,6 +4237,22 @@ function RecipeEditor({
                                 testID="kitchen-recipe-lines"
                                 nativeID="kitchen-recipe-lines"
                                 title={t('kitchen:recipes.sectionRawMaterials')}
+                                {...(editable
+                                    ? {
+                                          actions: (
+                                              <Button
+                                                  testID="kitchen-recipe-paste-open"
+                                                  variant="secondary"
+                                                  size="sm"
+                                                  iconStart={<Icon name="copy" size="sm" />}
+                                                  label={t('kitchen:recipes.pasteRecipe')}
+                                                  onPress={() => {
+                                                      setPasting(true);
+                                                  }}
+                                              />
+                                          ),
+                                      }
+                                    : {})}
                             >
                                 <RecipeLineTable
                                     testID={LINES_TABLE}
@@ -4190,6 +4268,21 @@ function RecipeEditor({
                                     quantityMessage={(row) =>
                                         incompleteLineMessage(row) ?? fixLineMessage(row)
                                     }
+                                    oddQuantity={(row) =>
+                                        doneQuantities[row.key] === row.quantity &&
+                                        keptQuantities[row.key] !== row.quantity
+                                            ? oddLines.get(row.key)
+                                            : undefined
+                                    }
+                                    onQuantityDone={(key, quantity) => {
+                                        setDoneQuantities((now) => ({ ...now, [key]: quantity }));
+                                    }}
+                                    onKeepQuantity={(row) => {
+                                        setKeptQuantities((now) => ({
+                                            ...now,
+                                            [row.key]: row.quantity,
+                                        }));
+                                    }}
                                     ingredientIssue={(row) =>
                                         row.ingredientId === null
                                             ? undefined
@@ -4231,10 +4324,32 @@ function RecipeEditor({
                                 nativeID="kitchen-recipe-steps"
                                 title={t('kitchen:recipes.sectionSteps')}
                                 aside={stepsMinutesBadge('kitchen-recipe-steps-minutes')}
+                                {...(editable &&
+                                (translate.isPending || missingStepTexts(steps).length > 0)
+                                    ? {
+                                          actions: (
+                                              <Button
+                                                  testID="kitchen-recipe-translate"
+                                                  variant="assist"
+                                                  size="sm"
+                                                  iconStart={<Icon name="sparkle" size="sm" />}
+                                                  label={t(
+                                                      translate.isPending
+                                                          ? 'kitchen:recipes.stepsTranslating'
+                                                          : 'kitchen:recipes.stepsTranslate',
+                                                  )}
+                                                  loading={translate.isPending}
+                                                  disabled={translate.isPending}
+                                                  onPress={translateSteps}
+                                              />
+                                          ),
+                                      }
+                                    : {})}
                             >
                                 <CookingSteps
                                     testID={STEPS}
                                     steps={steps}
+                                    translated={translated}
                                     canManage={editable}
                                     nextKey={nextKey}
                                     problems={stepFaults.filter((fault) =>
@@ -5085,6 +5200,38 @@ function RecipeEditor({
 
                     {/* ── the two safety dialogs ───────────────────────────────────────────────────── */}
                     <LeaveDialog guard={guard} testID="kitchen-recipe-editor-screen" />
+                    {!pasting ? null : (
+                        <PasteRecipeDialog
+                            testID="kitchen-recipe-paste"
+                            text={pastedText}
+                            onTextChange={setPastedText}
+                            lines={lines}
+                            excludeRecipeId={data === undefined ? undefined : String(data.id)}
+                            onClose={() => {
+                                setPasting(false);
+                            }}
+                            onAdd={(rows) => {
+                                // One key for the paste and a row number after it: the counter
+                                // behind `nextKey` moves once a render.
+                                const paste = nextKey();
+                                const next = addPastedRows(
+                                    lines,
+                                    rows,
+                                    (index) => `${paste}-${String(index)}`,
+                                );
+                                setLinesDraft(next.lines);
+                                setDoneQuantities((now) => ({
+                                    ...now,
+                                    ...Object.fromEntries(
+                                        next.changed.map((line) => [line.key, line.quantity]),
+                                    ),
+                                }));
+                                markDirty('lines');
+                                setPasting(false);
+                                setPastedText('');
+                            }}
+                        />
+                    )}
                     {factsIngredient === undefined ? null : (
                         <IngredientFactsDialog
                             testID="kitchen-recipe-ingredient-facts"

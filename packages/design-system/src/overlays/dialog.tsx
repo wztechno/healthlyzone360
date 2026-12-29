@@ -19,10 +19,11 @@ import { RECORD_WINDOW_SIDE } from './record-window.tsx';
 
 /**
  * `md` is the confirmation: 480px wide, as tall as its content. `wide` is the same
- * at 820px, for a grid to pick from. `square` is a form with a table in
- * it — `RecordWindow`'s 640 × 640 frame, a pinned header and footer around a scrolling body.
+ * at 820px, for a grid to pick from; `xwide` at 1000px, for two panes side by side. `square` is a
+ * form with a table in it — `RecordWindow`'s 640 × 640 frame, a pinned header and footer around a
+ * scrolling body.
  */
-export type DialogSize = 'md' | 'wide' | 'square';
+export type DialogSize = 'md' | 'wide' | 'xwide' | 'square';
 
 export interface DialogProps {
     readonly open: boolean;
@@ -229,7 +230,11 @@ export function Dialog({
                     <View
                         className={cx(
                             'w-full',
-                            size === 'wide' ? 'max-w-[820px]' : 'max-w-[480px]',
+                            size === 'xwide'
+                                ? 'max-w-[1000px]'
+                                : size === 'wide'
+                                  ? 'max-w-[820px]'
+                                  : 'max-w-[480px]',
                         )}
                     >
                         <Entrance card={card}>

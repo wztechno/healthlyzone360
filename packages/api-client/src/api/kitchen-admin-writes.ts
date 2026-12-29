@@ -92,6 +92,9 @@ import type {
     IngredientAssistSuggestion as IngredientAssistSuggestionWire,
     IngredientDietSuggestion as IngredientDietSuggestionWire,
     RecipeAssistSuggestion as RecipeAssistSuggestionWire,
+    RecipeStepTranslations as RecipeStepTranslationsWire,
+    RecipeTextReading as RecipeTextReadingWire,
+    RecipeUsualShare as RecipeUsualShareWire,
     IngredientCategory,
     MealCombinationOption,
     PlanDurationOption,
@@ -137,6 +140,9 @@ export type ApiKitchenAdminWrites = Pick<
     | 'assistIngredient'
     | 'assistIngredientDiets'
     | 'assistRecipe'
+    | 'readRecipeText'
+    | 'translateRecipeSteps'
+    | 'listRecipeUsualShares'
     | 'confirmIngredientAllergens'
     | 'createRecipe'
     | 'createRecipeVersion'
@@ -852,6 +858,46 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                       descriptionAr: wire.description_ar,
                   }
                 : null;
+        },
+        async readRecipeText(text) {
+            const wire = await transport.request<RecipeTextReadingWire>({
+                method: 'POST',
+                path: '/catalogue/recipes/read-text',
+                body: { text },
+            });
+            return wire.available
+                ? wire.lines.map((line) => ({
+                      source: line.source,
+                      name: { en: line.name_en, ar: line.name_ar },
+                      quantity: line.quantity,
+                      unit: line.unit,
+                      ingredientId:
+                          line.ingredient_id === null
+                              ? null
+                              : IngredientId.unsafe(line.ingredient_id),
+                  }))
+                : null;
+        },
+        async translateRecipeSteps(steps) {
+            const wire = await transport.request<RecipeStepTranslationsWire>({
+                method: 'POST',
+                path: '/catalogue/recipes/translate-steps',
+                body: { steps: steps.map(({ to, text }) => ({ to, text })) },
+            });
+            return wire.available ? wire.texts : null;
+        },
+        async listRecipeUsualShares() {
+            const wire = await transport.request<readonly RecipeUsualShareWire[]>({
+                method: 'GET',
+                path: '/catalogue/recipes/usual-shares',
+            });
+            return wire.map((row) => ({
+                ingredientId: IngredientId.unsafe(row.ingredient_id),
+                recipes: row.recipes,
+                low: row.low,
+                typical: row.typical,
+                high: row.high,
+            }));
         },
         async confirmIngredientAllergens(ingredientId, request) {
             await transport.requestEnvelope({

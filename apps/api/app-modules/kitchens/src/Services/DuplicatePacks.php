@@ -448,7 +448,7 @@ final readonly class DuplicatePacks
     {
         $out = [];
 
-        foreach (['Home shop' => SalesChannelKind::B2cWeb, 'Business' => SalesChannelKind::B2b] as $label => $kind) {
+        foreach (['Marketplace' => SalesChannelKind::B2cWeb, 'Business' => SalesChannelKind::B2b] as $label => $kind) {
             $channel = SalesChannel::withoutTenancy()
                 ->where('organisation_id', $organisationId)
                 ->where('channel_kind', $kind->value)

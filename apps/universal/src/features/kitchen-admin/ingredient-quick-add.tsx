@@ -43,16 +43,21 @@ type QuickAddState =
  * A hook rather than a component because the trigger and the answer live in different places: the
  * **Add** is drawn inside the picker's panel when its search matches nothing (`noResultsAction`),
  * and the panel closes as it is pressed — so `start` is handed out, and `view` (the in-flight
- * button and whatever the cook has to choose) is drawn under the picker by the caller.
+ * button and whatever the cook has to choose) is drawn under the picker by the caller. `view` is
+ * `notice` and `form` together; a caller that is itself a window draws the two apart, because it
+ * steps aside while the form is open.
  */
 export function useIngredientQuickAdd({
     onPick,
     onCreated,
+    createLabel,
     testID,
 }: {
     /** An existing row the cook chose instead — fetched, so the line takes its unit. */
     readonly onPick: (ingredient: IngredientAdmin) => void;
     readonly onCreated: (ingredient: IngredientAdmin) => void;
+    /** What the form's button says it does; "Create and add" when omitted. */
+    readonly createLabel?: string | undefined;
     readonly testID: string;
 }) {
     const { t } = useTranslation();
@@ -61,6 +66,8 @@ export function useIngredientQuickAdd({
     const queryClient = useQueryClient();
     const assist = useIngredientAssist();
     const [state, setState] = useState<QuickAddState>({ kind: 'idle' });
+    /** The Arabic name, when the caller already has it. */
+    const [arabic, setArabic] = useState<string | null>(null);
 
     const busy = state.kind === 'checking';
     const shown = state.kind === 'idle' ? null : state;
@@ -70,8 +77,9 @@ export function useIngredientQuickAdd({
         setState({ kind: 'form', name, result });
     };
 
-    const start = (typed: string) => {
+    const start = (typed: string, nameAr: string | null = null) => {
         if (typed === '' || busy) return;
+        setArabic(nameAr);
         setState({ kind: 'checking', name: typed });
         assist.mutate(typed, {
             onSuccess: (result) => {
@@ -134,7 +142,7 @@ export function useIngredientQuickAdd({
         />
     );
 
-    const view = (
+    const notice = (
         <>
             {busy ? (
                 <View>
@@ -148,21 +156,6 @@ export function useIngredientQuickAdd({
                         disabled
                     />
                 </View>
-            ) : null}
-
-            {shown?.kind === 'form' ? (
-                <NewIngredientDialog
-                    testID={testID}
-                    name={shown.name}
-                    result={shown.result}
-                    onClose={() => {
-                        setState({ kind: 'idle' });
-                    }}
-                    onCreated={(ingredient) => {
-                        setState({ kind: 'idle' });
-                        onCreated(ingredient);
-                    }}
-                />
             ) : null}
 
             {shown?.kind === 'matches' ? (
@@ -217,5 +210,30 @@ export function useIngredientQuickAdd({
         </>
     );
 
-    return { start, busy, view };
+    const form =
+        shown?.kind === 'form' ? (
+            <NewIngredientDialog
+                testID={testID}
+                name={shown.name}
+                nameAr={arabic}
+                result={shown.result}
+                createLabel={createLabel}
+                onClose={() => {
+                    setState({ kind: 'idle' });
+                }}
+                onCreated={(ingredient) => {
+                    setState({ kind: 'idle' });
+                    onCreated(ingredient);
+                }}
+            />
+        ) : null;
+
+    const view = (
+        <>
+            {notice}
+            {form}
+        </>
+    );
+
+    return { start, busy, view, notice, form };
 }

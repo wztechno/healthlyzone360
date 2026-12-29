@@ -110,7 +110,8 @@ export function TechnicalSheetPanel({
         amount === null
             ? '—'
             : formatter.formatCurrency(amount.amount, amount.currency, {
-                  maximumFractionDigits: 3,
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
               });
 
     /*

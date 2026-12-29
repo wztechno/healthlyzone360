@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11257 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11283 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -8069,6 +8069,7 @@ export interface NamespaceKeys {
     | 'recipes.nameRequired'
     | 'recipes.newDraft'
     | 'recipes.newDraftFromVersion'
+    | 'recipes.newIngredientPrice'
     | 'recipes.noAllergens'
     | 'recipes.notFormulated'
     | 'recipes.notFoundBody'
@@ -8089,6 +8090,24 @@ export interface NamespaceKeys {
     | 'recipes.outputsExplainerTitle'
     | 'recipes.packagingHint'
     | 'recipes.packagingWasteHelp'
+    | 'recipes.pasteAdd'
+    | 'recipes.pasteCheckQuantity'
+    | 'recipes.pasteChoose'
+    | 'recipes.pasteChooseFor'
+    | 'recipes.pasteCreate'
+    | 'recipes.pasteCreateAndTick'
+    | 'recipes.pasteExample'
+    | 'recipes.pasteFound'
+    | 'recipes.pasteNone'
+    | 'recipes.pasteNotKnown'
+    | 'recipes.pasteQuantityOf'
+    | 'recipes.pasteRead'
+    | 'recipes.pasteReadAgain'
+    | 'recipes.pasteReading'
+    | 'recipes.pasteRecipe'
+    | 'recipes.pasteReplaces'
+    | 'recipes.pasteText'
+    | 'recipes.pasteTick'
     | 'recipes.pickerNoMatch'
     | 'recipes.pickerSearching'
     | 'recipes.portionsPerBatch'
@@ -8106,7 +8125,11 @@ export interface NamespaceKeys {
     | 'recipes.productionWasteHelp'
     | 'recipes.productionWastePercent'
     | 'recipes.publishChecksTitle'
+    | 'recipes.quantityKeep'
     | 'recipes.quantityProduced'
+    | 'recipes.quantityTooHigh'
+    | 'recipes.quantityTooLow'
+    | 'recipes.quantityUse'
     | 'recipes.quarantined'
     | 'recipes.quickAddAnyway'
     | 'recipes.quickAddCancel'
@@ -8223,6 +8246,9 @@ export interface NamespaceKeys {
     | 'recipes.stepRemoved'
     | 'recipes.stepsDescription'
     | 'recipes.stepsEmpty'
+    | 'recipes.stepsNotTranslated'
+    | 'recipes.stepsTranslate'
+    | 'recipes.stepsTranslating'
     | 'recipes.stillOffline'
     | 'recipes.subtitle'
     | 'recipes.summaryLines'
@@ -19344,6 +19370,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.nameRequired',
   'kitchen:recipes.newDraft',
   'kitchen:recipes.newDraftFromVersion',
+  'kitchen:recipes.newIngredientPrice',
   'kitchen:recipes.noAllergens',
   'kitchen:recipes.notFormulated',
   'kitchen:recipes.notFoundBody',
@@ -19364,6 +19391,24 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.outputsExplainerTitle',
   'kitchen:recipes.packagingHint',
   'kitchen:recipes.packagingWasteHelp',
+  'kitchen:recipes.pasteAdd',
+  'kitchen:recipes.pasteCheckQuantity',
+  'kitchen:recipes.pasteChoose',
+  'kitchen:recipes.pasteChooseFor',
+  'kitchen:recipes.pasteCreate',
+  'kitchen:recipes.pasteCreateAndTick',
+  'kitchen:recipes.pasteExample',
+  'kitchen:recipes.pasteFound',
+  'kitchen:recipes.pasteNone',
+  'kitchen:recipes.pasteNotKnown',
+  'kitchen:recipes.pasteQuantityOf',
+  'kitchen:recipes.pasteRead',
+  'kitchen:recipes.pasteReadAgain',
+  'kitchen:recipes.pasteReading',
+  'kitchen:recipes.pasteRecipe',
+  'kitchen:recipes.pasteReplaces',
+  'kitchen:recipes.pasteText',
+  'kitchen:recipes.pasteTick',
   'kitchen:recipes.pickerNoMatch',
   'kitchen:recipes.pickerSearching',
   'kitchen:recipes.portionsPerBatch',
@@ -19381,7 +19426,11 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.productionWasteHelp',
   'kitchen:recipes.productionWastePercent',
   'kitchen:recipes.publishChecksTitle',
+  'kitchen:recipes.quantityKeep',
   'kitchen:recipes.quantityProduced',
+  'kitchen:recipes.quantityTooHigh',
+  'kitchen:recipes.quantityTooLow',
+  'kitchen:recipes.quantityUse',
   'kitchen:recipes.quarantined',
   'kitchen:recipes.quickAddAnyway',
   'kitchen:recipes.quickAddCancel',
@@ -19498,6 +19547,9 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.stepRemoved',
   'kitchen:recipes.stepsDescription',
   'kitchen:recipes.stepsEmpty',
+  'kitchen:recipes.stepsNotTranslated',
+  'kitchen:recipes.stepsTranslate',
+  'kitchen:recipes.stepsTranslating',
   'kitchen:recipes.stillOffline',
   'kitchen:recipes.subtitle',
   'kitchen:recipes.summaryLines',

@@ -75,7 +75,7 @@ final readonly class SellingReadiness
         if ($offered === []) {
             $reasons[] = [
                 'code' => 'no_selling_place',
-                'detail' => 'This item is not offered anywhere. Tick Home shop, Business or Counter on Packs & prices.',
+                'detail' => 'This item is not offered anywhere. Tick Marketplace, Business or Counter on Packs & prices.',
                 'context' => [],
             ];
         }

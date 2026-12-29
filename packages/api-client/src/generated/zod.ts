@@ -619,6 +619,40 @@ export const zIngredientEnvelope = z.object({
     meta: zMeta
 });
 
+export const zRecipeTextReading = z.object({
+    available: z.boolean(),
+    lines: z.array(z.object({
+        source: z.string(),
+        name_en: z.string().nullable(),
+        name_ar: z.string().nullable(),
+        quantity: z.number().nullable(),
+        unit: z.enum([
+            'g',
+            'kg',
+            'ml',
+            'l',
+            'tsp',
+            'tbsp',
+            'cup',
+            'piece'
+        ]).nullable(),
+        ingredient_id: z.uuid().nullable()
+    }))
+});
+
+export const zRecipeStepTranslations = z.object({
+    available: z.boolean(),
+    texts: z.array(z.string().nullable())
+});
+
+export const zRecipeUsualShare = z.object({
+    ingredient_id: z.uuid(),
+    recipes: z.int(),
+    low: z.number(),
+    typical: z.number(),
+    high: z.number()
+});
+
 export const zRecipeAssistSuggestion = z.object({
     available: z.boolean(),
     name_ar: z.string().nullable(),
@@ -12733,6 +12767,18 @@ export const zDownloadRecipeImportTemplateHeaders = z.object({
  */
 export const zDownloadRecipeImportTemplateResponse = z.string();
 
+export const zListRecipeUsualSharesHeaders = z.object({
+    'X-Organisation-Id': zUuid
+});
+
+/**
+ * One entry per ingredient.
+ */
+export const zListRecipeUsualSharesResponse = z.object({
+    data: z.array(zRecipeUsualShare),
+    meta: zMeta.optional()
+});
+
 export const zListRecipeTechnicalSheetsHeaders = z.object({
     'X-Organisation-Id': zUuid,
     'Accept-Language': z.string().optional(),
@@ -16713,6 +16759,41 @@ export const zAssistRecipeHeaders = z.object({
  */
 export const zAssistRecipeResponse = z.object({
     data: zRecipeAssistSuggestion,
+    meta: zMeta.optional()
+});
+
+export const zReadRecipeTextBody = z.object({
+    text: z.string().min(1).max(8000)
+});
+
+export const zReadRecipeTextHeaders = z.object({
+    'X-Organisation-Id': zUuid
+});
+
+/**
+ * The lines found, in the order they appear.
+ */
+export const zReadRecipeTextResponse = z.object({
+    data: zRecipeTextReading,
+    meta: zMeta.optional()
+});
+
+export const zTranslateRecipeStepsBody = z.object({
+    steps: z.array(z.object({
+        to: z.enum(['en', 'ar']),
+        text: z.string().min(1).max(4000)
+    })).min(1).max(100)
+});
+
+export const zTranslateRecipeStepsHeaders = z.object({
+    'X-Organisation-Id': zUuid
+});
+
+/**
+ * The steps in the language asked for.
+ */
+export const zTranslateRecipeStepsResponse = z.object({
+    data: zRecipeStepTranslations,
     meta: zMeta.optional()
 });
 

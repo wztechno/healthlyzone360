@@ -9,6 +9,7 @@ import { PACKAGING_CATEGORY_CODE } from '@healthy360/api-client/contracts';
 import {
     Badge,
     Button,
+    Callout,
     DataTable,
     Icon,
     IconButton,
@@ -29,6 +30,7 @@ import { useIngredientWholeSetQuery } from '../../data/kitchen-admin-hooks.ts';
 import { focusField } from './field-focus.ts';
 import { displayName, formatMoney, humaniseCode, parseQuantity, unitShortKey } from './format.ts';
 import { useIngredientQuickAdd } from './ingredient-quick-add.tsx';
+import type { OddQuantity } from './usual-quantity.ts';
 
 /**
  * One row of a recipe's line table, as typed.
@@ -237,6 +239,12 @@ export interface RecipeLineTableProps {
      * reader is taken to that cell, so the reason has to be standing there too.
      */
     readonly quantityMessage?: ((row: LineDraft) => string | undefined) | undefined;
+    /** A quantity far from what the kitchen's recipes use: asked about in a strip under the row. */
+    readonly oddQuantity?: ((row: LineDraft) => OddQuantity | undefined) | undefined;
+    /** "Keep": the quantity is right, and is not asked about again. */
+    readonly onKeepQuantity?: ((row: LineDraft) => void) | undefined;
+    /** The reader left the row's quantity box, which is when it may be judged. */
+    readonly onQuantityDone?: ((key: string, quantity: string) => void) | undefined;
     /**
      * What the row's ingredient still owes the recipe — no allergens recorded, no price — said
      * under its designation in one short line. Fixed on the ingredient, not here, so the line is a
@@ -353,6 +361,9 @@ export function RecipeLineTable({
     totalKg,
     fieldError,
     quantityMessage,
+    oddQuantity,
+    onKeepQuantity,
+    onQuantityDone,
     ingredientIssue,
     onOpenIngredient,
     onShowIngredient,
@@ -546,6 +557,10 @@ export function RecipeLineTable({
         commit(latestRows.current.filter((row) => row.key !== key));
     };
 
+    /** "60.00 Kg" — a quantity as a sentence names it. */
+    const amount = (quantity: number, unit: MeasureUnit) =>
+        `${formatter.formatNumber(quantity, AMOUNT)} ${t(unitShortKey(unit))}`;
+
     const rowTestId = (row: LineDraft) => `${testID}-row-${row.key}`;
     const nameOf = (row: LineDraft): string => {
         const entry = row.ingredientId === null ? undefined : byId.get(String(row.ingredientId));
@@ -735,6 +750,9 @@ export function RecipeLineTable({
                             onChangeText={(next) => {
                                 patch(row.key, { quantity: next });
                             }}
+                            onDone={(text) => {
+                                onQuantityDone?.(row.key, text);
+                            }}
                         />
                         {/* `DataList` rows are a height floor, so the row grows to hold it. */}
                         {message === undefined ? null : (
@@ -764,7 +782,7 @@ export function RecipeLineTable({
             render: (row) => (
                 <View className="flex-row items-center gap-1.5">
                     <Text variant="mono" numberOfLines={1} testID={`${rowTestId(row)}-unit-price`}>
-                        {money(figures.get(row.key)?.unitCost ?? null, UNIT_COST)}
+                        {money(figures.get(row.key)?.unitCost ?? null, MONEY)}
                     </Text>
                     <PriceRise figure={figures.get(row.key)} testID={rowTestId(row)} />
                 </View>
@@ -885,6 +903,55 @@ export function RecipeLineTable({
                     rows={rows}
                     rowKey={(row) => row.key}
                     density="md"
+                    rowNote={(row) => {
+                        const odd = canManage ? oddQuantity?.(row) : undefined;
+                        const typed = parseQuantity(row.quantity);
+                        if (odd === undefined || typed === null) return null;
+                        const id = `${rowTestId(row)}-odd`;
+                        return (
+                            <View className="px-control-sm pb-snug">
+                                <Callout
+                                    testID={id}
+                                    role="status"
+                                    tone="warning"
+                                    title={t(
+                                        odd.direction === 'high'
+                                            ? 'kitchen:recipes.quantityTooHigh'
+                                            : 'kitchen:recipes.quantityTooLow',
+                                        { quantity: amount(typed, row.unit) },
+                                    )}
+                                    actions={
+                                        <>
+                                            <Button
+                                                testID={`${id}-use`}
+                                                size="sm"
+                                                variant="secondary"
+                                                label={t('kitchen:recipes.quantityUse', {
+                                                    quantity: amount(odd.suggested, row.unit),
+                                                })}
+                                                onPress={() => {
+                                                    patch(row.key, {
+                                                        quantity: String(odd.suggested),
+                                                    });
+                                                }}
+                                            />
+                                            <Button
+                                                testID={`${id}-keep`}
+                                                size="sm"
+                                                variant="quiet"
+                                                label={t('kitchen:recipes.quantityKeep', {
+                                                    quantity: amount(typed, row.unit),
+                                                })}
+                                                onPress={() => {
+                                                    onKeepQuantity?.(row);
+                                                }}
+                                            />
+                                        </>
+                                    }
+                                />
+                            </View>
+                        );
+                    }}
                     emptyState={
                         <View
                             testID={`${testID}-empty`}
@@ -981,12 +1048,9 @@ const COLUMN_WIDTH = {
 
 /** Two decimals, everywhere money or a weight is read on this table. */
 const MONEY: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-/**
- * A row's unit cost, to four. It is per the *line's* unit, so a line written in grams against a
- * per-kilogram price costs 0.0079 a gram — which two decimals would print as 0.01.
- */
-const UNIT_COST: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 4 };
 const LINE_TOTAL = MONEY;
+/** A quantity in a sentence: the four decimals the API keeps, and never fewer than two. */
+const AMOUNT: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 4 };
 
 /** The smallest rise worth a mark: under one percent is rounding, not news. */
 const RISE_FLOOR = 1;
@@ -1019,7 +1083,7 @@ function PriceRise({
             icon="arrowUp"
             label={t('kitchen:recipes.priceRise', { percent })}
             hoverText={t('kitchen:recipes.priceWas', {
-                price: formatMoney(formatter, was.amount, was.currency, UNIT_COST),
+                price: formatMoney(formatter, was.amount, was.currency, MONEY),
             })}
         />
     );
@@ -1036,6 +1100,8 @@ interface CellInputProps {
     readonly onChangeText: (next: string) => void;
     /** Enter, in this box. */
     readonly onSubmit?: (() => void) | undefined;
+    /** The cursor left this box, with what is in it. */
+    readonly onDone?: ((text: string) => void) | undefined;
     /** Said inside the frame, after the value — never part of it. */
     readonly unit?: string | undefined;
     readonly disabled: boolean;
@@ -1063,6 +1129,7 @@ function CellInput({
     label,
     onChangeText,
     onSubmit,
+    onDone,
     unit,
     disabled,
     placeholder,
@@ -1115,6 +1182,7 @@ function CellInput({
                 }}
                 onBlur={() => {
                     setFocused(false);
+                    onDone?.(typed ?? value);
                 }}
                 className={cellControlClass(align, mono)}
             />

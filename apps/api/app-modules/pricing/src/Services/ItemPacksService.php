@@ -255,7 +255,7 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
         ) {
             $name = $places['counter']['list']?->name_en;
 
-            throw $this->invalid('places.counter', 'The counter charges the Home shop price only while the order desk quotes from the Home shop\'s price list, and it quotes from '.($name === null ? 'no price list' : "\"{$name}\"").'. Change the desk\'s price list first.');
+            throw $this->invalid('places.counter', 'The counter charges the Marketplace price only while the order desk quotes from the Marketplace price list, and it quotes from '.($name === null ? 'no price list' : "\"{$name}\"").'. Change the desk\'s price list first.');
         }
 
         /** @var array<string, CatalogueItemVariant> $existing */
@@ -333,12 +333,12 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
 
             foreach (self::PRICED_PLACES as $place => $kind) {
                 if ($pack['prices'][$place] !== null && $places[$place] === null) {
-                    throw $this->invalid("packs.{$index}.prices.{$place}", 'This kitchen has no active '.($place === 'home' ? 'Home shop' : 'Business').' channel with a price list to price it on. Set one up under Price lists first.');
+                    throw $this->invalid("packs.{$index}.prices.{$place}", 'This kitchen has no active '.($place === 'home' ? 'Marketplace' : 'Business').' channel with a price list to price it on. Set one up under Price lists first.');
                 }
             }
 
             if ($sameList && $pack['prices']['home'] !== null && $pack['prices']['business'] !== null && $pack['prices']['home'] !== $pack['prices']['business']) {
-                throw $this->invalid("packs.{$index}.prices.business", 'Home shop and Business quote from the same price list, so one pack can only have one price on both.');
+                throw $this->invalid("packs.{$index}.prices.business", 'Marketplace and Business quote from the same price list, so one pack can only have one price on both.');
             }
 
             $plan[] = [
