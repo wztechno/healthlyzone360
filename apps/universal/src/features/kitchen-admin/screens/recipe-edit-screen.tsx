@@ -383,6 +383,9 @@ interface DetailsDraft {
     readonly shelfLifeDays: string;
 }
 
+/** How long the English name rests before the assistant starts by itself. */
+const ASSIST_DELAY_MS = 1000;
+
 const EMPTY_DETAILS: DetailsDraft = {
     name: { en: '', ar: '' },
     description: { en: '', ar: '' },
@@ -936,6 +939,18 @@ function RecipeEditor({
     const { online } = useOnlineStatus();
     const assist = useRecipeAssist();
     const [assistAnswer, setAssistAnswer] = useState<RecipeAssistSuggestion | null>(null);
+    /** The English name the assistant was last asked about, so one name is asked once. */
+    const assistedName = useRef<string | null>(null);
+    /** A recipe that already carries the name it was asked about. */
+    const [sameName, setSameName] = useState<{
+        readonly name: string;
+        readonly id: RecipeId;
+    } | null>(null);
+    /** Found without AI, so it holds with AI down too; a changed name lets go of it. */
+    const duplicate =
+        isCreating && sameName !== null && sameName.name === details.name.en.trim()
+            ? sameName
+            : null;
     const translate = useTranslateRecipeSteps();
     const [translated, setTranslated] = useState<StepTranslations>({});
     /** Paste a recipe: the window, and the text it was given. */
@@ -1664,6 +1679,7 @@ function RecipeEditor({
         !canManage ||
         stepFaults.length > 0 ||
         nameMissing ||
+        duplicate !== null ||
         categoryMissing ||
         yieldInvalid ||
         shelfLifeInvalid ||
@@ -1697,6 +1713,16 @@ function RecipeEditor({
                   },
               ]
             : []),
+        ...(duplicate === null
+            ? []
+            : [
+                  {
+                      key: 'duplicate',
+                      tab: 'description' as const,
+                      fieldId: 'kitchen-recipe-name-en',
+                      required: false,
+                  },
+              ]),
         ...(categoryMissing
             ? [
                   {
@@ -2494,6 +2520,101 @@ function RecipeEditor({
             (data === undefined ||
                 JSON.stringify({ ...details, ...RECIPE_OWN_FIELDS }) !==
                     JSON.stringify({ ...detailsFrom(data), ...RECIPE_OWN_FIELDS })));
+    /* ── the assistant's words ───────────────────────────────────────────────────────────────── */
+
+    const blank: LocalisedText = { en: '', ar: '' };
+    const listed = listingDescription ?? sellsAs?.listing?.description ?? blank;
+    const wordsNow = {
+        nameAr: details.name.ar,
+        category: details.category,
+        subcategory: details.recipeCategory,
+        description: sellsAs === undefined ? details.description : listed,
+    };
+    const held = heldByAssist(wordsNow, assistAnswer);
+    const canFile = filing !== undefined && !filing.fixed && !soldNow;
+    const fillWithAi = () => {
+        const name = details.name.en.trim();
+        assistedName.current = name;
+        const last = assistAnswer;
+        assist.mutate(
+            {
+                nameEn: name,
+                ingredients: lines.flatMap((row) => {
+                    const entry = libraryEntries.find(
+                        (candidate) => candidate.id === String(row.ingredientId),
+                    );
+                    return entry === undefined ? [] : [entry.name.en];
+                }),
+            },
+            {
+                onSuccess: (answer) => {
+                    // The recipe this very form made, before its lines were refused, is no duplicate.
+                    const match = answer.existingMatches.find(
+                        (entry) => entry.id !== halfCreated.current?.id,
+                    );
+                    setSameName(match === undefined ? null : { name, id: match.id });
+                    if (!answer.available) return;
+                    // One already sold keeps its category; the sub-category beneath it may be filled.
+                    const given =
+                        canFile || answer.category === details.category
+                            ? answer
+                            : { ...answer, category: null, subcategory: null };
+                    setAssistAnswer(given);
+                    // Over the form as it is now: the cook may have typed while it was working.
+                    setDetails((now) => {
+                        const next = applyRecipeAssist(
+                            {
+                                nameAr: now.name.ar,
+                                category: now.category,
+                                subcategory: now.recipeCategory,
+                                description: now.description,
+                            },
+                            given,
+                            last,
+                        );
+                        return {
+                            ...now,
+                            name: { ...now.name, ar: next.nameAr },
+                            category: next.category,
+                            recipeCategory: next.subcategory,
+                            ...(sellsAs === undefined && willSell
+                                ? { description: next.description }
+                                : {}),
+                        };
+                    });
+                    if (sellsAs !== undefined && sellsAs.listing !== null) {
+                        setListingDescription(
+                            (now) =>
+                                applyRecipeAssist(
+                                    { ...wordsNow, description: now ?? listed },
+                                    given,
+                                    last,
+                                ).description,
+                        );
+                    }
+                    markDirty('details');
+                },
+            },
+        );
+    };
+    const startAssist = useEffectEvent(() => {
+        if (editable) fillWithAi();
+    });
+    const englishName = details.name.en.trim();
+    /*
+     * On a new recipe the assistant starts by itself one second after typing stops in the English
+     * name, as on a new ingredient. The bar's button starts it at once.
+     */
+    useEffect(() => {
+        if (!isCreating || englishName.length < 2 || assistedName.current === englishName) return;
+        const timer = setTimeout(() => {
+            startAssist();
+        }, ASSIST_DELAY_MS);
+        return () => {
+            clearTimeout(timer);
+        };
+    }, [isCreating, englishName]);
+
     const draftAsked = useRef(false);
     const askForDraft = useEffectEvent(() => {
         openNewDraft();
@@ -2633,11 +2754,13 @@ function RecipeEditor({
                         ? t('kitchen:bilingual.englishShort', {
                               field: t('kitchen:recipes.kitchenNameLabel'),
                           })
-                        : entry.key === 'category'
-                          ? t('kitchen:fields.category')
-                          : entry.key === 'yield'
-                            ? t('kitchen:recipes.yieldQuantity')
-                            : t('kitchen:forms.expiryPeriod'),
+                        : entry.key === 'duplicate'
+                          ? t('kitchen:newIngredient.messages.trayDuplicate')
+                          : entry.key === 'category'
+                            ? t('kitchen:fields.category')
+                            : entry.key === 'yield'
+                              ? t('kitchen:recipes.yieldQuantity')
+                              : t('kitchen:forms.expiryPeriod'),
                 fieldId: entry.fieldId,
                 onPress: () => {
                     goTo(entry.tab, entry.fieldId);
@@ -2809,15 +2932,6 @@ function RecipeEditor({
 
     /* ── the assistant's words ───────────────────────────────────────────────────────────────── */
 
-    const blank: LocalisedText = { en: '', ar: '' };
-    const listed = listingDescription ?? sellsAs?.listing?.description ?? blank;
-    const wordsNow = {
-        nameAr: details.name.ar,
-        category: details.category,
-        description: sellsAs === undefined ? details.description : listed,
-    };
-    const held = heldByAssist(wordsNow, assistAnswer);
-    const canFile = filing !== undefined && !filing.fixed && !soldNow;
     /** The empty language of every step written in the other one. What is typed is never touched. */
     const translateSteps = () => {
         const asked = missingStepTexts(steps);
@@ -2854,61 +2968,6 @@ function RecipeEditor({
         });
     };
 
-    const fillWithAi = () => {
-        const last = assistAnswer;
-        assist.mutate(
-            {
-                nameEn: details.name.en.trim(),
-                ingredients: lines.flatMap((row) => {
-                    const entry = libraryEntries.find(
-                        (candidate) => candidate.id === String(row.ingredientId),
-                    );
-                    return entry === undefined ? [] : [entry.name.en];
-                }),
-            },
-            {
-                onSuccess: (answer) => {
-                    if (answer === null) return;
-                    const given = canFile ? answer : { ...answer, category: null };
-                    setAssistAnswer(given);
-                    // Over the form as it is now: the cook may have typed while it was working.
-                    setDetails((now) => {
-                        const next = applyRecipeAssist(
-                            {
-                                nameAr: now.name.ar,
-                                category: now.category,
-                                description: now.description,
-                            },
-                            given,
-                            last,
-                        );
-                        return {
-                            ...now,
-                            name: { ...now.name, ar: next.nameAr },
-                            category: next.category,
-                            // The sub-category's words belong to the category it was picked under.
-                            recipeCategory:
-                                next.category === now.category ? now.recipeCategory : '',
-                            ...(sellsAs === undefined && willSell
-                                ? { description: next.description }
-                                : {}),
-                        };
-                    });
-                    if (sellsAs !== undefined && sellsAs.listing !== null) {
-                        setListingDescription(
-                            (now) =>
-                                applyRecipeAssist(
-                                    { ...wordsNow, description: now ?? listed },
-                                    given,
-                                    last,
-                                ).description,
-                        );
-                    }
-                    markDirty('details');
-                },
-            },
-        );
-    };
     const aiMark = (field: keyof typeof held) =>
         held[field] ? <AiMark testID={`kitchen-recipe-ai-${field}`} /> : undefined;
 
@@ -3810,9 +3869,15 @@ function RecipeEditor({
                                             arabicAside={aiMark('nameAr')}
                                             {...(shows('name')
                                                 ? { englishError: t('kitchen:forms.required') }
-                                                : server.errorFor('name_en') === undefined
-                                                  ? {}
-                                                  : { englishError: server.errorFor('name_en') })}
+                                                : duplicate !== null
+                                                  ? {
+                                                        englishError: t(
+                                                            'kitchen:recipes.assistExistsField',
+                                                        ),
+                                                    }
+                                                  : server.errorFor('name_en') === undefined
+                                                    ? {}
+                                                    : { englishError: server.errorFor('name_en') })}
                                             {...(server.errorFor('name_ar') === undefined
                                                 ? {}
                                                 : { arabicError: server.errorFor('name_ar') })}
@@ -3825,23 +3890,36 @@ function RecipeEditor({
                                             <RecipeAssistBar
                                                 name={details.name.en}
                                                 state={
-                                                    assist.isPending
-                                                        ? 'working'
-                                                        : assist.isError || assist.data === null
-                                                          ? 'down'
-                                                          : assistAnswer === null
-                                                            ? 'idle'
-                                                            : 'done'
+                                                    duplicate !== null
+                                                        ? 'exists'
+                                                        : assist.isPending
+                                                          ? 'working'
+                                                          : assist.isError ||
+                                                              assist.data?.available === false
+                                                            ? 'down'
+                                                            : assistAnswer === null
+                                                              ? 'idle'
+                                                              : 'done'
                                                 }
                                                 held={held}
                                                 onFill={fillWithAi}
+                                                onOpen={() => {
+                                                    if (duplicate === null) return;
+                                                    guard.intercept(() => {
+                                                        router.push(
+                                                            `/kitchen/recipes/${String(duplicate.id)}` as never,
+                                                        );
+                                                    });
+                                                }}
                                                 onJump={(target) => {
                                                     focusField(
                                                         target === 'nameAr'
                                                             ? 'kitchen-recipe-name-ar'
                                                             : target === 'category'
                                                               ? 'kitchen-recipe-category'
-                                                              : 'kitchen-recipe-description-en',
+                                                              : target === 'subcategory'
+                                                                ? 'kitchen-recipe-subcategory'
+                                                                : 'kitchen-recipe-description-en',
                                                     );
                                                 }}
                                             />
@@ -3884,25 +3962,21 @@ function RecipeEditor({
                                                 </View>
                                             )}
                                             {/*
-                                             * Beside the category, for the ones that have a list; a dressing's
-                                             * one option is drawn chosen and fixed.
+                                             * Always beside the category: greyed out until one with a list is
+                                             * picked; a dressing's one option is drawn chosen and fixed.
                                              */}
-                                            {subcategories.length === 0 ? (
-                                                <View
-                                                    aria-hidden
-                                                    className="min-w-[240px] flex-1"
-                                                />
-                                            ) : (
+                                            {filing === undefined ? null : (
                                                 <View className="z-auto min-w-[240px] flex-1">
                                                     <Select
                                                         testID="kitchen-recipe-subcategory"
                                                         id="kitchen-recipe-subcategory"
                                                         label={t('kitchen:fields.subcategory')}
+                                                        labelAside={aiMark('subcategory')}
                                                         placeholder={t(
                                                             'kitchen:fields.subcategoryPlaceholder',
                                                         )}
                                                         disabled={
-                                                            !editable || fixedSubcategory !== null
+                                                            !editable || subcategories.length < 2
                                                         }
                                                         options={subcategories}
                                                         value={

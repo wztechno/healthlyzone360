@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11283 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11286 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -7949,8 +7949,11 @@ export interface NamespaceKeys {
     | 'recipes.archiveTitle'
     | 'recipes.archivedToast'
     | 'recipes.assistCheck'
+    | 'recipes.assistExistsDetail'
+    | 'recipes.assistExistsField'
+    | 'recipes.assistExistsOpen'
+    | 'recipes.assistExistsTitle'
     | 'recipes.assistNothing'
-    | 'recipes.assistPrices'
     | 'recipes.auto'
     | 'recipes.backOnTodayToast'
     | 'recipes.backToCurrentVersion'
@@ -19250,8 +19253,11 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:recipes.archiveTitle',
   'kitchen:recipes.archivedToast',
   'kitchen:recipes.assistCheck',
+  'kitchen:recipes.assistExistsDetail',
+  'kitchen:recipes.assistExistsField',
+  'kitchen:recipes.assistExistsOpen',
+  'kitchen:recipes.assistExistsTitle',
   'kitchen:recipes.assistNothing',
-  'kitchen:recipes.assistPrices',
   'kitchen:recipes.auto',
   'kitchen:recipes.backOnTodayToast',
   'kitchen:recipes.backToCurrentVersion',

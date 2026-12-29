@@ -52,8 +52,8 @@ export function categoryOptions(
  * Values are the `recipe_category` column's — snake case, matching `cooking_sauce`, which the
  * import already writes for every SC- row. Dressings have one, `salad_dressing` — the value the
  * import writes for every dressing — and it is drawn even so, beside the category, so a dressing is
- * filed the way a sauce is. The other kinds have no list, and an empty select would be a control
- * with nothing behind it.
+ * filed the way a sauce is. The other kinds have no list: the form still draws the field, greyed
+ * out, so it does not appear out of nowhere when a sauce is picked.
  */
 export function subcategoryOptions(
     kind: RecipeSellerKind | null,

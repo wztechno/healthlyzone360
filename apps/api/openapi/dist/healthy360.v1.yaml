@@ -17349,10 +17349,11 @@ paths:
       operationId: assistRecipe
       tags:
         - Recipes
-      summary: Suggest the Arabic name, category and description of a recipe from its English name
+      summary: Suggest the Arabic name, category, sub-category and description of a recipe from its English name
       description: |
         Requires `recipe.manage_organisation`. Writes nothing. Always 200: `available` is false when
-        the assistant did not answer, and a part it was unsure of is null.
+        the assistant did not answer, and a part it was unsure of is null. `existing_matches` is
+        found without the assistant.
       parameters:
         - $ref: '#/components/parameters/XOrganisationIdRequired'
       requestBody:
@@ -31087,14 +31088,39 @@ components:
       type: object
       required:
         - available
+        - existing_matches
         - name_ar
         - category
+        - subcategory
         - description_en
         - description_ar
       properties:
         available:
           type: boolean
-          description: False when the assistant did not answer; everything else is then null.
+          description: False when the assistant did not answer; its own fields are then null.
+        existing_matches:
+          description: The kitchen's active recipes already carrying this name, whatever its capitals and spacing.
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - name
+            properties:
+              id:
+                type: string
+              name:
+                type: object
+                required:
+                  - en
+                  - ar
+                properties:
+                  en:
+                    type: string
+                  ar:
+                    type: string
+                additionalProperties: false
+            additionalProperties: false
         name_ar:
           type:
             - string
@@ -31110,6 +31136,18 @@ components:
             - dressing
             - frozen_meal
             - dessert
+            - null
+        subcategory:
+          description: The `recipe_category` beneath a sauce or a dressing. Null under any other category.
+          type:
+            - string
+            - 'null'
+          enum:
+            - cold_sauce_dip
+            - cooking_sauce
+            - dessert_sauce
+            - marinade_prep
+            - salad_dressing
             - null
         description_en:
           type:

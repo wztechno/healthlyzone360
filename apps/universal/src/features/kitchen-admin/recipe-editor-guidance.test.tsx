@@ -1049,8 +1049,11 @@ describe('the recipe assistant', () => {
         const stored = { ...recipe(), name: { en: 'Mujaddara', ar: '' } };
         const { repositories } = await renderEditor({}, () => stored, {
             assistRecipe: async () => ({
+                available: true,
+                existingMatches: [],
                 nameAr: 'مجدرة',
                 category: 'meal',
+                subcategory: null,
                 descriptionEn: 'Lentils and burghul.',
                 descriptionAr: 'عدس وبرغل.',
             }),
@@ -1064,17 +1067,86 @@ describe('the recipe assistant', () => {
             ingredients: ['Burghul', 'Olive oil'],
         });
         expect(screen.getByTestId('kitchen-recipe-name-ar-input').props.value).toBe('مجدرة');
-        expect(screen.getByTestId('kitchen-recipe-assist-chip-prices')).toHaveTextContent(
-            /yours to set/,
-        );
+        expect(screen.queryByTestId('kitchen-recipe-assist-chip-prices')).toBeNull();
 
         // Typed over: it is the cook's now.
         await type('kitchen-recipe-name-ar-input', 'مجدّرة البيت');
         expect(screen.queryByTestId('kitchen-recipe-ai-nameAr')).toBeNull();
     });
 
+    it('starts by itself on a new recipe, files the sauce, and stops at a name already in use', async () => {
+        const other = recipe();
+        const answer = {
+            available: true,
+            existingMatches: [] as { id: typeof other.id; name: typeof other.name }[],
+            nameAr: 'صلصة السيزر',
+            category: 'sauce',
+            subcategory: 'cold_sauce_dip',
+            descriptionEn: null,
+            descriptionAr: null,
+        };
+        const { repositories } = await renderEditor(
+            {
+                recipe: 'new',
+                filing: { initial: null, fixed: false, canSell: true, onSale: false },
+            },
+            () => other,
+            {
+                nextReference: async () => 'RC-0008',
+                createRecipe: async () => other,
+                assistRecipe: async ({ nameEn }: { nameEn: string }) =>
+                    nameEn === 'Mujaddara'
+                        ? {
+                              ...answer,
+                              available: false,
+                              existingMatches: [{ id: other.id, name: other.name }],
+                          }
+                        : answer,
+            },
+        );
+        // Drawn before any category is picked, with nothing to pick yet.
+        await untilVisible('kitchen-recipe-subcategory');
+        expect(screen.getByTestId('kitchen-recipe-subcategory-trigger')).toBeDisabled();
+
+        // The name in use is found with the assistant down, and stops the save.
+        await type('kitchen-recipe-name-en-input', 'Mujaddara');
+        await waitFor(
+            () => {
+                expect(screen.getByTestId('kitchen-recipe-assist')).toHaveTextContent(
+                    /already in your recipes/,
+                );
+            },
+            { timeout: 4000 },
+        );
+        expect(screen.getByTestId('kitchen-recipe-assist-open')).toBeTruthy();
+        await press('kitchen-recipe-editor-screen-save');
+        expect(repositories.kitchenAdmin.createRecipe).not.toHaveBeenCalled();
+
+        // Another name lets go of it, and the answer files the recipe.
+        await type('kitchen-recipe-name-en-input', 'Caesar sauce');
+        expect(screen.queryByTestId('kitchen-recipe-assist-open')).toBeNull();
+        await waitFor(
+            () => {
+                expect(screen.getByTestId('kitchen-recipe-ai-subcategory')).toBeTruthy();
+            },
+            { timeout: 4000 },
+        );
+        expect(screen.getByTestId('kitchen-recipe-subcategory')).toHaveTextContent(/Cold sauce/);
+        expect(screen.getByTestId('kitchen-recipe-subcategory-trigger')).not.toBeDisabled();
+    });
+
     it('says so when it is not answering, and changes nothing', async () => {
-        await renderEditor({}, () => recipe(), { assistRecipe: async () => null });
+        await renderEditor({}, () => recipe(), {
+            assistRecipe: async () => ({
+                available: false,
+                existingMatches: [],
+                nameAr: null,
+                category: null,
+                subcategory: null,
+                descriptionEn: null,
+                descriptionAr: null,
+            }),
+        });
         await untilVisible('kitchen-recipe-assist-fill');
         await press('kitchen-recipe-assist-fill');
         await waitFor(() => {

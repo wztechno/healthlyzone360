@@ -1148,8 +1148,14 @@ export interface RecipeAssistRequest {
 
 /** What the assistant wrote for a recipe; `null` where it was unsure. Never a price. */
 export interface RecipeAssistSuggestion {
+    /** False when the assistant did not answer; `existingMatches` still holds. */
+    readonly available: boolean;
+    /** The kitchen's own recipes already carrying the name. */
+    readonly existingMatches: readonly { readonly id: RecipeId; readonly name: LocalisedText }[];
     readonly nameAr: string | null;
     readonly category: RecipeSellerKind | null;
+    /** The `recipeCategory` value beneath a sauce or a dressing. */
+    readonly subcategory: string | null;
     readonly descriptionEn: string | null;
     readonly descriptionAr: string | null;
 }
@@ -2654,8 +2660,8 @@ export interface KitchenAdminRepository {
     ): Promise<IngredientAdmin>;
     searchNutritionReferences(query: string): Promise<readonly NutritionReferenceCandidate[]>;
     assistIngredient(nameEn: string): Promise<IngredientAssistSuggestion>;
-    /** The words of a recipe from its English name. Writes nothing; `null` when it did not answer. */
-    assistRecipe(request: RecipeAssistRequest): Promise<RecipeAssistSuggestion | null>;
+    /** The words of a recipe from its English name, and the recipes already named so. Writes nothing. */
+    assistRecipe(request: RecipeAssistRequest): Promise<RecipeAssistSuggestion>;
     /** The ingredient lines in a pasted recipe. Writes nothing; `null` when it did not answer. */
     readRecipeText(text: string): Promise<readonly RecipeTextLine[] | null>;
     /**

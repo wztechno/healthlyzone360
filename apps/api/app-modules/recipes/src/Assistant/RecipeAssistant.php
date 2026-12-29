@@ -26,6 +26,12 @@ final class RecipeAssistant implements Agent, HasStructuredOutput
 {
     use Promptable;
 
+    /** The `recipe_category` values the form offers beneath a category; the others have none. */
+    public const array SUBCATEGORIES = [
+        'sauce' => ['cold_sauce_dip', 'cooking_sauce', 'dessert_sauce', 'marinade_prep'],
+        'dressing' => ['salad_dressing'],
+    ];
+
     /** @param  list<string>  $ingredients  what is already on the recipe, by English name */
     public function __construct(private readonly array $ingredients = []) {}
 
@@ -42,6 +48,7 @@ final class RecipeAssistant implements Agent, HasStructuredOutput
             '',
             'name_ar: the Arabic name a Lebanese menu would use for this dish, in Arabic script. Null if you are unsure.',
             'category: "meal" for a cooked main dish, salad, soup or breakfast; "dessert" for anything sweet served as a dish; "sauce" for sauces, dips and marinades; "dressing" for salad dressings; "frozen_meal" only when the name says it is sold frozen. Null when the name does not say what it is.',
+            'subcategory: only under two categories. For "sauce": "cold_sauce_dip" for one served cold or as a dip, "cooking_sauce" for one food is cooked in or served hot with, "dessert_sauce" for a sweet one, "marinade_prep" for a marinade. For "dressing": "salad_dressing". Null for every other category, or when you are unsure.',
             'description_en / description_ar: one plain sentence of at most 160 characters a customer reads: what it is and how it is served. The two say the same thing. When INGREDIENTS are listed name only those; when none are listed name only what the dish cannot be made without. No health, diet, allergen, origin or price claims, and no superlatives. Null when you do not know the dish.',
             '',
             'INGREDIENTS:',
@@ -54,6 +61,7 @@ final class RecipeAssistant implements Agent, HasStructuredOutput
         return [
             'name_ar' => $schema->string()->nullable()->required(),
             'category' => $schema->string()->enum([...RecipeUsageRegistry::KINDS, null])->nullable()->required(),
+            'subcategory' => $schema->string()->enum([...array_merge(...array_values(self::SUBCATEGORIES)), null])->nullable()->required(),
             'description_en' => $schema->string()->nullable()->required(),
             'description_ar' => $schema->string()->nullable()->required(),
         ];
