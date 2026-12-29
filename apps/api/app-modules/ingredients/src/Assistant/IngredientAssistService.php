@@ -193,9 +193,11 @@ final readonly class IngredientAssistService
      * Food rows this kitchen sees in its ingredient list: platform and own, not packaging, not
      * archived, and not a platform row the kitchen has forked (the fork stands in for it).
      *
+     * Also what a pasted recipe is matched against.
+     *
      * @return Builder<Ingredient>
      */
-    private function visible(): Builder
+    public function visible(): Builder
     {
         $organisationId = $this->context->organisationId();
 

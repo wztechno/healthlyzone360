@@ -368,10 +368,13 @@ use Healthy360\Recipes\Http\Controllers\RecipePackagingReplaceController;
 use Healthy360\Recipes\Http\Controllers\RecipeRollupPreviewController;
 use Healthy360\Recipes\Http\Controllers\RecipeShowController;
 use Healthy360\Recipes\Http\Controllers\RecipeStepReplaceController;
+use Healthy360\Recipes\Http\Controllers\RecipeStepTranslateController;
 use Healthy360\Recipes\Http\Controllers\RecipeStoreController;
 use Healthy360\Recipes\Http\Controllers\RecipeTechnicalSheetController;
 use Healthy360\Recipes\Http\Controllers\RecipeTechnicalSheetsController;
+use Healthy360\Recipes\Http\Controllers\RecipeTextReadController;
 use Healthy360\Recipes\Http\Controllers\RecipeUpdateController;
+use Healthy360\Recipes\Http\Controllers\RecipeUsualShareIndexController;
 use Healthy360\Recipes\Http\Controllers\RecipeVersionAllergenIndexController;
 use Healthy360\Recipes\Http\Controllers\RecipeVersionIndexController;
 use Healthy360\Recipes\Http\Controllers\RecipeVersionPublishController;
@@ -1209,6 +1212,7 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
                 Route::get('/recipes/import-template', RecipeExportController::class)
                     ->defaults('template', true)->name('catalogue.recipes.import-template');
                 Route::get('/recipes/technical-sheets', RecipeTechnicalSheetsController::class)->name('catalogue.recipes.technical-sheets');
+                Route::get('/recipes/usual-shares', RecipeUsualShareIndexController::class)->name('catalogue.recipes.usual-shares');
                 Route::get('/recipes/{recipe}', RecipeShowController::class)->name('catalogue.recipes.show');
                 Route::get('/recipes/{recipe}/versions', RecipeVersionIndexController::class)->name('catalogue.recipes.versions.index');
                 Route::get('/recipes/{recipe}/versions/{version}', RecipeVersionShowController::class)->name('catalogue.recipes.versions.show');
@@ -1227,6 +1231,11 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
                 // The words of a new recipe, from its English name. Writes nothing.
                 Route::post('/recipes/assist', RecipeAssistController::class)
                     ->middleware('throttle:ingredient-assist')->name('catalogue.recipes.assist');
+                // A pasted recipe's ingredients, and the steps' missing language. Neither writes.
+                Route::post('/recipes/read-text', RecipeTextReadController::class)
+                    ->middleware('throttle:ingredient-assist')->name('catalogue.recipes.read-text');
+                Route::post('/recipes/translate-steps', RecipeStepTranslateController::class)
+                    ->middleware('throttle:ingredient-assist')->name('catalogue.recipes.translate-steps');
                 Route::post('/recipes/imports', RecipeImportController::class)
                     ->middleware('throttle:catalogue-import')->name('catalogue.recipes.imports.store');
 
