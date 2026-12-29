@@ -344,7 +344,7 @@ describe('dish margins', () => {
         // A dish with no pack keeps one row, and its pack is a dash.
         expect(screen.getByTestId('kitchen-dish-pack-margin-2')).toHaveTextContent('—');
         expect(screen.getByTestId('kitchen-dish-pack-margin-3')).toHaveTextContent('b2b');
-        expect(screen.getAllByText('Home shop').length).toBe(2);
+        expect(screen.getAllByText('Marketplace').length).toBe(2);
         expect(screen.getByText('Business')).toBeTruthy();
 
         expect(screen.getByText('Withheld: packaging not known')).toBeTruthy();
