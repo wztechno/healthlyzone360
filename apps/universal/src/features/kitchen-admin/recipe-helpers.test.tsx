@@ -457,7 +457,7 @@ describe('paste a recipe', () => {
 
     it('says when it is reading, and when there is nothing in the text', async () => {
         let answer: (lines: readonly RecipeTextLine[]) => void = () => undefined;
-        await openEditor({
+        const { repositories } = await openEditor({
             readRecipeText: () =>
                 new Promise((resolve) => {
                     answer = resolve;
@@ -466,6 +466,8 @@ describe('paste a recipe', () => {
         await paste('Hello');
         await waitFor(() => {
             expect(screen.getByTestId(`${PASTE}-status`)).toHaveTextContent(/Reading/);
+            // The bar can show a moment before the request itself has started.
+            expect(repositories.kitchenAdmin.readRecipeText).toHaveBeenCalled();
         });
         await act(async () => {
             answer([]);
@@ -581,5 +583,50 @@ describe('a quantity that looks wrong', () => {
         });
         expect(quantities()).toEqual(['9000', '60000']);
         expect(screen.queryByTestId(/-odd$/)).toBeNull();
+    });
+});
+
+describe('prices on the recipe', () => {
+    it('are read to the cent, however finely the server costs them', async () => {
+        const money = (amount: number) => ({ amount, currency: 'USD' as const });
+        await openEditor({
+            previewRecipeRollup: async () => ({
+                ...NO_PREVIEW,
+                computedCost: {
+                    currency: 'USD',
+                    production: {
+                        total: money(1234.5678),
+                        costPerYieldUnit: null,
+                        costPerYieldUnitWithWaste: null,
+                        costPerPiece: null,
+                        costPerPieceWithWaste: null,
+                        wastePercent: 0,
+                        uncostedLineNumbers: [],
+                        isComplete: true,
+                        lines: [MILK, STARCH].map((source, index) => ({
+                            lineNumber: index + 1,
+                            ingredientId: source.id,
+                            unitCost: money(1.2345),
+                            lineCost: money(617.2839),
+                        })),
+                    },
+                    packaging: {
+                        total: null,
+                        costPerYieldUnit: null,
+                        costPerYieldUnitWithWaste: null,
+                        wastePercent: 0,
+                        uncostedLineNumbers: [],
+                        isComplete: true,
+                        lines: [],
+                    },
+                    totalCostPerYieldUnit: null,
+                    packages: [],
+                    packs: [],
+                },
+            }),
+        });
+        await waitFor(() => {
+            expect(screen.getByTestId(`${TABLE}-row-line-0-unit-price`)).toHaveTextContent('$1.23');
+        });
     });
 });

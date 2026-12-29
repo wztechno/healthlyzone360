@@ -782,7 +782,7 @@ export function RecipeLineTable({
             render: (row) => (
                 <View className="flex-row items-center gap-1.5">
                     <Text variant="mono" numberOfLines={1} testID={`${rowTestId(row)}-unit-price`}>
-                        {money(figures.get(row.key)?.unitCost ?? null, UNIT_COST)}
+                        {money(figures.get(row.key)?.unitCost ?? null, MONEY)}
                     </Text>
                     <PriceRise figure={figures.get(row.key)} testID={rowTestId(row)} />
                 </View>
@@ -1048,11 +1048,6 @@ const COLUMN_WIDTH = {
 
 /** Two decimals, everywhere money or a weight is read on this table. */
 const MONEY: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-/**
- * A row's unit cost, to four. It is per the *line's* unit, so a line written in grams against a
- * per-kilogram price costs 0.0079 a gram — which two decimals would print as 0.01.
- */
-const UNIT_COST: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 4 };
 const LINE_TOTAL = MONEY;
 /** A quantity in a sentence: the four decimals the API keeps, and never fewer than two. */
 const AMOUNT: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 4 };
@@ -1088,7 +1083,7 @@ function PriceRise({
             icon="arrowUp"
             label={t('kitchen:recipes.priceRise', { percent })}
             hoverText={t('kitchen:recipes.priceWas', {
-                price: formatMoney(formatter, was.amount, was.currency, UNIT_COST),
+                price: formatMoney(formatter, was.amount, was.currency, MONEY),
             })}
         />
     );

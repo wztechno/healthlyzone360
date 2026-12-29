@@ -10,7 +10,7 @@ import { displayName, formatMoney, unitShortKey } from './format.ts';
 import { TYPED_NUTRIENTS } from './nutrition-typed.ts';
 import { NUTRIENT_UNIT_KEYS } from './nutrition-typed-fields.tsx';
 
-const UNIT_COST = { minimumFractionDigits: 2, maximumFractionDigits: 4 } as const;
+const MONEY = { minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
 
 /**
  * An ingredient's facts, opened from its name on a recipe line (board PO-12): what it costs and
@@ -41,7 +41,7 @@ export function IngredientFactsDialog({
     const classes = useAllergenClassesQuery();
     const none = t('kitchen:list.noValue');
     const money = (amount: CostAmount) =>
-        formatMoney(formatter, amount.amount, amount.currency, UNIT_COST);
+        formatMoney(formatter, amount.amount, amount.currency, MONEY);
     const amounts = new Map(
         (ingredient.per100g?.amounts ?? []).map((entry) => [String(entry.nutrientId), entry.value]),
     );
