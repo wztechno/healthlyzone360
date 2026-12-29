@@ -1154,6 +1154,32 @@ export interface RecipeAssistSuggestion {
     readonly descriptionAr: string | null;
 }
 
+/** A line read out of a pasted recipe, for the cook to check. `null` where the text did not say. */
+export interface RecipeTextLine {
+    /** The words of the text it was read from. */
+    readonly source: string;
+    readonly name: { readonly en: string | null; readonly ar: string | null };
+    readonly quantity: number | null;
+    readonly unit: MeasureUnit | null;
+    /** The kitchen's own ingredient, when it has one by that name. */
+    readonly ingredientId: IngredientId | null;
+}
+
+/** A cooking step's text and the language it is missing. */
+export interface RecipeStepToTranslate {
+    readonly to: 'en' | 'ar';
+    readonly text: string;
+}
+
+/** What share of a batch's weight an ingredient is in the kitchen's published recipes (0–1). */
+export interface RecipeUsualShare {
+    readonly ingredientId: IngredientId;
+    readonly recipes: number;
+    readonly low: number;
+    readonly typical: number;
+    readonly high: number;
+}
+
 export function isRecipeKind(value: unknown): value is RecipeKind {
     return typeof value === 'string' && (RECIPE_KINDS as readonly string[]).includes(value);
 }
@@ -2630,6 +2656,17 @@ export interface KitchenAdminRepository {
     assistIngredient(nameEn: string): Promise<IngredientAssistSuggestion>;
     /** The words of a recipe from its English name. Writes nothing; `null` when it did not answer. */
     assistRecipe(request: RecipeAssistRequest): Promise<RecipeAssistSuggestion | null>;
+    /** The ingredient lines in a pasted recipe. Writes nothing; `null` when it did not answer. */
+    readRecipeText(text: string): Promise<readonly RecipeTextLine[] | null>;
+    /**
+     * Each step in the language it is missing, in the order sent; `null` for one it could not
+     * write, and for the whole when it did not answer. Writes nothing.
+     */
+    translateRecipeSteps(
+        steps: readonly RecipeStepToTranslate[],
+    ): Promise<readonly (string | null)[] | null>;
+    /** What share of a batch each ingredient usually is, over the published recipes. */
+    listRecipeUsualShares(): Promise<readonly RecipeUsualShare[]>;
     /** The assistant's diets for a saved ingredient. Writes nothing; `null` when it did not answer. */
     assistIngredientDiets(ingredientId: IngredientId): Promise<readonly IngredientDiet[] | null>;
     confirmIngredientAllergens(
