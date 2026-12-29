@@ -13,6 +13,7 @@ import {
     columnFigures,
     ColumnPicker,
     ConflictDialog,
+    Dialog,
     DataTable,
     DatePicker,
     DensityProvider,
@@ -1296,6 +1297,7 @@ function FeedbackSection() {
     const toast = useToast();
     const [leaving, setLeaving] = useState<'plain' | 'keepable' | null>(null);
     const [conflict, setConflict] = useState(false);
+    const [panes, setPanes] = useState(false);
     const [removed, setRemoved] = useState(true);
     const guard = {
         isPrompting: leaving !== null,
@@ -1399,6 +1401,43 @@ function FeedbackSection() {
                         }}
                     />
                 )}
+            </Sample>
+
+            <Sample title="Two panes" note="Dialog, size xwide: 1000px (Paste a recipe)">
+                <Button
+                    testID="components-showcase-panes-open"
+                    variant="secondary"
+                    size="sm"
+                    label="Open two panes"
+                    onPress={() => {
+                        setPanes(true);
+                    }}
+                />
+                <Dialog
+                    look="card"
+                    size="xwide"
+                    testID="components-showcase-panes"
+                    open={panes}
+                    onClose={() => {
+                        setPanes(false);
+                    }}
+                    title="Two panes"
+                    actions={
+                        <Button
+                            testID="components-showcase-panes-close"
+                            variant="quiet"
+                            label="Close"
+                            onPress={() => {
+                                setPanes(false);
+                            }}
+                        />
+                    }
+                >
+                    <Inline space="md">
+                        <Text>What was given</Text>
+                        <Text>What was read</Text>
+                    </Inline>
+                </Dialog>
             </Sample>
 
             <Sample

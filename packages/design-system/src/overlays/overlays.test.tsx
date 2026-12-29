@@ -133,6 +133,15 @@ describe('Dialog', () => {
         expect(backdrop.props.focusable).toBe(false);
     });
 
+    it('gives two panes side by side the widest card', async () => {
+        await renderWithI18n(
+            <Dialog testID="panes" open onClose={jest.fn()} title="Paste" size="xwide">
+                <Text>Body</Text>
+            </Dialog>,
+        );
+        expect(JSON.stringify(screen.toJSON())).toContain('max-w-[1000px]');
+    });
+
     it('renders its actions', async () => {
         await renderWithI18n(
             <Dialog
