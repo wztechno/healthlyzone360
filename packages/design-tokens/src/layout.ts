@@ -77,7 +77,7 @@ export const focusRing = {
     offset: 2,
 } as const;
 
-export const BREAKPOINT_NAMES = ['xs', 'sm', 'md', 'lg', 'xl'] as const;
+export const BREAKPOINT_NAMES = ['xs', 'sm', 'md', 'lg', 'xl', '2xl'] as const;
 export type BreakpointName = (typeof BREAKPOINT_NAMES)[number];
 
 /** Mobile-first minimum widths in dp. `xs` is 0: it is the default, not a media query. */
@@ -87,6 +87,8 @@ export const breakpoints: Readonly<Record<BreakpointName, number>> = {
     md: 768,
     lg: 1024,
     xl: 1280,
+    /** A large monitor: the shop's page widens and is drawn bigger. */
+    '2xl': 1600,
 };
 
 export const zIndex = {

@@ -106,7 +106,7 @@ export function ForBusinessScreen() {
                 >
                     {t(`${B}.endTitle`)}
                 </RNText>
-                <View className="flex-row flex-wrap items-center gap-3 lg:ms-auto">
+                <View className="max-w-full flex-row flex-wrap items-center gap-3 lg:ms-auto">
                     <Pressable
                         testID="for-business-sign-in"
                         role="link"
@@ -177,9 +177,11 @@ function ApplyButton({
             role="button"
             accessibilityRole="button"
             onPress={onPress}
-            className="h-14 flex-row items-center gap-2.5 self-start rounded-[18px] bg-stage-green px-6 transition duration-normal ease-standard hover:-translate-y-0.5 active:opacity-85"
+            className="min-h-14 max-w-full flex-row items-center gap-2.5 self-start rounded-[18px] bg-stage-green px-6 py-2 transition duration-normal ease-standard hover:-translate-y-0.5 active:opacity-85"
         >
-            <RNText className="text-base font-bold text-surface-canopy">{t(`${B}.apply`)}</RNText>
+            <RNText className="shrink text-base font-bold text-surface-canopy">
+                {t(`${B}.apply`)}
+            </RNText>
             <Icon name="arrowForward" size="md" className="text-surface-canopy" />
         </Pressable>
     );

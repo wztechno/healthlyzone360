@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Text as RNText, ScrollView, View } from 'react-native';
 
 import { ThemeToggle } from '../shell/theme-toggle.tsx';
+import { useShopScale } from '../shell/use-shop-scale.ts';
 import { AuthStage } from './auth-stage';
 import { BackPill } from './back-pill.tsx';
 
@@ -24,6 +25,7 @@ export function AuthFrame({ children }: { readonly children: ReactNode }) {
     const { t } = useTranslation();
     const router = useRouter();
     const { atLeast } = useBreakpoint();
+    useShopScale();
     const toShop = () => {
         router.dismissTo('/discover' as never);
     };

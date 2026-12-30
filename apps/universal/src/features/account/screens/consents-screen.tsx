@@ -5,6 +5,7 @@ import { useFormatter } from '@healthy360/i18n';
 import { useTranslation } from 'react-i18next';
 import { Text as RNText, View } from 'react-native';
 
+import { LegalLink } from '../../legal/legal-links.tsx';
 import { toFailure, useConsentsQuery, useSetConsentMutation } from '../../../data/account-hooks.ts';
 import { useReturnTo } from '../../../navigation/use-return-to.ts';
 import { AuthCheck, AuthError } from '../../../ui/auth-form.tsx';
@@ -23,7 +24,7 @@ import {
     consentStatus,
     listableConsents,
 } from '../consents.ts';
-import { useConsentLabel } from '../consent-labels.ts';
+import { consentLegalPage, useConsentLabel } from '../consent-labels.ts';
 
 /**
  * `/customer/account/consents` — what a person has agreed to, in the words they agreed to, drawn as
@@ -115,6 +116,7 @@ export function ConsentsScreen({ returnTo }: ConsentsScreenProps) {
         const status = consentStatus(consent);
         const testID = `consent-${consent.definition.key}`;
         const required = consent.definition.required;
+        const legal = consentLegalPage(consent.definition.key);
         // Optional consents are never gated on the age confirmation: withdrawing marketing email
         // has nothing to do with how old somebody is, and blocking it would be coercive.
         const gated = required && !confirmed;
@@ -184,6 +186,13 @@ export function ConsentsScreen({ returnTo }: ConsentsScreenProps) {
                         </RNText>
                     )}
                 </View>
+                {legal === null ? null : (
+                    <LegalLink
+                        slug={legal}
+                        label={t('marketplace:legal.read')}
+                        testID={`${testID}-read`}
+                    />
+                )}
                 <ExtraChip
                     testID={`${testID}-status`}
                     tone={STATUS_TONE[status]}

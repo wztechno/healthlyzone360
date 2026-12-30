@@ -85,7 +85,7 @@ describe('breakpoints', () => {
         for (let index = 1; index < values.length; index += 1) {
             expect(values[index]!).toBeGreaterThan(values[index - 1]!);
         }
-        expect(values).toEqual([0, 480, 768, 1024, 1280]);
+        expect(values).toEqual([0, 480, 768, 1024, 1280, 1600]);
     });
 });
 

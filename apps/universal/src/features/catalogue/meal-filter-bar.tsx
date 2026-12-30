@@ -204,7 +204,7 @@ export function CategoryTabs({
                                 'flex-row items-center border-2 transition duration-normal ease-standard hover:-translate-y-0.5',
                                 phone
                                     ? 'h-[60px] gap-2 rounded-[18px] pe-3.5 ps-1.5'
-                                    : 'h-[84px] min-w-[180px] flex-1 gap-3 rounded-[20px] pe-3.5 ps-2.5',
+                                    : 'h-[84px] min-w-[200px] flex-1 gap-3 rounded-[20px] pe-3.5 ps-2.5',
                                 TINT_FILL[tint],
                                 on ? TINT_BORDER[tint] : 'border-transparent',
                             )}
@@ -870,17 +870,23 @@ export function MealFilterBar({
                     <View className="z-auto ms-1">{sortMenu}</View>
                 </>
             ) : (
-                <>
+                // One row under the search on a tablet, and the whole bar on a phone.
+                <View
+                    className={cx(
+                        'z-auto flex-row items-center',
+                        phone ? 'min-w-0 flex-1' : 'w-full',
+                    )}
+                >
                     <ScrollView
                         horizontal
                         showsHorizontalScrollIndicator={false}
-                        className={phone ? 'min-w-0 flex-1' : 'w-full'}
+                        className="min-w-0 flex-1"
                         contentContainerClassName="flex-row items-center gap-1"
                     >
                         {menus}
                     </ScrollView>
-                    <View className={cx('z-auto', phone ? 'ms-1' : 'self-start')}>{sortMenu}</View>
-                </>
+                    <View className="z-auto ms-1">{sortMenu}</View>
+                </View>
             )}
         </View>
     );

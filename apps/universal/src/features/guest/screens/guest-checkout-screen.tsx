@@ -14,6 +14,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text as RNText, View } from 'react-native';
 
+import { LegalLinks } from '../../legal/legal-links.tsx';
 import { useCartQuery, useCheckoutPreviewQuery } from '../../../data/commerce-hooks.ts';
 import {
     toFailure,
@@ -792,6 +793,7 @@ export function GuestCheckoutScreen() {
                         {t('guest:review.unverified')}
                     </RNText>
                 )}
+                <LegalLinks testID={`${TEST_ID}-legal`} />
             </View>
         </CheckoutCard>
     );

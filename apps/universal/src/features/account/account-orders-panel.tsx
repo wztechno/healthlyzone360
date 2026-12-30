@@ -191,7 +191,7 @@ function OrderRow({ order }: { readonly order: PlacedOrder }) {
 
             <RNText
                 testID={`${testID}-total`}
-                className="w-20 font-display text-lg font-bold tabular-nums text-content-primary text-end"
+                className="w-28 font-display text-lg font-bold tabular-nums text-content-primary text-end"
             >
                 {formatMoney(formatter, order.total)}
             </RNText>

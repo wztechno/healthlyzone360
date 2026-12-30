@@ -103,6 +103,15 @@ function nameOf(names: Intl.DisplayNames | null, code: string): string {
     }
 }
 
+/**
+ * Arabic writes the dollar as "US$". On a right-to-left line the `$` has no direction of its own, so
+ * it was drawn on the far side of the letters: "$US". A left-to-right mark after it (invisible) keeps
+ * the sign in one piece.
+ */
+function keepCurrencySignTogether(text: string): string {
+    return text.startsWith('\u200f') ? text.replace(/([A-Z]+[$£€¥])/u, '$1\u200e') : text;
+}
+
 export function createFormatter(options: FormatterOptions): Formatter {
     const numberingSystem = options.numberingSystem ?? DEFAULT_NUMBERING_SYSTEM;
     const resolvedLocale = withNumberingSystem(options.locale, numberingSystem);
@@ -128,11 +137,13 @@ export function createFormatter(options: FormatterOptions): Formatter {
                     'formatCurrency needs a currency code, either per call or as a formatter default.',
                 );
             }
-            return new Intl.NumberFormat(resolvedLocale, {
-                style: 'currency',
-                currency: code,
-                ...numberOptions,
-            }).format(value);
+            return keepCurrencySignTogether(
+                new Intl.NumberFormat(resolvedLocale, {
+                    style: 'currency',
+                    currency: code,
+                    ...numberOptions,
+                }).format(value),
+            );
         },
 
         formatDate(value, dateOptions) {

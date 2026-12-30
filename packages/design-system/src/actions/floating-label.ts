@@ -1,3 +1,5 @@
+import { layoutScale } from '../hooks/layout-scale.ts';
+
 /**
  * The hover label an icon-only control shows on the web, drawn on `document.body`.
  *
@@ -63,8 +65,17 @@ export function showFloatingLabel(
     options: FloatingLabelOptions = {},
 ): FloatingLabel | null {
     if (typeof document === 'undefined' || typeof window === 'undefined') return null;
-    const rect = (target as Measurable | null)?.getBoundingClientRect?.();
-    if (rect === undefined) return null;
+    const box = (target as Measurable | null)?.getBoundingClientRect?.();
+    if (box === undefined) return null;
+    const scale = layoutScale();
+    const rect = {
+        top: box.top / scale,
+        bottom: box.bottom / scale,
+        left: box.left / scale,
+        right: box.right / scale,
+        width: box.width / scale,
+        height: box.height / scale,
+    };
 
     const label = document.createElement('div');
     label.textContent = text;
@@ -107,8 +118,8 @@ export function showFloatingLabel(
         top = above >= EDGE ? above : rect.bottom + POINTER_CLEAR;
         left = rect.left + rect.width / 2 - width / 2;
     }
-    top = Math.max(EDGE, Math.min(top, window.innerHeight - height - EDGE));
-    left = Math.max(EDGE, Math.min(left, window.innerWidth - width - EDGE));
+    top = Math.max(EDGE, Math.min(top, window.innerHeight / scale - height - EDGE));
+    left = Math.max(EDGE, Math.min(left, window.innerWidth / scale - width - EDGE));
     label.style.top = `${String(Math.round(top))}px`;
     label.style.left = `${String(Math.round(left))}px`;
 

@@ -45,8 +45,8 @@ export interface StorefrontOrderPanelProps {
     /** Today's same-day cut-off, `HH:mm`. */
     readonly cutOff: string | null;
     readonly clock: KitchenClock | null;
-    /** The phone board's docked "View order" bar in place of the panel. */
-    readonly phone?: boolean | undefined;
+    /** The docked "View order" bar in place of the panel. */
+    readonly docked?: boolean | undefined;
 }
 
 export function StorefrontOrderPanel({
@@ -54,7 +54,7 @@ export function StorefrontOrderPanel({
     meals,
     cutOff,
     clock,
-    phone = false,
+    docked = false,
 }: StorefrontOrderPanelProps) {
     const viewOnly = useShopViewOnly();
     const { t } = useTranslation();
@@ -79,10 +79,10 @@ export function StorefrontOrderPanel({
               });
 
     /*
-     * Shop · Kitchens, phone board: no panel beside the menu — once this kitchen's dishes are in
+     * Shop · Kitchens, phone board, and a tablet: no panel beside the menu — once this kitchen's dishes are in
      * the basket, a green bar docked to the screen's foot: how many, "View order", and the total.
      */
-    if (phone) {
+    if (docked) {
         if (viewOnly || count === 0 || total === null) return null;
         return (
             <ShellDock>

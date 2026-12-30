@@ -3,7 +3,7 @@ import { dehydrate, hydrate } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 
 import type { KeyValueStore } from '../session/storage.ts';
-import { isPersistableQueryKey } from './query-keys.ts';
+import { isLocalisedQueryKey, isPersistableQueryKey } from './query-keys.ts';
 
 /**
  * Minimal, allow-listed query persistence (plan §21).
@@ -94,6 +94,28 @@ export function restoreCache(
     return true;
 }
 
+const isLocalised = (query: { readonly queryKey: readonly unknown[] }) =>
+    isLocalisedQueryKey(query.queryKey);
+
+/**
+ * Moves the cache to another language, after somebody switches.
+ *
+ * The server sends one `name`, chosen from `Accept-Language`, so every cached shelf, dish and
+ * kitchen is still in the language it was read in and the page would keep showing it. What is not
+ * on screen is thrown away. What is on screen stays drawn, takes this language's stored copy at once
+ * when there is one, and is read again. The admin's roots carry both languages in every record and
+ * are left alone, as is the session.
+ */
+export function switchCacheLocale(client: QueryClient, store: KeyValueStore, locale: string): void {
+    client.removeQueries({ type: 'inactive', predicate: isLocalised });
+    // The other language's answer is older than anything in this one, so the stored copy wins.
+    for (const query of client.getQueryCache().findAll({ predicate: isLocalised })) {
+        query.setState({ dataUpdatedAt: 0 });
+    }
+    restoreCache(client, store, locale);
+    void client.invalidateQueries({ predicate: isLocalised });
+}
+
 /**
  * Subscribes to the cache and writes the allow-listed slice on every change, under the given
  * locale's key.
@@ -109,6 +131,13 @@ export function persistCache(
     const key = cacheStorageKey(locale);
 
     const write = () => {
+        // Mid-way through a language change some of the cache is still in the other language. The
+        // copy already stored under this one is right, so it stays until everything is read again.
+        const waiting = client
+            .getQueryCache()
+            .getAll()
+            .some((query) => query.state.isInvalidated && isPersistableQueryKey(query.queryKey));
+        if (waiting) return;
         const snapshot = dehydrateAllowListed(client);
         if (snapshot === null) {
             store.remove(key);

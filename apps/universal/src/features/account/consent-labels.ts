@@ -32,6 +32,13 @@ export function consentLabelKey(key: string): string | null {
     return LABELS[bare] ?? null;
 }
 
+/** The legal page a consent is about, or `null` when it is not about one. */
+export function consentLegalPage(key: string): 'terms' | 'privacy' | null {
+    const label = consentLabelKey(key);
+    if (label === LABELS['terms']) return 'terms';
+    return label === LABELS['privacy'] ? 'privacy' : null;
+}
+
 /** `marketing_sms` → `Marketing sms`: never the raw code, even for a consent added later. */
 export function humaniseConsentKey(key: string): string {
     const bare = key.startsWith(PREFIX) ? key.slice(PREFIX.length) : key;

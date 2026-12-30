@@ -18,8 +18,11 @@ const HINT_KEYS = [
     'marketplace:discover.hint4',
     'marketplace:discover.hint5',
 ] as const;
-/** One line of the rolling hint, and how long each word stays. */
-const HINT_LINE = 24;
+/**
+ * The step from one word of the rolling hint to the next, and how long each stays. Taller than the
+ * 24px line it shows through, so an Arabic mark under one word never peeks in above the next.
+ */
+const HINT_LINE = 40;
 const HINT_STEP_MS = 2400;
 
 /**
@@ -174,7 +177,7 @@ function RollingHint() {
                     {HINT_KEYS.map((key) => (
                         <RNText
                             key={key}
-                            className="h-6 text-base font-semibold leading-6 text-content-primary"
+                            className="h-10 text-base font-semibold leading-6 text-content-primary"
                         >
                             {t(key)}
                         </RNText>

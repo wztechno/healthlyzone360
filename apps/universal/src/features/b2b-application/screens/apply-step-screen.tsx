@@ -15,6 +15,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text as RNText, View } from 'react-native';
 
+import { LegalLinks } from '../../legal/legal-links.tsx';
 import {
     toFailure,
     useB2BApplicationQuery,
@@ -896,6 +897,9 @@ function ReviewStep({
                             onEdit('documents');
                         }}
                     />
+                </View>
+                <View className="mt-3">
+                    <LegalLinks testID={`${TEST_ID}-legal`} />
                 </View>
             </View>
         </StepCard>

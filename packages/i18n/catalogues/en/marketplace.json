@@ -846,6 +846,11 @@
         "pausedPill": "New orders paused · back at {{time}}",
         "viewOrder": "View order"
     },
+    "legal": {
+        "terms": "Terms and Conditions",
+        "privacy": "Privacy & Cookies Policy",
+        "read": "Read"
+    },
     "imageCredits": {
         "title": "Image credits",
         "intro": "Photography used across Healthy360 is openly licensed and bundled with the app. Where a licence requires attribution, the credit is shown here and beside the image itself. Every photograph has been cropped to a fixed frame and re-encoded.",

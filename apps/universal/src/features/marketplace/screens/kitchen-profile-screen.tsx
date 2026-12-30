@@ -67,9 +67,9 @@ import { kitchenTimeZone, useKitchenClock } from '../storefront/storefront-today
  *
  * ## The order panel's place on a phone
  *
- * Beside the tabs from `lg` up, sticky under them as the body scrolls. Below `lg` there is no
- * "beside", and the panel goes between the hero and the tabs: the minimum order and the fee are what
- * someone needs to know before they start adding dishes, not after the last one.
+ * Beside the tabs from `lg` up, sticky under them as the body scrolls. Below `lg`, tablets included,
+ * there is no "beside": the food comes first, and once something is in the basket the order is the
+ * bar docked to the screen's foot.
  */
 export interface KitchenProfileScreenProps {
     /** Raw route parameter. `undefined` on the first frame of a deep link. */
@@ -241,7 +241,7 @@ function Storefront({
             meals={meals}
             cutOff={cutOff}
             clock={clock}
-            phone={phone}
+            docked={!wide}
         />
     );
 
@@ -312,7 +312,7 @@ function Storefront({
                 }}
             />
 
-            {wide ? null : phone ? orderPanel : <View className="mt-5">{orderPanel}</View>}
+            {wide ? null : orderPanel}
 
             {/*
              * Sticky on the web, under the shell's top bar: `top-0` resolves against the shell's

@@ -73,6 +73,12 @@ describe('formatCurrency', () => {
         expect(() => formatter.formatCurrency(10)).toThrow(/needs a currency code/);
     });
 
+    it('keeps "US$" in one piece on an Arabic line', () => {
+        const arabic = createFormatter({ locale: 'ar' });
+        expect(arabic.formatCurrency(2.5, 'USD')).toContain('US$\u200e');
+        expect(createFormatter({ locale: 'en' }).formatCurrency(2.5, 'USD')).toBe('$2.50');
+    });
+
     it('honours the numbering system for Arabic money', () => {
         const latin = createFormatter({ locale: 'ar-SA', currency: 'SAR' });
         const arabic = createFormatter({

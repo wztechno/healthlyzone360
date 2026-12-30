@@ -5,7 +5,7 @@ import { findAmount } from '@healthy360/nutrition';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text as RNText, ScrollView, View } from 'react-native';
+import { Platform, Pressable, Text as RNText, ScrollView, View } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 
 import { EntityImage } from '../../../media/entity-image.tsx';
@@ -48,7 +48,7 @@ export function PopularCarousel({
 }) {
     const { t } = useTranslation();
     const router = useRouter();
-    const { enabled } = useMotion();
+    const { enabled, axisSign } = useMotion();
     // Shop · Discover — phone: 160px cards that peek past the edge, and "See all" for the arrows.
     const compact = !useBreakpoint().atLeast('md');
     const port = useRef<ScrollView>(null);
@@ -84,9 +84,14 @@ export function PopularCarousel({
     const atStart = place.x <= 2;
     const atEnd = place.content > 0 && place.x + place.width >= place.content - 2;
 
-    const scrollTo = useCallback((x: number) => {
-        port.current?.scrollTo({ x: Math.max(0, x), animated: true });
-    }, []);
+    const scrollTo = useCallback(
+        (x: number) => {
+            // Distance from the row's start. A browser counts it downwards from zero in Arabic.
+            const sign = Platform.OS === 'web' ? axisSign : 1;
+            port.current?.scrollTo({ x: Math.max(0, x) * sign, animated: true });
+        },
+        [axisSign],
+    );
 
     useEffect(() => {
         // A phone scrolls it by hand, as the board draws it: no arrows, so nothing moves on its own.

@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 
 import type { KeyValueStore } from '../session/storage.ts';
 import {
@@ -9,6 +9,7 @@ import {
     dehydrateAllowListed,
     persistCache,
     restoreCache,
+    switchCacheLocale,
 } from './persistence.ts';
 import { PERSISTABLE_QUERY_ROOTS, isPersistableQueryKey, queryKeys } from './query-keys.ts';
 import { shouldRetry } from './query-client.ts';
@@ -226,6 +227,64 @@ describe('the locale-keyed cache', () => {
         const restoredEnglish = new QueryClient();
         restoreCache(restoredEnglish, store, 'en');
         expect(restoredEnglish.getQueryData(queryKeys.locales())).toEqual(['written-in-english']);
+    });
+});
+
+describe('switching language', () => {
+    const shelves = ['catalogue', 'meals', null, 'shelves'];
+
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    /** Watches a query as a mounted screen does, reading it in whichever language is current. */
+    function watch(client: QueryClient, key: readonly unknown[], read: () => string) {
+        return new QueryObserver(client, {
+            queryKey: key,
+            queryFn: () => Promise.resolve(read()),
+            staleTime: 30_000,
+        }).subscribe(() => undefined);
+    }
+
+    it('reads what is on screen again and drops what is not', async () => {
+        const client = new QueryClient();
+        let language = 'en';
+        await seed(client, ['marketplace', 'kitchens', null], 'en');
+        await seed(client, ['kitchenAdmin', 'list'], 'both');
+        const stop = watch(client, shelves, () => language);
+        await settled();
+        expect(client.getQueryData(shelves)).toBe('en');
+
+        language = 'ar';
+        switchCacheLocale(client, memoryStore(), 'ar');
+
+        // Still drawn while the new words are on their way, never blank.
+        expect(client.getQueryData(shelves)).toBe('en');
+        expect(client.getQueryData(['marketplace', 'kitchens', null])).toBeUndefined();
+        expect(client.getQueryData(['kitchenAdmin', 'list'])).toBe('both');
+        await settled();
+        expect(client.getQueryData(shelves)).toBe('ar');
+        stop();
+    });
+
+    it('shows a language read before at once, and never stores one under the other', async () => {
+        const store = memoryStore();
+        const arabic = new QueryClient();
+        const stopArabic = persistCache(arabic, store, 'ar');
+        await seed(arabic, shelves, 'ar');
+        stopArabic();
+
+        const client = new QueryClient();
+        const stop = watch(client, shelves, () => 'en');
+        await settled();
+        expect(client.getQueryData(shelves)).toBe('en');
+
+        switchCacheLocale(client, store, 'ar');
+        expect(client.getQueryData(shelves)).toBe('ar');
+        stop();
+
+        const stopPersisting = persistCache(client, store, 'en');
+        client.getQueryCache().find({ queryKey: shelves })?.setState({ isInvalidated: true });
+        expect(store.get(EN_CACHE_KEY)).toBeNull();
+        stopPersisting();
     });
 });
 
