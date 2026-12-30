@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11277 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11280 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -9421,6 +9421,9 @@ export interface NamespaceKeys {
     | 'kitchens.whereSeparator'
     | 'kitchens.windowsToday'
     | 'landing.browseKitchens'
+    | 'legal.privacy'
+    | 'legal.read'
+    | 'legal.terms'
     | 'levels.excessive'
     | 'levels.good'
     | 'levels.high'
@@ -20715,6 +20718,9 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'marketplace:kitchens.whereSeparator',
   'marketplace:kitchens.windowsToday',
   'marketplace:landing.browseKitchens',
+  'marketplace:legal.privacy',
+  'marketplace:legal.read',
+  'marketplace:legal.terms',
   'marketplace:levels.excessive',
   'marketplace:levels.good',
   'marketplace:levels.high',

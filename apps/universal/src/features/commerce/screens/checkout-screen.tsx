@@ -22,6 +22,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text as RNText, View } from 'react-native';
 
+import { LegalLinks } from '../../legal/legal-links.tsx';
 import { useAccountChecklistQuery, useAddressesQuery } from '../../../data/account-hooks.ts';
 import { useMealQuery } from '../../../data/catalogue-hooks.ts';
 import {
@@ -999,6 +1000,10 @@ export function CheckoutScreen() {
                         })}
                     </View>
                 </ShopDialog>
+
+                <View className="mt-4">
+                    <LegalLinks testID="checkout-legal" />
+                </View>
 
                 <PanelActions>
                     <Pressable

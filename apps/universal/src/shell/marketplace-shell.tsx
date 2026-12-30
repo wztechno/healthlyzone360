@@ -779,7 +779,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
                     labelKey: 'marketplace:nav.imageCredits',
                     href: '/image-credits',
                 },
-                // Empty until the owner supplies the text: nothing links to a page that does not exist.
+                // Terms and privacy: a page is linked once it is listed.
                 ...LEGAL_PAGES.map((page) => ({
                     key: `legal-${page.slug}`,
                     labelKey: page.titleKey,

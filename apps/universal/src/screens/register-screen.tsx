@@ -6,6 +6,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Text as RNText, View } from 'react-native';
 
+import { LegalLink } from '../features/legal/legal-links.tsx';
 import { toFailure, useRegisterMutation } from '../data/hooks.ts';
 import { safeReturnTo, withReturnTo } from '../navigation/return-to.ts';
 import { useKeepBrowsing } from '../navigation/use-keep-browsing.ts';
@@ -222,13 +223,20 @@ export function RegisterScreen({ returnTo: rawReturnTo }: RegisterScreenProps = 
                 control={form.control}
                 name="accept_terms"
                 render={({ field, fieldState }) => (
-                    <AuthCheck
-                        testID="register-accept-terms"
-                        label={t('auth:register.acceptTerms')}
-                        checked={field.value === true}
-                        onChange={field.onChange}
-                        error={fieldState.error?.message}
-                    />
+                    <View className="flex-row flex-wrap items-start justify-between gap-x-3">
+                        <AuthCheck
+                            testID="register-accept-terms"
+                            label={t('auth:register.acceptTerms')}
+                            checked={field.value === true}
+                            onChange={field.onChange}
+                            error={fieldState.error?.message}
+                        />
+                        <LegalLink
+                            slug="terms"
+                            label={t('marketplace:legal.read')}
+                            testID="register-read-terms"
+                        />
+                    </View>
                 )}
             />
 
@@ -236,13 +244,20 @@ export function RegisterScreen({ returnTo: rawReturnTo }: RegisterScreenProps = 
                 control={form.control}
                 name="accept_privacy"
                 render={({ field, fieldState }) => (
-                    <AuthCheck
-                        testID="register-accept-privacy"
-                        label={t('auth:register.acceptPrivacy')}
-                        checked={field.value === true}
-                        onChange={field.onChange}
-                        error={fieldState.error?.message}
-                    />
+                    <View className="flex-row flex-wrap items-start justify-between gap-x-3">
+                        <AuthCheck
+                            testID="register-accept-privacy"
+                            label={t('auth:register.acceptPrivacy')}
+                            checked={field.value === true}
+                            onChange={field.onChange}
+                            error={fieldState.error?.message}
+                        />
+                        <LegalLink
+                            slug="privacy"
+                            label={t('marketplace:legal.read')}
+                            testID="register-read-privacy"
+                        />
+                    </View>
                 )}
             />
 
