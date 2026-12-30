@@ -637,3 +637,23 @@ input[data-picker-field='cover']::-webkit-calendar-picker-indicator {
         max-height: calc(92vh / var(--h360-shop-zoom));
     }
 }
+
+/* ================================================================================================
+   Text on an Arabic page keeps to the page's side, whatever language it is written in.
+
+   React Native Web marks every `Text` `dir="auto"`, which reads an English name left to right (right)
+   and also makes `start` mean left for it (wrong): "HealthZone360 Kitchen" flew to the far edge of
+   its row, away from its own icon. So `start` and `end` are resolved from the page here. A block with
+   its own `dir` (the English legal text on an Arabic page) is left alone, and so are the inputs,
+   which follow what is typed in them.
+   ================================================================================================ */
+html[dir='rtl']
+    [dir='auto']:not(input, textarea, .text-center, .text-end):not([dir='ltr'] *):not(
+        [style*='text-align']
+    ) {
+    text-align: right;
+}
+
+html[dir='rtl'] [dir='auto'].text-end:not(input, textarea):not([dir='ltr'] *) {
+    text-align: left;
+}
