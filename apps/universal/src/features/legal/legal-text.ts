@@ -1,4 +1,5 @@
 import { PRIVACY_EN } from './privacy.en.ts';
+import { TERMS_AR } from './terms.ar.ts';
 import { TERMS_EN } from './terms.en.ts';
 
 /** One piece of a legal document, in reading order. */
@@ -22,7 +23,7 @@ export interface LegalDocument {
     readonly ar?: readonly LegalBlock[];
 }
 
-export const TERMS: LegalDocument = { en: TERMS_EN };
+export const TERMS: LegalDocument = { en: TERMS_EN, ar: TERMS_AR };
 export const PRIVACY: LegalDocument = { en: PRIVACY_EN };
 
 function fill(text: string): string {

@@ -15,14 +15,18 @@ describe('the legal documents', () => {
         }
     });
 
-    it('gives an Arabic reader the English, marked as English, until there is Arabic', () => {
-        expect(readLegalDocument(TERMS, 'ar').language).toBe('en');
+    it('has the same numbered sections in both languages', () => {
+        const numbers = (locale: string) =>
+            readLegalDocument(TERMS, locale)
+                .blocks.flatMap((block) => (block.kind === 'heading' ? [block.text] : []))
+                .map((heading) => heading.split('.')[0]);
+        expect(readLegalDocument(TERMS, 'ar').language).toBe('ar');
+        expect(numbers('ar')).toEqual(numbers('en'));
+        expect(words(readLegalDocument(TERMS, 'ar').blocks)).not.toMatch(/\{\{|\[insert name\]/);
+    });
 
-        const both = { ...TERMS, ar: [{ kind: 'text', text: 'أهلًا بك في {{name}}' }] } as const;
-        const arabic = readLegalDocument(both, 'ar');
-        expect(arabic.language).toBe('ar');
-        expect(words(arabic.blocks)).toBe(`أهلًا بك في ${LEGAL_DETAILS.name ?? ''}`);
-        expect(readLegalDocument(both, 'en').language).toBe('en');
+    it('gives an Arabic reader the English, marked as English, where there is no Arabic', () => {
+        expect(readLegalDocument({ en: TERMS.en }, 'ar').language).toBe('en');
     });
 
     it('knows which consent is about which page', () => {
