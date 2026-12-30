@@ -74,6 +74,11 @@ export function parseQuantity(text: string): number | null {
     return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** `.5` as `0.5` — how a figure begun at its decimal point is written once the field is left. */
+export function withLeadingZero(text: string): string {
+    return /^\s*\.\d/.test(text) ? `0${text.trim()}` : text;
+}
+
 export function QuantityInput({
     label,
     labelHidden = false,
@@ -159,6 +164,8 @@ export function QuantityInput({
                         }}
                         onBlur={() => {
                             setFocused(false);
+                            const whole = withLeadingZero(value);
+                            if (whole !== value && !inert) onChangeText(whole);
                             onCommit?.(parseQuantity(value));
                         }}
                     />

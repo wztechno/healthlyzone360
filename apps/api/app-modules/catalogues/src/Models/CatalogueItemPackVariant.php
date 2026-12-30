@@ -32,12 +32,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $home_margin_amount_minor what that margin last produced
  * @property string|null $business_margin_percent
  * @property int|null $business_margin_amount_minor
+ * @property string|null $counter_margin_percent
+ * @property int|null $counter_margin_amount_minor
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read MeasurementUnit|null $unit
  */
 #[Classified(DataClassification::Public, 'pack_quantity', 'pack_piece_count', 'pack_format', 'net_weight_grams')]
-#[Classified(DataClassification::Confidential, 'home_margin_percent', 'home_margin_amount_minor', 'business_margin_percent', 'business_margin_amount_minor')]
+#[Classified(DataClassification::Confidential, 'home_margin_percent', 'home_margin_amount_minor', 'business_margin_percent', 'business_margin_amount_minor', 'counter_margin_percent', 'counter_margin_amount_minor')]
 class CatalogueItemPackVariant extends BaseModel implements OrganisationScoped
 {
     use BelongsToOrganisation;
@@ -62,6 +64,8 @@ class CatalogueItemPackVariant extends BaseModel implements OrganisationScoped
             'home_margin_amount_minor' => 'integer',
             'business_margin_percent' => 'decimal:2',
             'business_margin_amount_minor' => 'integer',
+            'counter_margin_percent' => 'decimal:2',
+            'counter_margin_amount_minor' => 'integer',
         ];
     }
 

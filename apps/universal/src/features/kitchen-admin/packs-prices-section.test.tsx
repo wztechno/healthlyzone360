@@ -28,9 +28,9 @@ import type { PacksRecipeFacts, PacksReport } from './packs-prices-section.tsx';
  *
  * What is proven: the draft opens on the saved packs (an inherited price marked as such); a pack is
  * added from a container, its fill starting at what the container holds (a litre read as a kilo);
- * extras are added and removed by hand; a legacy pack with no container offers Choose container and
- * shows no margin while its packaging is unknown; the price fields follow the ticks (Counter is
- * priced by the Home shop field, and never has one of its own); the margin is (price − cost) ÷
+ * packaging is ticked and unticked by hand; a legacy pack with no container offers Choose container
+ * and shows no margin while its packaging is unknown; each place ticked has a price of its own, and
+ * Counter's starts at the Marketplace's; the margin is (price − cost) ÷
  * price over the server's cost; the request the save sends; and what a refused save and a lock
  * conflict leave behind — the draft, still dirty, and a toast.
  */
@@ -39,6 +39,7 @@ const ITEM = ProductId.unsafe('01935f6d-0000-7000-8000-0000000d0101');
 const SAVED_PACK = '01935f6d-0000-7000-8000-0000000c0101';
 const BOTTLE_ID = IngredientId.unsafe('01935f6d-0000-7000-8000-0000000a0101');
 const JAR_ID = IngredientId.unsafe('01935f6d-0000-7000-8000-0000000a0102');
+const TUB_ID = IngredientId.unsafe('01935f6d-0000-7000-8000-0000000a0104');
 const CAP_ID = IngredientId.unsafe('01935f6d-0000-7000-8000-0000000a0103');
 
 function packaging(
@@ -90,11 +91,13 @@ function packaging(
 
 /** A 0.5 L bottle — the container the saved pack is filled into. */
 const BOTTLE = packaging(BOTTLE_ID, 'Bottle 0.5 L', { capacity: { quantity: 0.5, unit: 'l' } });
-/** A 1 L jar nobody uses yet: the one container "Add a pack" offers. */
+/** A 1 L jar nobody uses yet: a container "Add packs" offers. */
 const JAR = packaging(JAR_ID, 'Jar 1 L', { capacity: { quantity: 1, unit: 'l' } });
+/** And a tub, so two can be added at once. */
+const TUB = packaging(TUB_ID, 'Tub 250 g', { capacity: { quantity: 0.25, unit: 'kg' } });
 /** A cap holds nothing: an extra, never a container. */
 const CAP = packaging(CAP_ID, 'Cap 38 mm');
-const LIBRARY = [BOTTLE, JAR, CAP];
+const LIBRARY = [BOTTLE, JAR, TUB, CAP];
 
 function savedPack(overrides: Partial<ItemPack> = {}): ItemPack {
     return {
@@ -104,8 +107,8 @@ function savedPack(overrides: Partial<ItemPack> = {}): ItemPack {
         isDefault: true,
         fill: { quantity: 0.46, unit: 'kg' },
         components: [{ ingredientId: BOTTLE_ID, quantity: 1, isContainer: true }],
-        prices: { home: { amountMinor: 450, inherited: true }, business: null },
-        margins: { home: null, business: null },
+        prices: { home: { amountMinor: 450, inherited: true }, business: null, counter: null },
+        margins: { home: null, business: null, counter: null },
         sellsIn: ['home'],
         ...overrides,
     };
@@ -131,6 +134,7 @@ function itemPacks(overrides: Partial<ItemPacks> = {}): ItemPacks {
                 salesChannelId: 'desk',
                 offered: false,
                 followsHome: true,
+                currency: 'USD',
                 priceListName: 'Retail',
             },
         },
@@ -178,12 +182,13 @@ async function type(testID: string, text: string) {
     });
 }
 
-/** Ticks or unticks one place in a pack's "Sells in". */
+/** Ticks or unticks one place on a pack's card. */
 async function toggle(pack: string, place: string) {
-    await press(`${pack}-sells-in-trigger`);
-    await untilVisible(`${pack}-sells-in-option-${place}`);
-    await press(`${pack}-sells-in-option-${place}`);
-    await press(`${pack}-sells-in-trigger`);
+    await press(`${pack}-sells-in-${place}-control`);
+}
+
+function ticked(testID: string): unknown {
+    return screen.getByTestId(testID).props.accessibilityState.checked;
 }
 
 async function pick(select: string, value: string) {
@@ -262,19 +267,17 @@ describe('the arithmetic', () => {
 });
 
 describe('Packs & prices', () => {
-    it('opens on the saved packs, an inherited price marked as the item’s own', async () => {
+    it('opens on the saved packs, an inherited price in the box', async () => {
         await renderSection({});
 
         await untilVisible(`${PACK}-price-home-input`);
         expect(screen.getByTestId(`${PACK}-price-home-input`).props.value).toBe('4.50');
         expect(screen.getByTestId(`${PACK}-fill-input`).props.value).toBe('0.46');
-        expect(screen.getByTestId(`${PACK}-price-home-inherited`)).toBeTruthy();
         expect(screen.getByTestId(`${PACK}-per-batch`)).toHaveTextContent('4 per batch');
-        expect(screen.getByTestId(`${PACK}-sells-in-value`)).toHaveTextContent('Marketplace');
-
-        // Typed over, it is the pack's own price and the note goes.
-        await type(`${PACK}-price-home-input`, '4.75');
-        expect(screen.queryByTestId(`${PACK}-price-home-inherited`)).toBeNull();
+        expect(ticked(`${PACK}-sells-in-home-control`)).toBe(true);
+        expect(ticked(`${PACK}-sells-in-counter-control`)).toBe(false);
+        // A place that is not ticked asks for no price.
+        expect(screen.queryByTestId(`${PACK}-price-counter-input`)).toBeNull();
     });
 
     it('adds a pack from a container, its fill starting at what the container holds', async () => {
@@ -294,6 +297,7 @@ describe('Packs & prices', () => {
         expect(screen.queryByTestId(`kitchen-packs-picker-${String(JAR_ID)}`)).toBeNull();
         await type('kitchen-packs-picker-search-input', 'jar');
         await press(`kitchen-packs-picker-${String(JAR_ID)}`);
+        await press('kitchen-packs-picker-add');
 
         // A litre is read as a kilogram (owner's ruling 4): the fill opens at 1 Kg.
         await untilVisible('kitchen-packs-new-1-fill-input');
@@ -302,14 +306,14 @@ describe('Packs & prices', () => {
         expect(
             screen.getByTestId('kitchen-packs-new-1-fill-unit', { includeHiddenElements: true }),
         ).toHaveTextContent('Kg');
-        expect(screen.getByTestId('kitchen-packs-new-1-container')).toHaveTextContent('Jar 1 L');
+        expect(screen.getByTestId('kitchen-packs-new-1-name')).toHaveTextContent('Jar 1 L');
         // Scoped to the new pack: the fixture's own pack (0.46 Kg in a 0.5 L bottle) carries its hint.
         expect(screen.queryByTestId('kitchen-packs-new-1-fill-hint')).toBeNull();
 
         // Where it sells is asked, never guessed: no place, so no price yet.
-        expect(screen.getByTestId('kitchen-packs-new-1-sells-in-value')).toHaveTextContent(
-            'Choose where',
-        );
+        for (const place of ['home', 'counter', 'business']) {
+            expect(ticked(`kitchen-packs-new-1-sells-in-${place}-control`)).toBe(false);
+        }
         expect(screen.queryByTestId('kitchen-packs-new-1-price-home-input')).toBeNull();
 
         // Changed, the field says what the container holds.
@@ -334,18 +338,51 @@ describe('Packs & prices', () => {
         expect(reports.at(-1)?.dirty).toBe(true);
     });
 
-    it('adds an extra by hand and takes it off again', async () => {
-        await renderSection({});
+    it('adds a pack for each container ticked, all at once', async () => {
+        const { reports } = await renderSection({});
 
-        await untilVisible(`${PACK}-add-part-trigger`);
-        await pick(`${PACK}-add-part`, String(CAP_ID));
-        await untilVisible(`${PACK}-part-${String(CAP_ID)}`);
-        expect(screen.getByTestId(`${PACK}-part-${String(CAP_ID)}`)).toHaveTextContent('Cap 38 mm');
+        await untilVisible('kitchen-packs-add');
+        await press('kitchen-packs-add');
+        await untilVisible(`kitchen-packs-picker-${String(JAR_ID)}`);
+        expect(
+            screen.getByTestId('kitchen-packs-picker-add').props.accessibilityState.disabled,
+        ).toBe(true);
 
-        await press(`${PACK}-part-${String(CAP_ID)}-remove`);
-        expect(screen.queryByTestId(`${PACK}-part-${String(CAP_ID)}`)).toBeNull();
-        // The container is fixed: no remove beside it.
-        expect(screen.queryByTestId(`${PACK}-container-remove`)).toBeNull();
+        await press(`kitchen-packs-picker-${String(TUB_ID)}`);
+        await press(`kitchen-packs-picker-${String(JAR_ID)}`);
+        expect(ticked(`kitchen-packs-picker-${String(JAR_ID)}`)).toBe(true);
+        expect(screen.getByTestId('kitchen-packs-picker-add')).toHaveTextContent('Add 2 packs');
+        // A press on a ticked one takes it off again.
+        await press(`kitchen-packs-picker-${String(TUB_ID)}`);
+        expect(screen.getByTestId('kitchen-packs-picker-add')).toHaveTextContent('Add 1 pack');
+        await press(`kitchen-packs-picker-${String(TUB_ID)}`);
+        await press('kitchen-packs-picker-add');
+
+        // In the list's order, each its own pack.
+        await untilVisible('kitchen-packs-new-2-fill-input');
+        expect(screen.getByTestId('kitchen-packs-new-1-name')).toHaveTextContent('Jar 1 L');
+        expect(screen.getByTestId('kitchen-packs-new-2-name')).toHaveTextContent('Tub 250 g');
+        expect(reports.at(-1)?.draft.packs).toHaveLength(3);
+    });
+
+    it('ticks a packaging item onto a pack and off again', async () => {
+        const { reports } = await renderSection({});
+        const parts = () =>
+            reports.at(-1)?.draft.packs[0]?.components.map((part) => part.ingredientId);
+
+        await untilVisible(`${PACK}-parts-trigger`);
+        await press(`${PACK}-parts-trigger`);
+        await untilVisible(`${PACK}-parts-option-${String(CAP_ID)}`);
+        // The container is fixed: it is not in the list to untick.
+        expect(screen.queryByTestId(`${PACK}-parts-option-${String(BOTTLE_ID)}`)).toBeNull();
+
+        await press(`${PACK}-parts-option-${String(CAP_ID)}`);
+        expect(screen.getByTestId(`${PACK}-parts-count`)).toHaveTextContent('1');
+        expect(parts()).toEqual([String(BOTTLE_ID), String(CAP_ID)]);
+
+        await press(`${PACK}-parts-option-${String(CAP_ID)}`);
+        expect(screen.queryByTestId(`${PACK}-parts-count`)).toBeNull();
+        expect(parts()).toEqual([String(BOTTLE_ID)]);
     });
 
     it('offers Choose container on a pack with none, and shows no margin while packaging is unknown', async () => {
@@ -367,61 +404,71 @@ describe('Packs & prices', () => {
         );
 
         await untilVisible(`${PACK}-choose-container-trigger`);
-        expect(screen.getByTestId(`${PACK}-no-container`)).toBeTruthy();
-        // The contents are costed; the pack is not, and says why — never a margin over half a cost.
-        expect(screen.getByTestId(`${PACK}-cost`)).toHaveTextContent(/\$0\.95/);
-        expect(screen.getByTestId(`${PACK}-cost`)).toHaveTextContent(/Packaging not known yet/);
-        expect(screen.queryByTestId(`${PACK}-price-home-margin`)).toBeNull();
+        // Never a margin over half a cost.
+        expect(screen.queryByTestId(`${PACK}-price-home-result`)).toBeNull();
 
         await pick(`${PACK}-choose-container`, String(JAR_ID));
         await untilVisible(`${PACK}-container`);
-        expect(screen.getByTestId(`${PACK}-container`)).toHaveTextContent('Jar 1 L');
-        expect(screen.queryByTestId(`${PACK}-no-container`)).toBeNull();
+        expect(screen.getByTestId(`${PACK}-container`).props.accessibilityLabel).toBe('Jar 1 L');
+        expect(screen.queryByTestId(`${PACK}-choose-container-trigger`)).toBeNull();
+        // Until the server costs it, the cost is a dash with its reason, not half a figure.
+        expect(screen.getByTestId(`${PACK}-cost`)).not.toHaveTextContent(/\$/);
+        expect(screen.getByTestId(`${PACK}-cost-withheld`)).toHaveTextContent(
+            /Packaging not known yet/,
+        );
     });
 
-    it('asks one price for Marketplace and Counter, and another for Business', async () => {
-        await renderSection({
-            getItemPacks: async () => itemPacks({ packs: [savedPack({ sellsIn: ['counter'] })] }),
+    it('prices Marketplace, Counter and Business apart, Counter starting at Marketplace’s', async () => {
+        const sent: SetItemPacksRequest[] = [];
+        const { runSave } = await renderSection({
+            setItemPacks: async (_item: ProductId, request: SetItemPacksRequest) => {
+                sent.push(request);
+                return itemPacks({ lockVersion: 5 });
+            },
         });
 
-        // Counter alone: it charges the Marketplace's price, so that is the field.
         await untilVisible(`${PACK}-price-home-input`);
-        expect(screen.getByText('Counter price')).toBeTruthy();
+        await toggle(PACK, 'counter');
+        expect(screen.getByTestId(`${PACK}-price-counter-input`).props.value).toBe('4.50');
         expect(screen.queryByTestId(`${PACK}-price-business-input`)).toBeNull();
 
-        await toggle(PACK, 'home');
-        expect(screen.getByText('Marketplace and counter price')).toBeTruthy();
-        await toggle(PACK, 'business');
-        await untilVisible(`${PACK}-price-business-input`);
-
+        // One moves, the other stays.
+        await type(`${PACK}-price-counter-input`, '4');
+        expect(screen.getByTestId(`${PACK}-price-home-input`).props.value).toBe('4.50');
+        // Unticked and ticked again, it keeps what was typed.
         await toggle(PACK, 'counter');
-        expect(screen.getByText('Marketplace price')).toBeTruthy();
-        await toggle(PACK, 'home');
-        expect(screen.queryByTestId(`${PACK}-price-home-input`)).toBeNull();
+        await toggle(PACK, 'counter');
+        expect(screen.getByTestId(`${PACK}-price-counter-input`).props.value).toBe('4');
+
+        await expect(runSave()).resolves.toBe(true);
+        expect(sent[0]?.packs[0]).toMatchObject({
+            prices: { home: 450, counter: 400, business: null },
+            sellsIn: ['home', 'counter'],
+        });
     });
 
-    it('locks Counter, naming the list, when the desk does not follow the Marketplace', async () => {
+    it('opens a counter with no price of its own the way the Marketplace is set', async () => {
         await renderSection({
             getItemPacks: async () =>
                 itemPacks({
-                    places: {
-                        ...itemPacks().places,
-                        counter: {
-                            salesChannelId: 'desk',
-                            offered: false,
-                            followsHome: false,
-                            priceListName: 'Desk specials',
-                        },
-                    },
+                    packs: [
+                        savedPack({
+                            prices: {
+                                home: { amountMinor: 200, inherited: false },
+                                counter: { amountMinor: 200, inherited: true },
+                                business: null,
+                            },
+                            margins: { home: 35, business: null, counter: null },
+                            sellsIn: ['home', 'counter'],
+                        }),
+                    ],
                 }),
         });
 
-        await untilVisible(`${PACK}-sells-in-trigger`);
-        await press(`${PACK}-sells-in-trigger`);
-        await untilVisible(`${PACK}-sells-in-option-counter`);
-        const option = screen.getByTestId(`${PACK}-sells-in-option-counter`);
-        expect(option).toHaveTextContent(/Desk specials/);
-        expect(option.props.accessibilityState.disabled).toBe(true);
+        // A margin kept on the Marketplace is not frozen into an amount at the counter.
+        await untilVisible(`${PACK}-price-counter-input`);
+        expect(screen.getByTestId(`${PACK}-price-counter-input`).props.value).toBe('35');
+        expect(ticked(`${PACK}-price-counter-margin`)).toBe(true);
     });
 
     it('works a price out from a margin, and carries the figure over when the toggle turns', async () => {
@@ -434,22 +481,18 @@ describe('Packs & prices', () => {
         });
 
         // 4.50 over a 1.30 cost keeps 71.11%, so turning to a margin sells at 4.50 still.
-        await untilVisible(`${PACK}-price-home-pricing-margin`);
-        await press(`${PACK}-price-home-pricing-margin`);
+        await untilVisible(`${PACK}-price-home-margin`);
+        await press(`${PACK}-price-home-margin`);
         expect(screen.getByTestId(`${PACK}-price-home-input`).props.value).toBe('71.11');
-        expect(screen.getByTestId(`${PACK}-price-home-margin`)).toHaveTextContent(
-            'Sells at $4.50 · $3.20 a pack',
-        );
+        expect(screen.getByTestId(`${PACK}-price-home-result`)).toHaveTextContent('$4.50');
 
         // 1.30 ÷ (1 − 35%) = 2.00.
         await type(`${PACK}-price-home-input`, '35');
-        expect(screen.getByTestId(`${PACK}-price-home-margin`)).toHaveTextContent(
-            'Sells at $2.00 · $0.70 a pack',
-        );
+        expect(screen.getByTestId(`${PACK}-price-home-result`)).toHaveTextContent('$2.00');
         await expect(runSave()).resolves.toBe(true);
         expect(sent[0]?.packs[0]).toMatchObject({
-            prices: { home: 200, business: null },
-            margins: { home: 35, business: null },
+            prices: { home: 200, business: null, counter: null },
+            margins: { home: 35, business: null, counter: null },
         });
     });
 
@@ -460,8 +503,8 @@ describe('Packs & prices', () => {
                     itemPacks({
                         packs: [
                             savedPack({
-                                prices: { home: null, business: null },
-                                margins: { home: 40, business: null },
+                                prices: { home: null, business: null, counter: null },
+                                margins: { home: 40, business: null, counter: null },
                             }),
                         ],
                     }),
@@ -505,16 +548,16 @@ describe('Packs & prices', () => {
     it('states the margin over a complete cost: (price − cost) ÷ price, and the amount', async () => {
         await renderSection({});
 
-        await untilVisible(`${PACK}-price-home-margin`);
-        expect(screen.getByTestId(`${PACK}-price-home-margin`)).toHaveTextContent(
+        await untilVisible(`${PACK}-price-home-result`);
+        expect(screen.getByTestId(`${PACK}-price-home-result`)).toHaveTextContent('71%');
+        // The profit in money is on hover, and read out with the figure.
+        expect(screen.getByTestId(`${PACK}-price-home-result`).props.accessibilityLabel).toBe(
             '71% margin · $3.20 a pack',
         );
         expect(screen.getByTestId(`${PACK}-cost`)).toHaveTextContent(/\$1\.30/);
 
         await type(`${PACK}-price-home-input`, '2.60');
-        expect(screen.getByTestId(`${PACK}-price-home-margin`)).toHaveTextContent(
-            '50% margin · $1.30 a pack',
-        );
+        expect(screen.getByTestId(`${PACK}-price-home-result`)).toHaveTextContent('50%');
     });
 
     it('saves the whole set in minor units, on the item’s lock', async () => {
@@ -530,7 +573,9 @@ describe('Packs & prices', () => {
         await toggle(PACK, 'business');
         await untilVisible(`${PACK}-price-business-input`);
         await type(`${PACK}-price-business-input`, '9.5');
-        await pick(`${PACK}-add-part`, String(CAP_ID));
+        await press(`${PACK}-parts-trigger`);
+        await untilVisible(`${PACK}-parts-option-${String(CAP_ID)}`);
+        await press(`${PACK}-parts-option-${String(CAP_ID)}`);
 
         await expect(runSave()).resolves.toBe(true);
         expect(sent).toEqual([
@@ -546,8 +591,8 @@ describe('Packs & prices', () => {
                             { ingredientId: CAP_ID, quantity: 1, isContainer: false },
                         ],
                         // The inherited price is written as the pack's own (S1).
-                        prices: { home: 450, business: 950 },
-                        margins: { home: null, business: null },
+                        prices: { home: 450, business: 950, counter: null },
+                        margins: { home: null, business: null, counter: null },
                         sellsIn: ['home', 'business'],
                     },
                 ],
@@ -603,7 +648,7 @@ describe('Packs & prices', () => {
         const { reports } = await renderSection({
             getItemPacks: async () =>
                 itemPacks({
-                    packs: [savedPack({ prices: { home: null, business: null } })],
+                    packs: [savedPack({ prices: { home: null, business: null, counter: null } })],
                 }),
         });
 

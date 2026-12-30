@@ -5110,7 +5110,7 @@ export function ShowcaseScreen() {
                             />
                         }
                     />
-                    {/* Packs & prices — one pack, costed: a fixed Marketplace price, a margin for Business. */}
+                    {/* Packs & prices — one pack, costed: fixed Marketplace and Counter prices, a margin for Business. */}
                     <PackCard
                         testID="showcase-kitchen-pack-card"
                         pack={{
@@ -5125,10 +5125,10 @@ export function ShowcaseScreen() {
                                 { ingredientId: 'showcase-cap', quantity: 1, isContainer: false },
                             ],
                             sellsIn: ['home', 'business', 'counter'],
-                            pricing: { home: 'fixed', business: 'margin' },
-                            margins: { home: '', business: '40' },
-                            prices: { home: '4.50', business: '' },
-                            inherited: { home: false, business: false },
+                            pricing: { home: 'fixed', counter: 'fixed', business: 'margin' },
+                            margins: { home: '', counter: '', business: '40' },
+                            prices: { home: '4.50', counter: '4.00', business: '' },
+                            inherited: { home: false, counter: false, business: false },
                         }}
                         name="Bottle 0.5 L"
                         perBatch={4}
@@ -5137,12 +5137,7 @@ export function ShowcaseScreen() {
                         amountText={(quantity, unit) => `${String(quantity)} ${unit}`}
                         library={[]}
                         containerOptions={[]}
-                        placeOptions={[
-                            { value: 'home', label: 'Marketplace' },
-                            { value: 'business', label: 'Business (B2B)' },
-                            { value: 'counter', label: 'Counter' },
-                        ]}
-                        counterFollows
+                        places={['home', 'counter', 'business']}
                         currencyOf={() => 'USD'}
                         cost={{
                             key: 'showcase-pack',

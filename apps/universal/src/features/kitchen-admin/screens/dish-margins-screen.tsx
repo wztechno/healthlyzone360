@@ -147,7 +147,9 @@ function DishMarginsPage() {
                     {t(
                         row.place === 'home'
                             ? 'kitchen:packs.placeHome'
-                            : 'kitchen:packs.placeBusiness',
+                            : row.place === 'counter'
+                              ? 'kitchen:packs.placeCounter'
+                              : 'kitchen:packs.placeBusiness',
                     )}
                 </Text>
             ),

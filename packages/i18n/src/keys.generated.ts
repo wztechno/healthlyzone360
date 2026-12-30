@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11286 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11277 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -3053,6 +3053,8 @@ export interface NamespaceKeys {
     | 'period.week'
     | 'period.year'
     | 'period.yesterday'
+    | 'priceInput.fixed'
+    | 'priceInput.margin'
     | 'rangeFilter.inverted'
     | 'rangeFilter.max'
     | 'rangeFilter.min'
@@ -7378,9 +7380,8 @@ export interface NamespaceKeys {
     | 'packaging.statUnpricedCaption'
     | 'packaging.viewKind'
     | 'packs.actions'
-    | 'packs.addPack'
-    | 'packs.addPart'
-    | 'packs.addPartLabel'
+    | 'packs.addPacks'
+    | 'packs.addPacksCount'
     | 'packs.chooseContainer'
     | 'packs.columnCost'
     | 'packs.columnMargin'
@@ -7389,29 +7390,22 @@ export interface NamespaceKeys {
     | 'packs.conflict'
     | 'packs.containerHolds'
     | 'packs.costContents'
+    | 'packs.costHalves'
     | 'packs.costPackaging'
-    | 'packs.costPerPack'
     | 'packs.costingTitle'
-    | 'packs.counterNoList'
-    | 'packs.counterOtherList'
     | 'packs.draftNotSaved'
     | 'packs.empty'
     | 'packs.fill'
     | 'packs.fillInvalid'
     | 'packs.fixedPrice'
-    | 'packs.fixedTip'
-    | 'packs.inherited'
     | 'packs.issueNoPack'
     | 'packs.issueNoPlace'
     | 'packs.issuePlaceUnpriced'
     | 'packs.margin'
     | 'packs.marginInvalid'
-    | 'packs.marginTip'
     | 'packs.marginWaiting'
-    | 'packs.noContainer'
     | 'packs.noContainers'
     | 'packs.noPackagingFound'
-    | 'packs.noPrice'
     | 'packs.onlyInRecipes'
     | 'packs.onlyInRecipesFailed'
     | 'packs.onlyInRecipesOnSale'
@@ -7431,16 +7425,13 @@ export interface NamespaceKeys {
     | 'packs.priceBusiness'
     | 'packs.priceCounter'
     | 'packs.priceHome'
-    | 'packs.priceHomeAndCounter'
     | 'packs.priceInvalid'
     | 'packs.priceWithMargin'
     | 'packs.removePack'
-    | 'packs.removePart'
     | 'packs.saveFailed'
     | 'packs.searchPackaging'
     | 'packs.sellsAt'
     | 'packs.sellsIn'
-    | 'packs.sellsInPlaceholder'
     | 'packs.tabLabel'
     | 'packs.unitCost'
     | 'packs.unnamed'
@@ -14361,6 +14352,8 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'designSystem:period.week',
   'designSystem:period.year',
   'designSystem:period.yesterday',
+  'designSystem:priceInput.fixed',
+  'designSystem:priceInput.margin',
   'designSystem:rangeFilter.inverted',
   'designSystem:rangeFilter.max',
   'designSystem:rangeFilter.min',
@@ -18682,9 +18675,8 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:packaging.statUnpricedCaption',
   'kitchen:packaging.viewKind',
   'kitchen:packs.actions',
-  'kitchen:packs.addPack',
-  'kitchen:packs.addPart',
-  'kitchen:packs.addPartLabel',
+  'kitchen:packs.addPacks',
+  'kitchen:packs.addPacksCount',
   'kitchen:packs.chooseContainer',
   'kitchen:packs.columnCost',
   'kitchen:packs.columnMargin',
@@ -18693,29 +18685,22 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:packs.conflict',
   'kitchen:packs.containerHolds',
   'kitchen:packs.costContents',
+  'kitchen:packs.costHalves',
   'kitchen:packs.costPackaging',
-  'kitchen:packs.costPerPack',
   'kitchen:packs.costingTitle',
-  'kitchen:packs.counterNoList',
-  'kitchen:packs.counterOtherList',
   'kitchen:packs.draftNotSaved',
   'kitchen:packs.empty',
   'kitchen:packs.fill',
   'kitchen:packs.fillInvalid',
   'kitchen:packs.fixedPrice',
-  'kitchen:packs.fixedTip',
-  'kitchen:packs.inherited',
   'kitchen:packs.issueNoPack',
   'kitchen:packs.issueNoPlace',
   'kitchen:packs.issuePlaceUnpriced',
   'kitchen:packs.margin',
   'kitchen:packs.marginInvalid',
-  'kitchen:packs.marginTip',
   'kitchen:packs.marginWaiting',
-  'kitchen:packs.noContainer',
   'kitchen:packs.noContainers',
   'kitchen:packs.noPackagingFound',
-  'kitchen:packs.noPrice',
   'kitchen:packs.onlyInRecipes',
   'kitchen:packs.onlyInRecipesFailed',
   'kitchen:packs.onlyInRecipesOnSale',
@@ -18735,16 +18720,13 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:packs.priceBusiness',
   'kitchen:packs.priceCounter',
   'kitchen:packs.priceHome',
-  'kitchen:packs.priceHomeAndCounter',
   'kitchen:packs.priceInvalid',
   'kitchen:packs.priceWithMargin',
   'kitchen:packs.removePack',
-  'kitchen:packs.removePart',
   'kitchen:packs.saveFailed',
   'kitchen:packs.searchPackaging',
   'kitchen:packs.sellsAt',
   'kitchen:packs.sellsIn',
-  'kitchen:packs.sellsInPlaceholder',
   'kitchen:packs.tabLabel',
   'kitchen:packs.unitCost',
   'kitchen:packs.unnamed',

@@ -410,8 +410,12 @@ function saucePacks(lockVersion: number): ItemPacks {
                 isDefault: true,
                 fill: { quantity: 0.3, unit: 'kg' },
                 components: [{ ingredientId: GARLIC_ID, quantity: 1, isContainer: true }],
-                prices: { home: { amountMinor: 300, inherited: false }, business: null },
-                margins: { home: null, business: null },
+                prices: {
+                    home: { amountMinor: 300, inherited: false },
+                    business: null,
+                    counter: null,
+                },
+                margins: { home: null, business: null, counter: null },
                 sellsIn: ['home'],
             },
         ],
@@ -543,7 +547,7 @@ describe('a cooked item’s page', () => {
                 packs: [
                     expect.objectContaining({
                         id: SAUCE_PACK,
-                        prices: { home: 350, business: null },
+                        prices: { home: 350, business: null, counter: null },
                     }),
                 ],
             }),

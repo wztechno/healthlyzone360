@@ -2008,7 +2008,7 @@ export interface SetItemChannelPricesRequest extends LockedRequest {
  * Packs & prices — a cooked item's packs, what each is made of, and where it sells
  * ---------------------------------------------------------------------------------------------- */
 
-/** The places a pack sells. `counter` carries no price: it charges the Home shop's. */
+/** The places a pack sells. Each has a price of its own. */
 export type PackPlace = 'home' | 'business' | 'counter';
 
 /** A place that carries a price — the web shop (`home`) or the B2B channel (`business`). */
@@ -2020,12 +2020,17 @@ export interface ItemPackPlace {
     readonly offered: boolean;
 }
 
-/** The order desk. `followsHome` false: it reads another list and cannot be ticked from here. */
+/**
+ * The order desk. Its prices are kept on a list of its own; `followsHome` says it also reads the
+ * Marketplace's, so a pack with no counter price charges the Marketplace's there.
+ */
 export interface ItemPackCounter {
     readonly salesChannelId: string;
     readonly offered: boolean;
     readonly followsHome: boolean;
-    /** The list the desk reads, named so the editor can say which. */
+    /** What the desk charges in; `null` while it has nothing to read a price from. */
+    readonly currency: CurrencyCode | null;
+    /** The first list the desk reads. */
     readonly priceListName: string | null;
 }
 
@@ -2055,12 +2060,18 @@ export interface ItemPack {
     readonly prices: {
         readonly home: ItemPackPrice | null;
         readonly business: ItemPackPrice | null;
+        /** `inherited`: no counter price yet, so the desk charges the Marketplace's. */
+        readonly counter: ItemPackPrice | null;
     };
     /**
      * The margin each price is worked out from, in percent; `null` is a fixed price. The server
      * writes the price again whenever the cost moves. Beside a `null` price it waits for a cost.
      */
-    readonly margins: { readonly home: number | null; readonly business: number | null };
+    readonly margins: {
+        readonly home: number | null;
+        readonly business: number | null;
+        readonly counter: number | null;
+    };
     /** Where this pack is offered today. */
     readonly sellsIn: readonly PackPlace[];
 }
@@ -2084,10 +2095,19 @@ export interface SetItemPack {
     readonly fill: { readonly quantity: number; readonly unit: MeasureUnit };
     readonly components: readonly ItemPackComponent[];
     /** Minor units; `null` is not sold there. */
-    readonly prices: { readonly home: number | null; readonly business: number | null };
+    readonly prices: {
+        readonly home: number | null;
+        readonly business: number | null;
+        readonly counter: number | null;
+    };
     /** Percent; `null` or absent is a fixed price. */
     readonly margins?:
-        { readonly home: number | null; readonly business: number | null } | undefined;
+        | {
+              readonly home: number | null;
+              readonly business: number | null;
+              readonly counter: number | null;
+          }
+        | undefined;
     /** Absent sells in every ticked place. */
     readonly sellsIn?: readonly PackPlace[] | undefined;
 }

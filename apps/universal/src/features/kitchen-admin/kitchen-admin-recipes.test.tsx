@@ -3455,8 +3455,12 @@ function soldPacks(box: IngredientAdmin): ItemPacks {
                 isDefault: true,
                 fill: { quantity: 0.75, unit: 'kg' },
                 components: [{ ingredientId: box.id, quantity: 1, isContainer: true }],
-                prices: { home: { amountMinor: 450, inherited: false }, business: null },
-                margins: { home: null, business: null },
+                prices: {
+                    home: { amountMinor: 450, inherited: false },
+                    business: null,
+                    counter: null,
+                },
+                margins: { home: null, business: null, counter: null },
                 sellsIn: ['home'],
             },
         ],
@@ -3593,7 +3597,7 @@ describe('the packs & prices tab', () => {
             ...soldPacks(box),
             packs: soldPacks(box).packs.map((pack) => ({
                 ...pack,
-                prices: { home: null, business: null },
+                prices: { home: null, business: null, counter: null },
             })),
         };
 

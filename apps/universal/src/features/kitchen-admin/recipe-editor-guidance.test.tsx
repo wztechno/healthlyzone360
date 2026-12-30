@@ -824,10 +824,10 @@ const ONE_PACK: PacksDraft['packs'][number] = {
     fillUnit: 'kg',
     components: [],
     sellsIn: [],
-    pricing: { home: 'fixed', business: 'fixed' },
-    margins: { home: '', business: '' },
-    prices: { home: '', business: '' },
-    inherited: { home: false, business: false },
+    pricing: { home: 'fixed', counter: 'fixed', business: 'fixed' },
+    margins: { home: '', counter: '', business: '' },
+    prices: { home: '', counter: '', business: '' },
+    inherited: { home: false, counter: false, business: false },
 };
 
 /** The recipe with something selling it — one nothing sells has no packs to ask about. */
@@ -876,7 +876,7 @@ describe('a sold recipe’s Packs & prices blockers', () => {
 
     it('asks where a pack sells, and a price for each place it does', async () => {
         await withDeskWidth(async () => {
-            // Counter charges the Marketplace's price, so that is the one the first pack owes.
+            // Counter has a price of its own, so that is the one the first pack owes.
             await renderEditor(
                 {
                     packs: packsTab({
@@ -889,7 +889,7 @@ describe('a sold recipe’s Packs & prices blockers', () => {
                 () => soldRecipe(),
             );
 
-            await untilVisible('kitchen-recipe-issues-publish-packs-place_unpriced-home');
+            await untilVisible('kitchen-recipe-issues-publish-packs-place_unpriced-counter');
             expect(
                 screen.getByTestId('kitchen-recipe-issues-publish-packs-no_selling_place'),
             ).toHaveTextContent(/Choose where the pack sells/);
@@ -899,9 +899,9 @@ describe('a sold recipe’s Packs & prices blockers', () => {
             expect(screen.queryByTestId('kitchen-recipe-issues-publish-packs-no_pack')).toBeNull();
 
             focusMock.mockClear();
-            await press('kitchen-recipe-issues-publish-packs-place_unpriced-home-fix');
+            await press('kitchen-recipe-issues-publish-packs-place_unpriced-counter-fix');
             await waitFor(() => {
-                expect(focusMock).toHaveBeenCalledWith('kitchen-packs-pack-1-price-home');
+                expect(focusMock).toHaveBeenCalledWith('kitchen-packs-pack-1-price-counter');
             });
         });
     });
@@ -914,7 +914,7 @@ describe('a sold recipe’s Packs & prices blockers', () => {
                     {
                         ...ONE_PACK,
                         sellsIn: ['home', 'business'],
-                        prices: { home: '3.00', business: '9.00' },
+                        prices: { home: '3.00', counter: '', business: '9.00' },
                     },
                 ],
             };

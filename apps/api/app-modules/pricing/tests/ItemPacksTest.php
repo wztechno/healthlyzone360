@@ -14,7 +14,10 @@ use Healthy360\Catalogues\Models\ChannelCatalogueItem;
 use Healthy360\Catalogues\Services\SellingReadiness;
 use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Organisations\Database\Seeders\OrganisationTypeSeeder;
+use Healthy360\Pricing\Models\ChannelPriceList;
+use Healthy360\Pricing\Models\PriceList;
 use Healthy360\Pricing\Models\PriceListItem;
+use Healthy360\Pricing\Services\PriceResolver;
 use Healthy360\Pricing\Tests\Fixtures\PricingWorld;
 use Healthy360\Recipes\Tests\Fixtures\RecipeWorld;
 use Healthy360\ReferenceData\Database\Seeders\ReferenceDataSeeder;
@@ -100,7 +103,7 @@ it('writes two packs with their packaging and both prices in one write, and read
         ->assertJsonPath('data.packs.0.fill', ['quantity' => '0.5', 'unit' => 'kg'])
         ->assertJsonPath('data.packs.0.components.0', ['ingredient_id' => (string) $this->bottle->getKey(), 'quantity' => '1', 'is_container' => true])
         ->assertJsonCount(3, 'data.packs.0.components')
-        ->assertJsonPath('data.packs.0.prices', ['home' => ['amount_minor' => 600, 'inherited' => false], 'business' => ['amount_minor' => 450, 'inherited' => false]])
+        ->assertJsonPath('data.packs.0.prices', ['home' => ['amount_minor' => 600, 'inherited' => false], 'business' => ['amount_minor' => 450, 'inherited' => false], 'counter' => ['amount_minor' => 600, 'inherited' => true]])
         ->assertJsonPath('data.packs.1.is_default', false)
         ->assertJsonPath('data.packs.1.prices.home.amount_minor', 1100)
         ->assertJsonPath('data.packs.1.prices.business.amount_minor', 800);
@@ -273,14 +276,93 @@ it('refuses a container with no capacity, two containers, a non-packaging compon
     expect(CatalogueItemVariant::withoutTenancy()->where('catalogue_item_id', $this->meal->getKey())->count())->toBe(0);
 });
 
-it('refuses the counter when the desk quotes from another list', function (): void {
-    PricingWorld::assign($this->desk, PricingWorld::priceList($this->a->organisation, 'counter-usd', active: true), priority: -1);
+it('opens the desk a list of its own for the first counter price, and moves nothing else', function (): void {
+    $other = PricingWorld::meal($this->a, 'Hummus');
+    PricingWorld::price($this->retailList, $other, null, 700);
 
-    $fields = ($this->put)(['places' => ($this->places)(), 'packs' => [($this->pack)(null, $this->bottle, [], 600, null)]], 0)
-        ->assertStatus(422)
-        ->json('error.details.fields');
+    $pack = ($this->pack)(null, $this->bottle, [], 600, null);
+    $pack['prices']['counter'] = 525;
 
-    expect($fields)->toHaveKey('places.counter');
+    ($this->put)(['places' => ($this->places)(true, false, true), 'packs' => [$pack]], 0)
+        ->assertOk()
+        ->assertJsonPath('data.places.counter.price_list_name', 'Counter prices')
+        ->assertJsonPath('data.places.counter.follows_home', true)
+        ->assertJsonPath('data.packs.0.prices.home.amount_minor', 600)
+        ->assertJsonPath('data.packs.0.prices.counter', ['amount_minor' => 525, 'inherited' => false])
+        ->assertJsonPath('data.packs.0.sells_in', ['home', 'counter']);
+
+    $id = (string) ($this->packsOf)()['btl-500']->getKey();
+    $charged = fn ($channel, $item, ?string $variant) => app(PriceResolver::class)->currentFor((string) $channel->getKey(), (string) $item->getKey(), $variant)?->amountMinor;
+
+    expect($charged($this->desk, $this->meal, $id))->toBe(525)
+        ->and($charged($this->shop, $this->meal, $id))->toBe(600)
+        // An item nobody priced for the counter still charges the Marketplace price there.
+        ->and($charged($this->desk, $other, null))->toBe(700);
+
+    // A Marketplace price moved on its own leaves the counter's where it is, and no second list opens.
+    ($this->put)(['places' => ($this->places)(true, false, true), 'packs' => [['id' => $id, 'prices' => ['home' => 650, 'business' => null, 'counter' => 525]] + $pack]], 1)->assertOk();
+
+    expect($charged($this->desk, $this->meal, $id))->toBe(525)
+        ->and($charged($this->shop, $this->meal, $id))->toBe(650)
+        ->and(PriceList::withoutTenancy()->where('code', 'like', 'counter%')->count())->toBe(1);
+
+    // Withdrawn, the counter charges the Marketplace price again.
+    ($this->put)(['places' => ($this->places)(true, false, true), 'packs' => [['id' => $id, 'prices' => ['home' => 650, 'business' => null, 'counter' => null]] + $pack]], 2)
+        ->assertOk()
+        ->assertJsonPath('data.packs.0.prices.counter', ['amount_minor' => 650, 'inherited' => true]);
+});
+
+it('opens no list while every counter charges the Marketplace price', function (): void {
+    ($this->put)(['places' => ($this->places)(), 'packs' => [($this->pack)(null, $this->bottle, [], 600, 450)]], 0)->assertOk();
+
+    expect(PriceList::withoutTenancy()->count())->toBe(2);
+});
+
+it('keeps the counter\'s own margin, and gives a counter on the Marketplace price the Marketplace\'s', function (): void {
+    $pack = ($this->pack)(null, $this->bottle, [], 600, null);
+    $pack['margins'] = ['home' => 60];
+
+    ($this->put)(['places' => ($this->places)(true, false, true), 'packs' => [$pack]], 0)
+        ->assertOk()
+        ->assertJsonPath('data.packs.0.margins', ['home' => '60.00', 'business' => null, 'counter' => '60.00']);
+
+    $pack['id'] = (string) ($this->packsOf)()['btl-500']->getKey();
+    $pack['prices']['counter'] = 500;
+    $pack['margins']['counter'] = 50;
+
+    ($this->put)(['places' => ($this->places)(true, false, true), 'packs' => [$pack]], 1)
+        ->assertOk()
+        ->assertJsonPath('data.packs.0.margins', ['home' => '60.00', 'business' => null, 'counter' => '50.00']);
+
+    $pack['prices']['counter'] = null;
+
+    // Waiting for its first cost: not the Marketplace price the desk falls through to.
+    ($this->put)(['places' => ($this->places)(true, false, true), 'packs' => [$pack]], 2)
+        ->assertOk()
+        ->assertJsonPath('data.packs.0.prices.counter', null)
+        ->assertJsonPath('data.packs.0.margins.counter', '50.00');
+});
+
+it('prices the counter on the list the desk already quotes from', function (): void {
+    $counterList = PricingWorld::priceList($this->a->organisation, 'desk-usd', active: true);
+    ChannelPriceList::withoutTenancy()->where('sales_channel_id', $this->desk->getKey())->delete();
+    PricingWorld::assign($this->desk, $counterList);
+    $this->meal->status = CatalogueItemStatus::Published;
+    $this->meal->save();
+
+    $pack = ($this->pack)(null, $this->bottle, [], 600, null);
+    $body = fn (): array => ['places' => ($this->places)(true, false, true), 'packs' => [$pack]];
+
+    // The desk does not read the Marketplace list, so with no price of its own it sells nothing.
+    expect(($this->put)($body(), 0)->assertStatus(422)->json('error.details.fields'))->toHaveKey('places.counter');
+
+    $pack['prices']['counter'] = 550;
+    ($this->put)(['places' => ($this->places)(true, false, true), 'packs' => [$pack]], 0)
+        ->assertOk()
+        ->assertJsonPath('data.places.counter.follows_home', false)
+        ->assertJsonPath('data.packs.0.prices.counter.amount_minor', 550);
+
+    expect(PriceListItem::withoutTenancy()->where('price_list_id', $counterList->getKey())->sole()->unit_amount_minor)->toBe(550);
 });
 
 it('keeps a counter that is already on when the desk has since moved to another list', function (): void {
@@ -289,10 +371,9 @@ it('keeps a counter that is already on when the desk has since moved to another 
 
     PricingWorld::assign($this->desk, PricingWorld::priceList($this->a->organisation, 'counter-usd', active: true), priority: -1);
 
-    // Only switching the counter on is refused; one already on is a statement of what stands.
     ($this->put)(['places' => ($this->places)(), 'packs' => [($this->pack)((string) $pack->getKey(), $this->bottle, [], 650, null)]], 1)
         ->assertOk()
-        ->assertJsonPath('data.places.counter.follows_home', false)
+        ->assertJsonPath('data.places.counter.follows_home', true)
         ->assertJsonPath('data.places.counter.offered', true);
 
     $deskOffer = ChannelCatalogueItem::withoutTenancy()
@@ -390,7 +471,7 @@ it('remembers a margin while the price is the one it produced, and reads fixed o
         ($this->pack)(null, $this->bottle, [], 600, 800) + ['margins' => ['home' => null, 'business' => 40]],
     ]], 0)
         ->assertOk()
-        ->assertJsonPath('data.packs.0.margins', ['home' => null, 'business' => '40.00'])
+        ->assertJsonPath('data.packs.0.margins', ['home' => null, 'business' => '40.00', 'counter' => null])
         ->assertJsonPath('data.packs.0.prices.business', ['amount_minor' => 800, 'inherited' => false]);
 
     PriceListItem::withoutTenancy()->where('price_list_id', $this->tradeList->getKey())->update(['unit_amount_minor' => 900]);
@@ -409,7 +490,7 @@ it('keeps a margin and a place given before there is a price', function (): void
     ]], 0)->assertOk();
 
     $this->getJson($this->url, $this->headers)
-        ->assertJsonPath('data.packs.0.margins', ['home' => null, 'business' => '35.00'])
-        ->assertJsonPath('data.packs.0.prices', ['home' => null, 'business' => null])
+        ->assertJsonPath('data.packs.0.margins', ['home' => null, 'business' => '35.00', 'counter' => null])
+        ->assertJsonPath('data.packs.0.prices', ['home' => null, 'business' => null, 'counter' => null])
         ->assertJsonPath('data.packs.0.sells_in', ['home', 'business']);
 });

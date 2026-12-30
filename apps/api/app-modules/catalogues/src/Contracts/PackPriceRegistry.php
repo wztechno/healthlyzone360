@@ -7,15 +7,15 @@ namespace Healthy360\Catalogues\Contracts;
 use Healthy360\Catalogues\Models\CatalogueItem;
 
 /**
- * An item's active packs, each with what it is made of and its price on the
- * Home shop and Business public tariffs.
+ * An item's active packs, each with what it is made of and its price at the
+ * Marketplace, Business and the counter.
  *
  * **A port, for the reason {@see SellingPlaceRegistry} is one**: a place's price
  * lives on its public tariff, which only pricing can name. Dish margins asks it;
  * pricing answers it with the Packs & prices tab's own read, and
  * `NullPackPriceRegistry` is the answer when nothing does — no packs at all.
  *
- * There is no counter price: the counter charges the Home shop's.
+ * The counter's price is null while it charges the Marketplace's.
  */
 interface PackPriceRegistry
 {
@@ -35,8 +35,9 @@ interface PackPriceRegistry
      *     prices: array{
      *         home: array{amount_minor: int, currency_code: string, inherited: bool}|null,
      *         business: array{amount_minor: int, currency_code: string, inherited: bool}|null,
+     *         counter: array{amount_minor: int, currency_code: string, inherited: bool}|null,
      *     },
-     *     margins: array{home: array{percent: numeric-string, currency_code: string}|null, business: array{percent: numeric-string, currency_code: string}|null},
+     *     margins: array{home: array{percent: numeric-string, currency_code: string}|null, business: array{percent: numeric-string, currency_code: string}|null, counter: array{percent: numeric-string, currency_code: string}|null},
      * }>
      */
     public function packPricesOf(CatalogueItem $item): array;
@@ -44,7 +45,7 @@ interface PackPriceRegistry
     /**
      * Write the price a pack's margin now works out to, on one place.
      *
-     * @param  'home'|'business'  $place
+     * @param  'home'|'business'|'counter'  $place
      */
     public function followMargin(CatalogueItem $item, string $packId, string $place, int $amountMinor): void;
 }
