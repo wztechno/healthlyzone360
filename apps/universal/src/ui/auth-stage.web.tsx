@@ -1,4 +1,4 @@
-import { Icon } from '@healthy360/design-system';
+import { Icon, layoutScale } from '@healthy360/design-system';
 import type { MarketplaceMeal } from '@healthy360/api-client/contracts';
 import { createElement, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -107,7 +107,7 @@ export function AuthStage() {
         const withPhoto = all.filter((meal) => (meal.photoUrl ?? null) !== null);
         // A card shows only where it clears the headline: on a short window the lower ones wait.
         const room = DISH_PLACES.filter(
-            (place) => place.top + DISH_HEIGHT <= height - HEADLINE_ROOM,
+            (place) => place.top + DISH_HEIGHT <= height / layoutScale() - HEADLINE_ROOM,
         ).length;
         return [...withPhoto, ...all.filter((meal) => !withPhoto.includes(meal))].slice(0, room);
     }, [height, meals.data]);

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { layoutScale } from '../hooks/layout-scale.ts';
 import type { AnchoredLayerProps } from './anchored-layer-shared.ts';
 
 /**
@@ -81,9 +82,19 @@ export function AnchoredLayer({ anchorRef, align, children }: AnchoredLayerProps
             const layer = layerRef.current;
             if (anchor === null) return;
 
-            const rect = anchor.getBoundingClientRect();
-            const viewportWidth = document.documentElement.clientWidth;
-            const viewportHeight = window.innerHeight;
+            const scale = layoutScale();
+            const box = anchor.getBoundingClientRect();
+            const rect = {
+                top: box.top / scale,
+                bottom: box.bottom / scale,
+                left: box.left / scale,
+                right: box.right / scale,
+                width: box.width / scale,
+            };
+            // The root's own width stays in window pixels when the page is enlarged; the body's does not.
+            const viewportWidth =
+                scale === 1 ? document.documentElement.clientWidth : document.body.offsetWidth;
+            const viewportHeight = window.innerHeight / scale;
             const direction = getComputedStyle(anchor).direction === 'rtl' ? 'rtl' : 'ltr';
 
             // `scrollHeight`, not `offsetHeight`: once a cap is set the box is only as tall as the

@@ -39,6 +39,7 @@ import { useCurrentHref, useGoToAuth } from '../navigation/use-return-to.ts';
 import { useOnlineStatus } from '../online/online-status.tsx';
 import { useAccessState, useSession } from '../session/session-provider.tsx';
 import { useScrollPlace } from './use-scroll-place.ts';
+import { useShopScale } from './use-shop-scale.ts';
 
 const SHELL_TEST_ID = 'marketplace-shell';
 const CONTENT_TEST_ID = `${SHELL_TEST_ID}-content`;
@@ -245,6 +246,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
     const pathname = usePathname();
     const here = useCurrentHref();
     const scrollPlace = useScrollPlace(pathname);
+    useShopScale();
     const goToAuthWith = useGoToAuth();
     const { locale, setLocale } = useLocale();
     const { state: connectivity } = useOnlineStatus();
@@ -409,7 +411,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
             </View>
             <RNText
                 numberOfLines={1}
-                className="shrink font-display text-lg font-bold tracking-display text-content-primary md:hidden md:text-xl lg:flex lg:shrink-0"
+                className="shrink font-display text-base font-bold tracking-display text-content-primary min-[350px]:text-lg md:hidden md:text-xl lg:flex lg:shrink-0"
             >
                 {t('marketplace:brand.name')}
             </RNText>
@@ -573,13 +575,13 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
 
     /*
      * Staff, viewing the shop: the way back to the workspace page, and Sign out — in place of the
-     * account, the staff profile and the basket, which are a customer's. Their words wait for `lg`.
+     * account, the staff profile and the basket, which are a customer's. Their words wait for `xl`.
      */
     const staffControls = (
         <>
             {/*
              * The way back, drawn as the basket is for a shopper: the ink pill, the grid glyph and
-             * the word, which waits for `lg`.
+             * the word, which waits for `xl`.
              */}
             <Pressable
                 testID="marketplace-workspaces-button"
@@ -593,7 +595,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
                 className="h-12 flex-row items-center gap-2 rounded-full bg-content-primary pe-3 ps-3.5 transition duration-normal ease-standard hover:opacity-90 active:opacity-80 md:pe-4"
             >
                 <Icon name="layoutGrid" className="text-surface-base" />
-                <RNText className="hidden text-sm font-semibold text-surface-base lg:flex">
+                <RNText className="hidden text-sm font-semibold text-surface-base xl:flex">
                     {t('marketplace:nav.workspaces')}
                 </RNText>
             </Pressable>
@@ -617,7 +619,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
             >
                 {logout.isPending ? <LoadingSweep tint="bg-surface-brand opacity-20" /> : null}
                 <Icon name="signOut" className="text-content-primary" />
-                <RNText className="hidden text-sm font-semibold text-content-primary lg:flex">
+                <RNText className="hidden text-sm font-semibold text-content-primary xl:flex">
                     {t('common:action.signOut')}
                 </RNText>
             </Pressable>
@@ -632,7 +634,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
      * React Native Web gives every `View` `flex-shrink: 0`, so without `shrink` and `wrap` the row
      * would take its max-content width and push the document sideways on a phone.
      *
-     * Narrower bars carry fewer controls rather than wrapping. Register waits for `lg`: the sign-in
+     * Narrower bars carry fewer controls rather than wrapping. Register waits for `xl`: the sign-in
      * page leads to registration. The language and appearance switches stay at every width, because
      * they are nowhere else; between `md` and `lg` the brand's name and the words on the basket and
      * staff's buttons give them the room, or the destinations would wrap. The staff profile icon waits for `lg` too — at 768px it
@@ -642,7 +644,13 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
      * tree at every width and only its paint changes.
      */
     const topbarEnd = (
-        <Inline space="md" justify="end" wrap={!wideBar} className="min-w-0 shrink">
+        <Inline
+            space="md"
+            justify="end"
+            wrap={!wideBar}
+            // On a phone the place or the brand gives way, never the buttons.
+            className={phoneBar ? 'shrink-0' : 'min-w-0 shrink'}
+        >
             <Inline space="sm" justify="end">
                 {localeButton}
                 {themeButton}
@@ -658,7 +666,7 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
                     </>
                 ) : (
                     <>
-                        <View className="hidden lg:flex">
+                        <View className="hidden xl:flex">
                             <Pressable
                                 testID="marketplace-register"
                                 role="link"

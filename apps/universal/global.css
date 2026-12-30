@@ -582,3 +582,58 @@ input[data-picker-field='cover']::-webkit-calendar-picker-indicator {
         font-size: 10pt !important;
     }
 }
+
+/* ================================================================================================
+   The shop on a large monitor.
+
+   Every size in the shop is in pixels, drawn for a laptop, so on a big screen the page sat small in
+   the middle of it. From 1600px the whole page is drawn bigger, in steps — text, photographs,
+   buttons and spacing together — while `2xl:` in the design system's shell widens the page.
+
+   `data-scale="shop"` is set by `shell/use-shop-scale.ts`; the admin never carries it. A script that
+   turns a measured place into a CSS pixel divides by `layoutScale()` (design system).
+   ============================================================================================== */
+@media (min-width: 1600px) {
+    html[data-scale='shop'] {
+        --h360-shop-zoom: 1.1;
+        zoom: var(--h360-shop-zoom);
+    }
+}
+
+@media (min-width: 1840px) {
+    html[data-scale='shop'] {
+        --h360-shop-zoom: 1.2;
+    }
+}
+
+@media (min-width: 2240px) {
+    html[data-scale='shop'] {
+        --h360-shop-zoom: 1.35;
+    }
+}
+
+@media (min-width: 3000px) {
+    html[data-scale='shop'] {
+        --h360-shop-zoom: 1.6;
+    }
+}
+
+@media (min-width: 3600px) {
+    html[data-scale='shop'] {
+        --h360-shop-zoom: 1.9;
+    }
+}
+
+/* `vh` is the window's own height and is enlarged with everything else, so a dialog capped at 85vh
+   would run past the window. Each cap the shop uses, divided back. */
+@media (min-width: 1600px) {
+    html[data-scale='shop'] .max-h-\[85vh\] {
+        max-height: calc(85vh / var(--h360-shop-zoom));
+    }
+    html[data-scale='shop'] .max-h-\[90vh\] {
+        max-height: calc(90vh / var(--h360-shop-zoom));
+    }
+    html[data-scale='shop'] .max-h-\[92vh\] {
+        max-height: calc(92vh / var(--h360-shop-zoom));
+    }
+}

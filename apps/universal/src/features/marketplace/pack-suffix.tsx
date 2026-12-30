@@ -14,9 +14,12 @@ import { formatPackSize } from './format.ts';
  */
 export function PackSuffix({
     pack,
+    ownLine = false,
     testID,
 }: {
     readonly pack: PackSize | null;
+    /** Under the price rather than after it: a phone's card is too narrow for both on one line. */
+    readonly ownLine?: boolean | undefined;
     readonly testID?: string | undefined;
 }) {
     const { t } = useTranslation();
@@ -25,8 +28,16 @@ export function PackSuffix({
     if (pack === null) return null;
 
     return (
-        <RNText testID={testID} className="text-sm font-normal text-content-secondary">
-            {' '}
+        <RNText
+            testID={testID}
+            {...(ownLine ? { numberOfLines: 1 } : {})}
+            className={
+                ownLine
+                    ? 'text-xs font-normal text-content-secondary text-start'
+                    : 'text-sm font-normal text-content-secondary'
+            }
+        >
+            {ownLine ? null : ' '}
             {t('marketplace:packSize.per', { size: formatPackSize(t, formatter, pack) })}
         </RNText>
     );

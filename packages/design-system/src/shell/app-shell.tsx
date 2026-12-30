@@ -815,7 +815,7 @@ function AppShellLayout({
                              * own start (the brand, or where it delivers), the switches and the
                              * basket, and the menu button last.
                              */}
-                            <View className="mx-auto h-14 w-full max-w-[1312px] flex-row items-center gap-1 rounded-full border border-stroke-subtle bg-surface-raised pe-1.5 ps-2 shadow-elevation-bar md:h-[68px] md:gap-3 md:rounded-3xl md:pe-2.5 md:ps-3 lg:gap-[18px] lg:rounded-full">
+                            <View className="mx-auto h-14 w-full max-w-[1312px] 2xl:max-w-[1520px] flex-row items-center gap-1 rounded-full border border-stroke-subtle bg-surface-raised pe-1.5 ps-2 shadow-elevation-bar md:h-[68px] md:gap-3 md:rounded-3xl md:pe-2.5 md:ps-3 lg:gap-[18px] lg:rounded-full">
                                 {topbarStart}
 
                                 {/*
@@ -890,7 +890,8 @@ function AppShellLayout({
                     testID={testID === undefined ? undefined : `${testID}-content`}
                     role="main"
                     className="flex-1"
-                    // A measure, not a stretch. Past ~1150px a catalogue row grows to five and six
+                    // A measure, not a stretch, with one wider step on a large monitor (`2xl`), where
+                    // the whole shop is also drawn bigger (`global.css`). Past ~1150px a catalogue row grows to five and six
                     // cards and the eye loses the start of the next line; the gutters are wider
                     // here than in a workspace because there is no sidebar taking the same space.
                     contentContainerClassName={cx(
@@ -914,7 +915,7 @@ function AppShellLayout({
                      * `width: 100%` resolves against the parent's content box, so the box now
                      * tracks the space it is given and `max-w` still caps it on wide screens.
                      */}
-                    <View className="mx-auto w-full max-w-[1184px] flex-col gap-4 self-stretch">
+                    <View className="mx-auto w-full max-w-[1184px] flex-col gap-4 self-stretch 2xl:max-w-[1400px]">
                         {children}
                     </View>
                     {footer === undefined ? null : (
@@ -925,7 +926,7 @@ function AppShellLayout({
                             // header's 1312px measure, inset from the window like the header, rather
                             // than a line of small print or a band bleeding to both edges. The panel
                             // itself is the caller's `footer`.
-                            className="mx-auto mt-10 w-full max-w-[1312px] self-stretch"
+                            className="mx-auto mt-10 w-full max-w-[1312px] self-stretch 2xl:max-w-[1520px]"
                         >
                             {footer}
                         </View>
@@ -1300,10 +1301,10 @@ function MarketplaceNavItems({
                             };
                         });
                     }}
-                    // The design's tabs are one width, 118px, from `lg`, so the pill is the same
+                    // The design's tabs are one width, 118px, from `xl`, so the pill is the same
                     // size on every destination; narrower bars size each to its word.
                     className={cx(
-                        'relative min-h-touch flex-row items-center justify-center rounded-full px-2 lg:w-[118px] lg:px-0',
+                        'relative min-h-touch flex-row items-center justify-center rounded-full px-1.5 lg:px-2.5 xl:w-[118px] xl:px-0',
                         item.active === true
                             ? null
                             : 'transition duration-normal ease-standard hover:bg-surface-brand-subtle',

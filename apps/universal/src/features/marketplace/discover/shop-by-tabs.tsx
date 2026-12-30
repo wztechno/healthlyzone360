@@ -100,10 +100,11 @@ export function ShopByTabs({
                     <View
                         aria-hidden
                         pointerEvents="none"
-                        className={[
-                            'absolute bottom-1 start-0.5 h-1 w-[100px] items-center',
-                            enabled ? 'transition-transform duration-slow ease-standard' : '',
-                        ].join(' ')}
+                        className={cx(
+                            'absolute bottom-1 start-0.5 h-1 items-center',
+                            compact ? 'w-[72px]' : 'w-[100px]',
+                            enabled ? 'transition-transform duration-slow ease-standard' : null,
+                        )}
                         style={{ transform: [{ translateX: target }] }}
                     >
                         <View className="h-1 w-9 rounded-full bg-surface-brand" />
@@ -112,7 +113,10 @@ export function ShopByTabs({
                     <Animated.View
                         aria-hidden
                         pointerEvents="none"
-                        className="absolute bottom-1 start-0.5 h-1 w-[100px] items-center"
+                        className={cx(
+                            'absolute bottom-1 start-0.5 h-1 items-center',
+                            compact ? 'w-[72px]' : 'w-[100px]',
+                        )}
                         style={{ transform: [{ translateX: offset }] }}
                     >
                         <View className="h-1 w-9 rounded-full bg-surface-brand" />

@@ -25,7 +25,7 @@ function Probe() {
 
 describe('useBreakpoint', () => {
     it('uses the token scale verbatim, with xs as the zero-width base', () => {
-        expect([...BREAKPOINT_ORDER]).toEqual(['xs', 'sm', 'md', 'lg', 'xl']);
+        expect([...BREAKPOINT_ORDER]).toEqual(['xs', 'sm', 'md', 'lg', 'xl', '2xl']);
     });
 
     it.each([
@@ -34,7 +34,8 @@ describe('useBreakpoint', () => {
         [768, 'md'],
         [1024, 'lg'],
         [1280, 'xl'],
-        [1919, 'xl'],
+        [1599, 'xl'],
+        [1600, '2xl'],
     ] as const)('resolves %s px to %s', async (width, expected) => {
         mockedDimensions.mockReturnValue({ width, height: 900, scale: 2, fontScale: 1 });
         await renderWithI18n(<Probe />);

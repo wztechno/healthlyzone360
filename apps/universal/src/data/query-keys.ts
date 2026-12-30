@@ -1058,3 +1058,16 @@ export function isPersistableQueryKey(key: readonly unknown[]): boolean {
         typeof root === 'string' && (PERSISTABLE_QUERY_ROOTS as readonly string[]).includes(root)
     );
 }
+
+/** Roots the server answers in the reader's language (`Accept-Language`), one `name` per record. */
+export const LOCALISED_QUERY_ROOTS: readonly QueryRoot[] = [
+    'reference',
+    'marketplace',
+    'catalogue',
+    'commerce',
+    'guest',
+];
+
+export function isLocalisedQueryKey(key: readonly unknown[]): boolean {
+    return (LOCALISED_QUERY_ROOTS as readonly unknown[]).includes(key[0]);
+}

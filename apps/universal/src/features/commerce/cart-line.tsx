@@ -73,7 +73,7 @@ export function CartLine({
         <View
             testID={testID}
             className={cx(
-                'flex-row flex-wrap items-center gap-x-[18px] gap-y-3 px-5 py-4',
+                'flex-row flex-wrap items-center gap-x-3 gap-y-3 px-4 py-4 md:gap-x-[18px] md:px-5',
                 first ? '' : 'border-t border-stroke-subtle',
             )}
         >
@@ -81,7 +81,7 @@ export function CartLine({
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
                 onPress={onOpen}
-                className="h-[84px] w-[104px] overflow-hidden rounded-[18px]"
+                className="h-[72px] w-[84px] overflow-hidden rounded-[18px] md:h-[84px] md:w-[104px]"
             >
                 <EntityImage
                     testID={`${testID}-image`}
@@ -96,7 +96,7 @@ export function CartLine({
                 />
             </Pressable>
 
-            <View className="min-w-[160px] flex-1 flex-col items-start">
+            <View className="min-w-[130px] flex-1 flex-col items-start md:min-w-[160px]">
                 <Pressable
                     testID={`${testID}-open`}
                     role="link"

@@ -234,17 +234,22 @@ export function MenuMealCard({
                         phone ? 'gap-1 pt-1.5' : 'gap-3 pt-3',
                     )}
                 >
-                    <RNText
-                        testID={`${id}-price`}
-                        numberOfLines={1}
-                        className={cx(
-                            'shrink font-display font-bold tabular-nums text-content-primary text-start',
-                            phone ? 'text-base' : 'text-lg',
-                        )}
-                    >
-                        {formatMoney(formatter, meal.price)}
-                        <PackSuffix pack={meal.pack} testID={`${id}-pack`} />
-                    </RNText>
+                    <View className="min-w-0 shrink flex-col">
+                        <RNText
+                            testID={`${id}-price`}
+                            numberOfLines={1}
+                            className={cx(
+                                'font-display font-bold tabular-nums text-content-primary text-start',
+                                phone ? 'text-base leading-5' : 'text-lg',
+                            )}
+                        >
+                            {formatMoney(formatter, meal.price)}
+                            {phone ? null : <PackSuffix pack={meal.pack} testID={`${id}-pack`} />}
+                        </RNText>
+                        {phone ? (
+                            <PackSuffix pack={meal.pack} ownLine testID={`${id}-pack`} />
+                        ) : null}
+                    </View>
                     {/* Staff view the shop and add nothing (`shop-view-only.tsx`). */}
                     {viewOnly ? null : (
                         <Pressable
@@ -322,10 +327,10 @@ function CardNutrients({
         return (
             <View
                 testID={`${id}-figures`}
-                className="mt-3 h-7 flex-row items-center gap-1.5 self-start rounded-full bg-surface-base px-2.5"
+                className="mt-3 min-h-7 max-w-full flex-row items-center gap-1.5 self-start rounded-2xl bg-surface-base px-2.5 py-0.5"
             >
                 <Icon name="infoCircle" size="sm" className="text-content-secondary" />
-                <RNText className="text-xs text-content-secondary">
+                <RNText className="min-w-0 shrink text-xs text-content-secondary">
                     {t('catalogue:card.noNutrition')}
                 </RNText>
             </View>

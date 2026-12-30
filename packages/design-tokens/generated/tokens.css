@@ -262,6 +262,7 @@
   --h360-breakpoint-md: 768px;
   --h360-breakpoint-lg: 1024px;
   --h360-breakpoint-xl: 1280px;
+  --h360-breakpoint-2xl: 1600px;
   --h360-focus-ring-width: 2px;
   --h360-focus-ring-offset: 2px;
 }

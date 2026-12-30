@@ -70,10 +70,22 @@ export function PickedForToday({
             </RNText>
             {/* Shop · Discover: the strip starts under the heading, as the board draws it, and
                 scrolls when the cards do not fit. */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <View className={cx('flex-row px-0.5 pb-2 pt-1', compact ? 'gap-2.5' : 'gap-3')}>
+            <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerClassName={compact ? '' : 'grow'}
+            >
+                <View
+                    className={cx('flex-row px-0.5 pb-2 pt-1', compact ? 'gap-2.5' : 'grow gap-3')}
+                >
                     {cards.map((card, index) => (
-                        <RiseIn key={`${entranceKey ?? ''}:${card.key}`} index={index}>
+                        <RiseIn
+                            key={`${entranceKey ?? ''}:${card.key}`}
+                            index={index}
+                            // Wider than its 160 where the row has room, so the cards end where the
+                            // row below them does.
+                            className={compact ? undefined : 'min-w-[160px] max-w-[260px] flex-1'}
+                        >
                             <PickCard
                                 testID={`${testID}-${card.key}`}
                                 card={card}
@@ -119,7 +131,7 @@ function PickCard({
             }}
             className={[
                 'relative overflow-hidden rounded-2xl transition duration-normal ease-standard',
-                compact ? 'h-[136px] w-[136px] p-3' : 'h-40 w-40 p-4',
+                compact ? 'h-[136px] w-[136px] p-3' : 'h-40 w-full p-4',
                 tint.fill,
                 hovered ? '-translate-y-1' : '',
             ].join(' ')}
@@ -127,7 +139,7 @@ function PickCard({
             <RNText
                 className={cx(
                     'relative z-raised font-display font-bold leading-tight tracking-display text-start',
-                    compact ? 'max-w-[104px] text-base' : 'max-w-[120px] text-lg',
+                    compact ? 'max-w-[104px] text-base' : 'max-w-[150px] text-lg',
                     tint.ink,
                 )}
             >

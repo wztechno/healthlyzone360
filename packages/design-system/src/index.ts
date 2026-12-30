@@ -24,6 +24,7 @@ export { useTheme } from './hooks/use-theme.ts';
 export type { UseThemeResult } from './hooks/use-theme.ts';
 export { BREAKPOINT_ORDER, useBreakpoint } from './hooks/use-breakpoint.ts';
 export { useHydrated } from './hooks/use-hydrated.ts';
+export { layoutScale } from './hooks/layout-scale.ts';
 export {
     ContentWidthProvider,
     contentWidthFor,

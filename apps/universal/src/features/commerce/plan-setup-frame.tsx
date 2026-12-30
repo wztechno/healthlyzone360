@@ -1,4 +1,4 @@
-import { Icon, cx, useBreakpoint } from '@healthy360/design-system';
+import { Icon, cx, layoutScale, useBreakpoint } from '@healthy360/design-system';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Platform, Pressable, Text as RNText, View } from 'react-native';
@@ -490,8 +490,10 @@ function useEdgeBleed(): readonly [(node: View | null) => void, boolean, ViewSty
             const frame = port.getBoundingClientRect();
             // The port's own width without its scrollbar, so the band never pushes it sideways.
             const inner = (port as HTMLElement).clientWidth;
-            const start = Math.max(0, Math.round(box.left - frame.left));
-            const end = Math.max(0, Math.round(inner - (box.left - frame.left) - box.width));
+            const scale = layoutScale();
+            const inset = (box.left - frame.left) / scale;
+            const start = Math.max(0, Math.round(inset));
+            const end = Math.max(0, Math.round(inner - inset - box.width / scale));
             setEdges((current) =>
                 current !== null && current.start === start && current.end === end
                     ? current

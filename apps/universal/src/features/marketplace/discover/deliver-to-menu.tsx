@@ -341,7 +341,7 @@ export function DeliverToMenu({
                     </>
                 ) : null}
                 {row || chips ? null : header ? (
-                    <View className="h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-brand-subtle">
+                    <View className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-brand-subtle min-[400px]:flex">
                         <Icon name="mapPin" size="sm" className="text-content-on-brand-subtle" />
                     </View>
                 ) : (
@@ -352,7 +352,7 @@ export function DeliverToMenu({
                         <RNText
                             testID={`${testID}-area`}
                             numberOfLines={1}
-                            className="text-base font-bold leading-5 text-content-primary text-start"
+                            className="text-sm font-bold leading-5 text-content-primary text-start min-[400px]:text-base"
                         >
                             {home === undefined
                                 ? t('marketplace:discover.chooseArea')

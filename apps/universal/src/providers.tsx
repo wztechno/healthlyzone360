@@ -7,14 +7,14 @@ import {
 import type { Repositories, SessionTokenStore } from '@healthy360/api-client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import type { Metrics } from 'react-native-safe-area-context';
 
 import { createQueryClient } from './data/query-client.ts';
-import { persistCache, restoreCache } from './data/persistence.ts';
+import { persistCache, restoreCache, switchCacheLocale } from './data/persistence.ts';
 import { AppRepositoryProvider } from './data/repository-provider.tsx';
 import { hydrationI18n, i18n } from './i18n.ts';
 import { OnlineStatusProvider } from './online/online-status.tsx';
@@ -73,6 +73,9 @@ export function AppProviders({
      */
     const [cacheLocale, setCacheLocale] = useState(() => i18n.resolvedLanguage ?? i18n.language);
 
+    /** The language the cached server data was read in. */
+    const shownLocale = useRef(cacheLocale);
+
     // The static web export hydrates in English, then renders in the visitor's language
     // (`hydrationI18n` in `i18n.ts` says why). Once the swap has committed, every Suspense boundary
     // has hydrated, so client-only state such as the disk cache can arrive without a mismatch.
@@ -95,7 +98,12 @@ export function AppProviders({
         // (plan §21). `restoreCache` discards anything written by an older cache version, and the
         // key carries the locale so an Arabic reader never restores English names from disk.
         if (!hydrated) return undefined;
-        restoreCache(client, cacheStore, cacheLocale);
+        if (shownLocale.current !== cacheLocale) {
+            shownLocale.current = cacheLocale;
+            switchCacheLocale(client, cacheStore, cacheLocale);
+        } else {
+            restoreCache(client, cacheStore, cacheLocale);
+        }
         return persistCache(client, cacheStore, cacheLocale);
     }, [client, cacheStore, cacheLocale, hydrated]);
 

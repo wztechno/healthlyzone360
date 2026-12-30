@@ -916,7 +916,7 @@ function AccountBand({
                         <View
                             key={stat.key}
                             testID={`account-band-${stat.key}`}
-                            className="min-w-0 flex-1 rounded-xl bg-content-on-canopy/10 px-2.5 py-2"
+                            className="min-w-0 flex-1 rounded-xl bg-content-on-canopy/10 px-1.5 py-2 min-[350px]:px-2.5"
                         >
                             <RNText className="text-xs font-semibold uppercase text-content-on-canopy-muted text-start">
                                 {stat.label}

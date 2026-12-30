@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { layoutScale } from '../hooks/layout-scale.ts';
 import { KEYS } from '../internal/web-props.ts';
 
 /**
@@ -96,6 +97,8 @@ function referenceBox(from: DomNode): ReferenceBox | null {
     const rect = anchorBox.getBoundingClientRect?.();
     if (rect === undefined) return null;
 
+    const left = rect.left / layoutScale();
+
     // The port's *client* width excludes its scrollbar where its rect does not, so the edges come
     // from the rect and the extent from the measured widths. Whichever of the two is narrower wins.
     const portWidth = port === null ? Number.POSITIVE_INFINITY : (port.clientWidth ?? 0);
@@ -103,7 +106,7 @@ function referenceBox(from: DomNode): ReferenceBox | null {
     const width = Math.min(portWidth, gridWidth);
     if (!Number.isFinite(width) || width <= 0) return null;
 
-    return { portWidth, gridWidth, width, left: rect.left, right: rect.left + width };
+    return { portWidth, gridWidth, width, left, right: left + width };
 }
 
 export interface FlipInput {
@@ -188,11 +191,13 @@ export function useAnchorFlip({
         const panelRect = panel.getBoundingClientRect?.();
         if (reference === null || anchorRect === undefined || panelRect === undefined) return;
 
-        const panelWidth = panelRect.right - panelRect.left;
+        // Rectangles are in window pixels, the port's widths in CSS pixels.
+        const scale = layoutScale();
+        const panelWidth = (panelRect.right - panelRect.left) / scale;
         const rtl = isRtl(anchor);
         const anchorInlineStart = rtl
-            ? reference.right - anchorRect.right
-            : anchorRect.left - reference.left;
+            ? reference.right - anchorRect.right / scale
+            : anchorRect.left / scale - reference.left;
 
         setAlign(
             resolveFlip({
