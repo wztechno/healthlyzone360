@@ -122,6 +122,8 @@ export interface SelectProps<T extends string = string> extends GridSpanProps {
     readonly trigger?: 'field' | 'pill' | 'row' | undefined;
     /** Which edge of the trigger the card lines up with. A pill at a row's end opens to `end`. */
     readonly align?: 'start' | 'end' | undefined;
+    /** A pill that has to be answered — amber until it is ("Choose container"). Pill only. */
+    readonly tone?: 'warning' | undefined;
     /**
      * How wide the field is.
      *

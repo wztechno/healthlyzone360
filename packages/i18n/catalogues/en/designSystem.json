@@ -61,6 +61,10 @@
         "loading": "Loading the options…",
         "listSeparator": ", "
     },
+    "priceInput": {
+        "fixed": "Fixed price",
+        "margin": "Margin"
+    },
     "fileUpload": {
         "choose": "Choose a file",
         "replace": "Replace this file",

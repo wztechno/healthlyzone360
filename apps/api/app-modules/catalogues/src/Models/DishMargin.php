@@ -23,7 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $catalogue_item_id
  * @property string|null $catalogue_item_variant_id the pack; null on a dish's one row saying it has no pack, recipe or price
  * @property string|null $pack_label the pack's name as of the run
- * @property string $channel the place: `home` | `business`
+ * @property string $channel the place: `home` | `business` | `counter`
  * @property numeric-string|null $price_amount per pack, in major units
  * @property numeric-string|null $contents_amount what the pack's fill costs, stated even while its packaging is unknown
  * @property numeric-string|null $cost_amount per pack: contents plus packaging

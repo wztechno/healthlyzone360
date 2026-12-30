@@ -99,6 +99,7 @@ export function Select<T extends string = string>({
     look: lookProp,
     trigger: triggerKind = 'field',
     align = 'start',
+    tone,
     width,
     loading = false,
     noResultsAction,
@@ -482,7 +483,12 @@ export function Select<T extends string = string>({
             >
                 {dropdown(({ triggerProps, toggle, open }) => {
                     const lit = open || narrowed;
-                    const ink = lit ? 'text-content-on-brand-subtle' : 'text-content-primary';
+                    const warns = tone === 'warning';
+                    const ink = lit
+                        ? 'text-content-on-brand-subtle'
+                        : warns
+                          ? 'text-warning-on-subtle'
+                          : 'text-content-primary';
                     return (
                         <Pressable
                             ref={trigger}
@@ -503,9 +509,11 @@ export function Select<T extends string = string>({
                                     ? addRowClass(open, disabled)
                                     : cx(
                                           'h-desk-toolbar flex-row items-center gap-1.5 rounded-full border pe-2.5 ps-3 web:transition-colors',
-                                          lit
-                                              ? 'border-stroke bg-surface-brand-subtle'
-                                              : 'border-stroke-subtle bg-surface-raised hover:border-stroke hover:bg-surface-brand-subtle',
+                                          warns && !lit
+                                              ? 'border-transparent bg-warning-subtle'
+                                              : lit
+                                                ? 'border-stroke bg-surface-brand-subtle'
+                                                : 'border-stroke-subtle bg-surface-raised hover:border-stroke hover:bg-surface-brand-subtle',
                                           disabled ? 'opacity-50' : null,
                                       )
                             }

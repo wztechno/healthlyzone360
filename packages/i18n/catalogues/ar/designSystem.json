@@ -65,6 +65,10 @@
         "loading": "جارٍ تحميل الخيارات…",
         "listSeparator": "، "
     },
+    "priceInput": {
+        "fixed": "سعر ثابت",
+        "margin": "هامش"
+    },
     "fileUpload": {
         "choose": "اختر ملفًا",
         "replace": "استبدل هذا الملف",

@@ -2888,6 +2888,14 @@ describe('the line editor', () => {
 
         // A picked line starts at quantity 1 in the ingredient's own unit; this one is corrected.
         await act(async () => {
+            fireEvent.changeText(screen.getByTestId(`${added}-qty`), '.5');
+        });
+        // Begun at the point, it is written with its zero once the box is left.
+        await act(async () => {
+            fireEvent(screen.getByTestId(`${added}-qty`), 'blur');
+        });
+        expect(screen.getByTestId(`${added}-qty`).props.value).toBe('0.5');
+        await act(async () => {
             fireEvent.changeText(screen.getByTestId(`${added}-qty`), '120');
         });
 
@@ -3455,8 +3463,12 @@ function soldPacks(box: IngredientAdmin): ItemPacks {
                 isDefault: true,
                 fill: { quantity: 0.75, unit: 'kg' },
                 components: [{ ingredientId: box.id, quantity: 1, isContainer: true }],
-                prices: { home: { amountMinor: 450, inherited: false }, business: null },
-                margins: { home: null, business: null },
+                prices: {
+                    home: { amountMinor: 450, inherited: false },
+                    business: null,
+                    counter: null,
+                },
+                margins: { home: null, business: null, counter: null },
                 sellsIn: ['home'],
             },
         ],
@@ -3593,7 +3605,7 @@ describe('the packs & prices tab', () => {
             ...soldPacks(box),
             packs: soldPacks(box).packs.map((pack) => ({
                 ...pack,
-                prices: { home: null, business: null },
+                prices: { home: null, business: null, counter: null },
             })),
         };
 

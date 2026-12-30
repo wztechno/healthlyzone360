@@ -11,25 +11,27 @@ import type {
 } from '@healthy360/api-client/contracts';
 import {
     Badge,
+    Button,
+    Checkbox,
     DataTable,
     Dialog,
     FailureToast,
     FormSection,
     Icon,
-    IconButton,
     InfoTip,
     MultiSelect,
+    PriceInput,
     QuantityInput,
     RowMenu,
     SearchInput,
-    SegmentedControl,
     Select,
     Stack,
     Switch,
     Text,
     UNDROPPABLE_PRIORITY,
+    hoverTextProps,
 } from '@healthy360/design-system';
-import type { DataListColumn, MultiSelectOption, SelectOption } from '@healthy360/design-system';
+import type { DataListColumn, SelectOption } from '@healthy360/design-system';
 import { IngredientId, minorUnitExponent } from '@healthy360/domain-types';
 import type { CurrencyCode, MealId, ProductId } from '@healthy360/domain-types';
 import { useFormatter, useLocale } from '@healthy360/i18n';
@@ -62,18 +64,18 @@ import type { HostSave, RegisterHostSave } from './host-save.ts';
  *
  * ```
  * Packs                                                 ( o ) Only used in other recipes
- *  ┌ ▣ Dessert cup 200 g                    ⋯ ┐  ┌ ▣ Catering tray 2 kg                ⋯ ┐
- *  │   47 per batch                           │  │ …                                     │
- *  │ Sells in *            Fill per pack      │  │                                       │
- *  │ [Marketplace, Cou… ⌄] [0.20      Kg]     │  │                                       │
- *  │ Packaging (Dessert cup) (Lid ✕) (+ Add)  │  │                                       │
- *  │ Ingredients $0.42 + Packaging $0.14 = …  │  │                                       │
- *  │ ──────────────────────────────────────── │  │                                       │
- *  │ Marketplace price ⓘ [Fixed │ % margin]   │  │                                       │
- *  │ [ 2.50 USD ]  🔒 78% margin · $1.94      │  │ [ 40 % ]  Sells at $8.00 · $3.20      │
- *  └──────────────────────────────────────────┘  └───────────────────────────────────────┘
- *  ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ ＋ Add a pack ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐
+ *  ┌ ▣ Dessert cup 200 g         ⋯ ┐ ┌ ▣ Catering tray 2 kg        ⋯ ┐ ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐
+ *  │   [0.20 Kg]  47 per batch     │ │ …                             │ ╎  ＋ Add packs   ╎
+ *  │ ☑ Marketplace  78% [2.50 $|%] │ │                               │ └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘
+ *  │ ☑ Counter    $2.33 [  76 $|%] │ │                               │
+ *  │ ☐ Business                    │ │                               │
+ *  │ ───────────────────────────── │ │                               │
+ *  │ Cost $0.56      (Packaging ⌄) │ │                               │
+ *  └───────────────────────────────┘ └───────────────────────────────┘
  * ```
+ *
+ * The card is small on purpose — three to a row at a desk (the Packs & prices canvas, board PO-17):
+ * a place and its price are one line, and everything that only explains is on hover.
  *
  * The packs belong to the **item** that sells the recipe, not to the recipe, so the host that
  * reads the item owns this section and hands it to the editor. It holds its own draft, seeded from
@@ -90,16 +92,16 @@ import type { HostSave, RegisterHostSave } from './host-save.ts';
  * Either way a cost withheld — a pack with no container yet, an unpriced bottle — shows its reason,
  * and never a margin or a price over half a cost.
  *
- * Counter carries no price of its own: it charges the Marketplace's, so a pack sold at the counter
- * alone still shows that one price. On a new recipe there is no item yet, so the draft is held and
- * written once the item exists (`useWritePacksDraft`).
+ * Marketplace, Counter and Business are three prices. Ticking Counter starts it at the Marketplace's
+ * figure, and from there the two are typed apart. On a new recipe there is no item yet, so the
+ * draft is held and written once the item exists (`useWritePacksDraft`).
  */
 
 /* ── the draft ───────────────────────────────────────────────────────────────────────────────── */
 
-export type PricedPlace = 'home' | 'business';
-const PRICED_PLACES: readonly PricedPlace[] = ['home', 'business'];
-const PLACES: readonly PackPlace[] = ['home', 'business', 'counter'];
+/** Every place carries a price of its own. */
+export type PricedPlace = PackPlace;
+const PLACES: readonly PackPlace[] = ['home', 'counter', 'business'];
 
 export type PackPricing = 'fixed' | 'margin';
 
@@ -126,7 +128,10 @@ export interface PackDraft {
     readonly prices: Readonly<Record<PricedPlace, string>>;
     /** The margin to keep, in percent as typed. Read only while `pricing` is `margin`. */
     readonly margins: Readonly<Record<PricedPlace, string>>;
-    /** The price shown is the item's own, standing in for the pack's. Cleared once it is typed over. */
+    /**
+     * The price shown stands in for the pack's own: the item's, or at the counter the Marketplace's.
+     * Cleared once it is typed over.
+     */
     readonly inherited: Readonly<Record<PricedPlace, boolean>>;
 }
 
@@ -149,36 +154,37 @@ export function packsDraftFrom(data: ItemPacks | undefined): PacksDraft {
         return (minor / 10 ** exponent).toFixed(exponent);
     };
     return {
-        packs: data.packs.map((pack) => ({
-            key: pack.id,
-            id: pack.id,
-            code: pack.code,
-            name: pack.name,
-            fill: String(pack.fill.quantity),
-            fillUnit: pack.fill.unit,
-            components: pack.components.map((component) => ({
-                ingredientId: String(component.ingredientId),
-                quantity: component.quantity,
-                isContainer: component.isContainer,
-            })),
-            sellsIn: PLACES.filter((place) => pack.sellsIn.includes(place)),
-            pricing: {
-                home: pack.margins.home === null ? 'fixed' : 'margin',
-                business: pack.margins.business === null ? 'fixed' : 'margin',
-            },
-            margins: {
-                home: pack.margins.home === null ? '' : String(pack.margins.home),
-                business: pack.margins.business === null ? '' : String(pack.margins.business),
-            },
-            prices: {
-                home: text('home', pack.prices.home?.amountMinor),
-                business: text('business', pack.prices.business?.amountMinor),
-            },
-            inherited: {
-                home: pack.prices.home?.inherited ?? false,
-                business: pack.prices.business?.inherited ?? false,
-            },
-        })),
+        packs: data.packs.map((pack) => {
+            // A counter that still charges the Marketplace's price is set the way that one is, so a
+            // margin kept there is not frozen into an amount by the first save.
+            const marginOf = (place: PricedPlace): number | null =>
+                place === 'counter' && pack.prices.counter?.inherited === true
+                    ? pack.margins.home
+                    : pack.margins[place];
+            const each = <T,>(read: (place: PricedPlace) => T): Record<PricedPlace, T> => ({
+                home: read('home'),
+                counter: read('counter'),
+                business: read('business'),
+            });
+            return {
+                key: pack.id,
+                id: pack.id,
+                code: pack.code,
+                name: pack.name,
+                fill: String(pack.fill.quantity),
+                fillUnit: pack.fill.unit,
+                components: pack.components.map((component) => ({
+                    ingredientId: String(component.ingredientId),
+                    quantity: component.quantity,
+                    isContainer: component.isContainer,
+                })),
+                sellsIn: PLACES.filter((place) => pack.sellsIn.includes(place)),
+                pricing: each((place) => (marginOf(place) === null ? 'fixed' : 'margin')),
+                margins: each((place) => String(marginOf(place) ?? '')),
+                prices: each((place) => text(place, pack.prices[place]?.amountMinor)),
+                inherited: each((place) => pack.prices[place]?.inherited ?? false),
+            };
+        }),
     };
 }
 
@@ -252,19 +258,27 @@ export function priceForMargin(cost: number, percent: number, exponent: number):
     return Math.max(1, Math.round((cost * scale) / (1 - percent / 100) - 1e-9)) / scale;
 }
 
-/** Whether the counter charges the Marketplace's price. A desk on a list of its own does not. */
-export type CounterFollows = boolean;
+/** The prices a pack needs: one for each place it sells. */
+export function pricedPlacesOf(pack: Pick<PackDraft, 'sellsIn'>): readonly PricedPlace[] {
+    return PLACES.filter((place) => pack.sellsIn.includes(place));
+}
 
-/** The prices a pack needs: the Marketplace's for itself or for Counter, Business for itself. */
-export function pricedPlacesOf(
-    pack: Pick<PackDraft, 'sellsIn'>,
-    counterFollows: CounterFollows = true,
-): readonly PricedPlace[] {
-    return PRICED_PLACES.filter(
-        (place) =>
-            pack.sellsIn.includes(place) ||
-            (place === 'home' && counterFollows && pack.sellsIn.includes('counter')),
-    );
+/**
+ * Ticks or unticks a place. A counter with no price of its own starts at the Marketplace's, set the
+ * same way; one already priced keeps what it had.
+ */
+export function withPlace(pack: PackDraft, place: PackPlace, on: boolean): Partial<PackDraft> {
+    const sellsIn = PLACES.filter((entry) => (entry === place ? on : pack.sellsIn.includes(entry)));
+    const hasOwn =
+        !pack.inherited.counter && (pack.prices.counter !== '' || pack.margins.counter !== '');
+    if (place !== 'counter' || !on || hasOwn) return { sellsIn };
+    return {
+        sellsIn,
+        pricing: { ...pack.pricing, counter: pack.pricing.home },
+        prices: { ...pack.prices, counter: pack.prices.home },
+        margins: { ...pack.margins, counter: pack.margins.home },
+        inherited: { ...pack.inherited, counter: false },
+    };
 }
 
 /** What a pack sells at: the typed price, or the one its margin works out to. */
@@ -299,11 +313,11 @@ function priceFieldInvalid(pack: PackDraft, place: PricedPlace): boolean {
         : priceInvalid(pack.prices[place]);
 }
 
-function draftValid(draft: PacksDraft, counterFollows: CounterFollows): boolean {
+function draftValid(draft: PacksDraft): boolean {
     return draft.packs.every(
         (pack) =>
             !fillInvalid(pack) &&
-            pricedPlacesOf(pack, counterFollows).every((place) => !priceFieldInvalid(pack, place)),
+            pricedPlacesOf(pack).every((place) => !priceFieldInvalid(pack, place)),
     );
 }
 
@@ -333,13 +347,12 @@ export function packsRequestFrom(
     current: ItemPacks,
     computed: readonly RecipePackCost[] | null = null,
 ): Omit<SetItemPacksRequest, 'lockVersion'> {
-    const counterFollows = current.places.counter?.followsHome ?? true;
     const sells = (pack: PackDraft, place: PricedPlace): boolean =>
-        current.places[place] !== null && pricedPlacesOf(pack, counterFollows).includes(place);
+        current.places[place] !== null && pricedPlacesOf(pack).includes(place);
     const minor = (pack: PackDraft, place: PricedPlace): number | null => {
         const amount = packPrice(pack, place, completeCostOf(computed, pack.key));
         const offer = current.places[place];
-        if (amount === null || offer === null || !sells(pack, place)) return null;
+        if (amount === null || offer?.currency == null || !sells(pack, place)) return null;
         return Math.round(amount * 10 ** exponentOf(offer.currency));
     };
     const margin = (pack: PackDraft, place: PricedPlace): number | null =>
@@ -362,8 +375,16 @@ export function packsRequestFrom(
                 quantity: component.quantity,
                 isContainer: component.isContainer,
             })),
-            prices: { home: minor(pack, 'home'), business: minor(pack, 'business') },
-            margins: { home: margin(pack, 'home'), business: margin(pack, 'business') },
+            prices: {
+                home: minor(pack, 'home'),
+                counter: minor(pack, 'counter'),
+                business: minor(pack, 'business'),
+            },
+            margins: {
+                home: margin(pack, 'home'),
+                counter: margin(pack, 'counter'),
+                business: margin(pack, 'business'),
+            },
             sellsIn: pack.sellsIn.filter((place) => current.places[place] !== null),
         })),
     };
@@ -430,7 +451,6 @@ export const packsTargets = {
 export function packsIssuesOf(
     draft: PacksDraft,
     computed: readonly RecipePackCost[] | null = null,
-    counterFollows: CounterFollows = true,
 ): readonly PacksIssue[] {
     if (draft.packs.length === 0) {
         return [{ key: 'no_pack', code: 'no_pack', targetId: packsTargets.add }];
@@ -446,10 +466,10 @@ export function packsIssuesOf(
                       targetId: packsTargets.sellsIn(homeless.key),
                   },
               ]),
-        ...PRICED_PLACES.flatMap((place): readonly PacksIssue[] => {
+        ...PLACES.flatMap((place): readonly PacksIssue[] => {
             const unpriced = draft.packs.find(
                 (pack) =>
-                    pricedPlacesOf(pack, counterFollows).includes(place) &&
+                    pricedPlacesOf(pack).includes(place) &&
                     packPrice(pack, place, completeCostOf(computed, pack.key)) === null,
             );
             return unpriced === undefined
@@ -480,7 +500,7 @@ export function packsIssuesFromRefusal(
     return Object.keys(fields).flatMap((field): PacksIssue[] => {
         const [head, code, place] = field.split('.');
         if (head !== 'reasons' || !ISSUE_CODES.includes(code as PacksIssueCode)) return [];
-        const priced = place === 'home' || place === 'business' ? place : undefined;
+        const priced = PLACES.find((entry) => entry === place);
         if (code === 'place_unpriced' && priced === undefined) return [];
         const firstPack = draft?.packs[0];
         return [
@@ -506,11 +526,7 @@ export function packsIssueLabel(issue: PacksIssue, t: TFunction): string {
         : issue.code === 'no_selling_place'
           ? t('kitchen:packs.issueNoPlace')
           : t('kitchen:packs.issuePlaceUnpriced', {
-                place: t(
-                    issue.place === 'business'
-                        ? 'kitchen:packs.placeBusiness'
-                        : 'kitchen:packs.placeHome',
-                ),
+                place: t(PLACE_NAME[issue.place ?? 'home']),
             });
 }
 
@@ -707,10 +723,7 @@ export function PacksPricesSection({
 
     const currencyOf = (place: PricedPlace): CurrencyCode | null =>
         data?.places[place]?.currency ?? null;
-    const currency = currencyOf('home') ?? currencyOf('business');
-
-    const counter = data?.places.counter ?? null;
-    const counterFollows = counter?.followsHome ?? true;
+    const currency = currencyOf('home') ?? currencyOf('counter') ?? currencyOf('business');
 
     /* ── the report ────────────────────────────────────────────────────────────────────────── */
 
@@ -720,11 +733,11 @@ export function PacksPricesSection({
             draft,
             rollup: rollupPacksFrom(draft),
             computed: facts.computed,
-            issues: packsIssuesOf(draft, facts.computed, counterFollows),
+            issues: packsIssuesOf(draft, facts.computed),
             summary: draft.packs.map((pack) => {
                 const fill = parseQuantity(pack.fill);
                 const price = (place: PricedPlace): number | null =>
-                    pricedPlacesOf(pack, counterFollows).includes(place)
+                    pricedPlacesOf(pack).includes(place)
                         ? packPrice(pack, place, completeCostOf(facts.computed, pack.key))
                         : null;
                 return {
@@ -732,13 +745,17 @@ export function PacksPricesSection({
                     name: packName(pack),
                     fill: fill === null ? '' : amountText(fill, pack.fillUnit),
                     sellsIn: pack.sellsIn,
-                    prices: { home: price('home'), business: price('business') },
+                    prices: {
+                        home: price('home'),
+                        counter: price('counter'),
+                        business: price('business'),
+                    },
                     pricing: pack.pricing,
                 };
             }),
             currency,
         }),
-        [dirty, draft, facts.computed, counterFollows, packName, amountText, currency],
+        [dirty, draft, facts.computed, packName, amountText, currency],
     );
     // Sent only when it says something new: the host re-renders this section on every report, and
     // a report rebuilt from equal parts must not send it round again.
@@ -755,7 +772,7 @@ export function PacksPricesSection({
     useHostSave(onRegisterSave, async () => {
         if (itemId === null || !dirty) return true;
         setAttempted(true);
-        if (data === undefined || !draftValid(draft, counterFollows)) return false;
+        if (data === undefined || !draftValid(draft)) return false;
         setFailure(null);
         try {
             const saved = await mutation.mutateAsync({
@@ -845,15 +862,14 @@ export function PacksPricesSection({
         ...(entry.reference === null ? {} : { keywords: entry.reference }),
     });
 
-    const addPack = (entry: IngredientAdmin) => {
-        if (entry.capacity === null) return;
-        const fill = fillFromCapacity(entry.capacity);
-        const key = `new-${String(nextKey.current)}`;
-        nextKey.current += 1;
-        setDraft((current) => ({
-            ...current,
-            packs: [
-                ...current.packs,
+    /** One pack for each container ticked, in the order they were listed. */
+    const addPacks = (entries: readonly IngredientAdmin[]) => {
+        const added = entries.flatMap((entry): PackDraft[] => {
+            if (entry.capacity === null) return [];
+            const fill = fillFromCapacity(entry.capacity);
+            const key = `new-${String(nextKey.current)}`;
+            nextKey.current += 1;
+            return [
                 {
                     key,
                     id: null,
@@ -866,40 +882,20 @@ export function PacksPricesSection({
                     ],
                     // Asked for every pack: a guess here would put it on sale somewhere unasked.
                     sellsIn: [],
-                    pricing: { home: 'fixed', business: 'fixed' },
-                    prices: { home: '', business: '' },
-                    margins: { home: '', business: '' },
-                    inherited: { home: false, business: false },
+                    pricing: { home: 'fixed', counter: 'fixed', business: 'fixed' },
+                    prices: { home: '', counter: '', business: '' },
+                    margins: { home: '', counter: '', business: '' },
+                    inherited: { home: false, counter: false, business: false },
                 },
-            ],
-        }));
+            ];
+        });
+        setDraft((current) => ({ ...current, packs: [...current.packs, ...added] }));
     };
 
     /* ── drawing ───────────────────────────────────────────────────────────────────────────── */
 
     /** A place the kitchen has nowhere to sell on is not offered — except on a new item, unread. */
-    const offered = (place: PackPlace): boolean => itemId === null || data?.places[place] != null;
-    const placeOptions = (pack: PackDraft): readonly MultiSelectOption<PackPlace>[] =>
-        PLACES.filter(offered).map((place) => {
-            // The desk quotes from a list of its own, so this price would not reach it. A pack
-            // already sold there can still be taken off.
-            const locked = place === 'counter' && !counterFollows;
-            return {
-                value: place,
-                label: t(PLACE_LABEL[place]),
-                disabled: locked && !pack.sellsIn.includes('counter'),
-                ...(locked
-                    ? {
-                          description:
-                              counter?.priceListName == null
-                                  ? t('kitchen:packs.counterNoList')
-                                  : t('kitchen:packs.counterOtherList', {
-                                        list: counter.priceListName,
-                                    }),
-                      }
-                    : {}),
-            };
-        });
+    const places = PLACES.filter((place) => itemId === null || data?.places[place] != null);
 
     const only = facts.onlyInRecipes;
     const switchedOff = only?.value === true;
@@ -961,12 +957,12 @@ export function PacksPricesSection({
                                 {serverError('places')}
                             </Text>
                         )}
-                        {/* Two to a row from a desk's width; the last odd one keeps its half. */}
-                        <View className="-m-[7px] flex-row flex-wrap">
+                        {/* As many to a row as keep 330px, three at most; adding is the last cell. */}
+                        <View className={PACK_GRID}>
                             {draft.packs.map((pack, index) => {
                                 const component = containerOf(pack);
                                 return (
-                                    <View key={pack.key} className="w-full p-[7px] xl:w-1/2">
+                                    <View key={pack.key} className="min-w-0">
                                         <PackCard
                                             testID={`${testID}-${pack.key}`}
                                             pack={pack}
@@ -989,8 +985,7 @@ export function PacksPricesSection({
                                             amountText={amountText}
                                             library={library}
                                             containerOptions={containers.map(containerOption)}
-                                            placeOptions={placeOptions(pack)}
-                                            counterFollows={counterFollows}
+                                            places={places}
                                             currencyOf={currencyOf}
                                             cost={
                                                 facts.canViewCosts
@@ -1019,30 +1014,34 @@ export function PacksPricesSection({
                                     </View>
                                 );
                             })}
-                        </View>
-                        {canManage ? (
-                            <Pressable
-                                testID={packsTargets.add}
-                                nativeID={packsTargets.add}
-                                role="button"
-                                accessibilityRole="button"
-                                accessibilityLabel={t('kitchen:packs.addPack')}
-                                onPress={() => {
-                                    setPicking(true);
-                                }}
-                                className="h-[76px] flex-row items-center justify-center gap-2.5 rounded-2xl border border-dashed border-stroke-strong web:transition-colors web:hover:bg-surface-brand-subtle"
-                            >
-                                <View className="h-9 w-9 items-center justify-center rounded-full bg-surface-brand-subtle">
-                                    <Icon name="plus" className="text-content-on-brand-subtle" />
-                                </View>
-                                <Text
-                                    variant="bodyStrong"
-                                    className="!text-content-on-brand-subtle"
+                            {canManage ? (
+                                <Pressable
+                                    testID={packsTargets.add}
+                                    nativeID={packsTargets.add}
+                                    role="button"
+                                    accessibilityRole="button"
+                                    accessibilityLabel={t('kitchen:packs.addPacks')}
+                                    onPress={() => {
+                                        setPicking(true);
+                                    }}
+                                    className="min-h-24 flex-row items-center justify-center gap-2.5 rounded-2xl border border-dashed border-stroke-strong web:transition-colors web:hover:bg-surface-brand-subtle"
                                 >
-                                    {t('kitchen:packs.addPack')}
-                                </Text>
-                            </Pressable>
-                        ) : draft.packs.length === 0 ? (
+                                    <View className="h-9 w-9 items-center justify-center rounded-full bg-surface-brand-subtle">
+                                        <Icon
+                                            name="plus"
+                                            className="text-content-on-brand-subtle"
+                                        />
+                                    </View>
+                                    <Text
+                                        variant="bodyStrong"
+                                        className="!text-content-on-brand-subtle"
+                                    >
+                                        {t('kitchen:packs.addPacks')}
+                                    </Text>
+                                </Pressable>
+                            ) : null}
+                        </View>
+                        {!canManage && draft.packs.length === 0 ? (
                             <Text testID={`${testID}-empty`} tone="secondary">
                                 {t('kitchen:packs.empty')}
                             </Text>
@@ -1060,9 +1059,9 @@ export function PacksPricesSection({
                 onClose={() => {
                     setPicking(false);
                 }}
-                onPick={(entry) => {
+                onAdd={(entries) => {
                     setPicking(false);
-                    addPack(entry);
+                    addPacks(entries);
                 }}
             />
         </Stack>
@@ -1075,18 +1074,50 @@ const PLACE_LABEL = {
     counter: 'kitchen:packs.placeCounter',
 } as const satisfies Readonly<Record<PackPlace, string>>;
 
+/** The short names, for the card's narrow lines and the issue tray. */
+const PLACE_NAME = {
+    home: 'kitchen:packs.placeHome',
+    business: 'kitchen:packs.placeBusiness',
+    counter: 'kitchen:packs.placeCounter',
+} as const satisfies Readonly<Record<PackPlace, string>>;
+
+const PLACE_PRICE = {
+    home: 'kitchen:packs.priceHome',
+    business: 'kitchen:packs.priceBusiness',
+    counter: 'kitchen:packs.priceCounter',
+} as const satisfies Readonly<Record<PackPlace, string>>;
+
+const PACK_GRID =
+    'flex-col gap-3 web:grid web:grid-cols-[repeat(auto-fill,minmax(min(100%,max(330px,calc((100%-24px)/3))),1fr))]';
+
+/** The currency's own sign — `$` — or its code where it has none. */
+function currencySign(currency: CurrencyCode): string {
+    return (
+        new Intl.NumberFormat('en', {
+            style: 'currency',
+            currency,
+            currencyDisplay: 'narrowSymbol',
+        })
+            .formatToParts(0)
+            .find((part) => part.type === 'currency')?.value ?? currency
+    );
+}
+
 /** A container's own photo, or the box glyph on the brand's subtle fill. */
 function ContainerPicture({
     entry,
     name,
     className,
+    testID,
 }: {
     readonly entry: IngredientAdmin | undefined;
     readonly name: string;
     readonly className: string;
+    readonly testID?: string | undefined;
 }) {
     return (
         <View
+            {...(testID === undefined ? {} : { testID, accessibilityLabel: name })}
             className={`items-center justify-center overflow-hidden rounded-xl bg-surface-brand-subtle ${className}`}
         >
             {entry?.photoUrl == null ? (
@@ -1106,8 +1137,8 @@ function ContainerPicture({
 }
 
 /**
- * "Add a pack": every container no pack uses yet, three to a row with its picture, what it holds
- * and what one costs. A press adds it; there is nothing to confirm.
+ * "Add packs": every container no pack uses yet, three to a row with its picture, what it holds and
+ * what one costs. A press ticks it, any number of them, and the button adds a pack for each.
  */
 function ContainerPicker({
     open,
@@ -1115,7 +1146,7 @@ function ContainerPicker({
     containers,
     factsOf,
     onClose,
-    onPick,
+    onAdd,
     testID,
 }: {
     readonly open: boolean;
@@ -1123,20 +1154,25 @@ function ContainerPicker({
     readonly containers: readonly IngredientAdmin[];
     readonly factsOf: (entry: IngredientAdmin) => string;
     readonly onClose: () => void;
-    readonly onPick: (entry: IngredientAdmin) => void;
+    readonly onAdd: (entries: readonly IngredientAdmin[]) => void;
     readonly testID: string;
 }) {
     const { t } = useTranslation();
     const { locale } = useLocale();
     const [search, setSearch] = useState('');
+    const [ticked, setTicked] = useState<readonly string[]>([]);
     const needle = search.trim().toLocaleLowerCase();
     const found = containers.filter((entry) =>
         `${entry.name.en} ${entry.name.ar ?? ''} ${entry.reference ?? ''}`
             .toLocaleLowerCase()
             .includes(needle),
     );
-    const close = () => {
+    const forget = () => {
         setSearch('');
+        setTicked([]);
+    };
+    const close = () => {
+        forget();
         onClose();
     };
     return (
@@ -1146,7 +1182,33 @@ function ContainerPicker({
             size="wide"
             open={open}
             onClose={close}
-            title={t('kitchen:packs.addPack')}
+            title={t('kitchen:packs.addPacks')}
+            actions={
+                <>
+                    <Button
+                        testID={`${testID}-cancel`}
+                        variant="secondary"
+                        label={t('common:action.cancel')}
+                        onPress={close}
+                    />
+                    <Button
+                        testID={`${testID}-add`}
+                        disabled={ticked.length === 0}
+                        label={
+                            ticked.length === 0
+                                ? t('kitchen:packs.addPacks')
+                                : t('kitchen:packs.addPacksCount', { count: ticked.length })
+                        }
+                        onPress={() => {
+                            const chosen = containers.filter((entry) =>
+                                ticked.includes(String(entry.id)),
+                            );
+                            forget();
+                            onAdd(chosen);
+                        }}
+                    />
+                </>
+            }
         >
             <SearchInput
                 testID={`${testID}-search`}
@@ -1168,20 +1230,47 @@ function ContainerPicker({
             ) : (
                 <View className="-m-[5px] flex-row flex-wrap">
                     {found.map((entry) => {
+                        const id = String(entry.id);
                         const name = displayName(entry.name, locale).value;
+                        const on = ticked.includes(id);
                         return (
-                            <View key={String(entry.id)} className="w-1/2 p-[5px] md:w-1/3">
+                            <View key={id} className="w-1/2 p-[5px] md:w-1/3">
                                 <Pressable
-                                    testID={`${testID}-${String(entry.id)}`}
-                                    role="button"
-                                    accessibilityRole="button"
+                                    testID={`${testID}-${id}`}
+                                    role="checkbox"
+                                    accessibilityRole="checkbox"
+                                    aria-checked={on}
+                                    accessibilityState={{ checked: on }}
                                     accessibilityLabel={`${name}, ${factsOf(entry)}`}
                                     onPress={() => {
-                                        setSearch('');
-                                        onPick(entry);
+                                        setTicked((current) =>
+                                            on
+                                                ? current.filter((value) => value !== id)
+                                                : [...current, id],
+                                        );
                                     }}
-                                    className="flex-1 gap-2.5 rounded-2xl border border-stroke-subtle bg-surface-raised p-3.5 web:transition-colors web:hover:border-surface-brand web:hover:bg-surface-brand-subtle"
+                                    className={`flex-1 gap-2.5 rounded-2xl border p-3.5 web:transition-colors web:hover:border-surface-brand ${
+                                        on
+                                            ? 'border-surface-brand bg-surface-raised'
+                                            : 'border-stroke-subtle bg-surface-raised'
+                                    }`}
                                 >
+                                    <View
+                                        aria-hidden
+                                        className={`absolute end-2.5 top-2.5 z-10 h-5 w-5 items-center justify-center rounded-md border-[1.5px] ${
+                                            on
+                                                ? 'border-surface-brand bg-surface-brand'
+                                                : 'border-stroke bg-surface-raised'
+                                        }`}
+                                    >
+                                        {on ? (
+                                            <Icon
+                                                name="check"
+                                                size="sm"
+                                                className="text-content-on-brand"
+                                            />
+                                        ) : null}
+                                    </View>
                                     <ContainerPicture
                                         entry={entry}
                                         name={name}
@@ -1215,14 +1304,12 @@ export interface PackCardProps {
     readonly container: IngredientAdmin | undefined;
     readonly nameOf: (ingredientId: string) => string;
     readonly amountText: (quantity: number, unit: MeasureUnit) => string;
-    /** Every packaging item, for the "+ Add" picker. */
+    /** Every packaging item, for the Packaging list. */
     readonly library: readonly IngredientAdmin[];
     /** The containers no other pack uses, for "Choose container". */
     readonly containerOptions: readonly SelectOption[];
-    /** The places this pack may sell in. */
-    readonly placeOptions: readonly MultiSelectOption<PackPlace>[];
-    /** Whether Counter charges the Marketplace's price. */
-    readonly counterFollows: CounterFollows;
+    /** The places the kitchen can sell in, one line each. */
+    readonly places: readonly PackPlace[];
     readonly currencyOf: (place: PricedPlace) => CurrencyCode | null;
     /** The server's cost; `null` while nothing is costed, `undefined` when costs are not shown. */
     readonly cost: RecipePackCost | null | undefined;
@@ -1235,8 +1322,9 @@ export interface PackCardProps {
 }
 
 /**
- * One pack: its picture, name and how many a batch fills; where it sells and its fill; the packaging
- * it is made of; what one costs; and one price for each of the two lists it sells on.
+ * One pack, small: its picture, name and fill; a line for each place with its tick and price; and
+ * what it costs beside the packaging it is made of. What only explains — the profit in money, the
+ * two halves of the cost, why it is not costed — is on hover.
  */
 export function PackCard({
     pack,
@@ -1247,8 +1335,7 @@ export function PackCard({
     amountText,
     library,
     containerOptions,
-    placeOptions,
-    counterFollows,
+    places,
     currencyOf,
     cost,
     canManage,
@@ -1262,43 +1349,80 @@ export function PackCard({
     const { locale } = useLocale();
     const containerPart = containerOf(pack);
     const extras = pack.components.filter((component) => !component.isContainer);
-    const used = new Set(pack.components.map((component) => component.ingredientId));
-    const partOptions: readonly SelectOption[] = library
-        .filter((entry) => !used.has(String(entry.id)))
+    const extraOptions = library
+        .filter((entry) => String(entry.id) !== containerPart?.ingredientId)
         .map((entry) => ({
             value: String(entry.id),
             label: displayName(entry.name, locale).value,
-            ...(entry.reference === null ? {} : { keywords: entry.reference }),
         }));
 
     const capacity = container?.capacity == null ? null : fillFromCapacity(container.capacity);
-    const fillChanged =
-        container?.capacity != null &&
-        capacity !== null &&
-        parseQuantity(pack.fill) !== capacity.quantity;
+    const fillChanged = capacity !== null && parseQuantity(pack.fill) !== capacity.quantity;
     const fillError =
         serverError('fill') ??
         (attempted && fillInvalid(pack) ? t('kitchen:packs.fillInvalid') : undefined);
 
     const completeCost = cost != null && cost.withheldReason === null ? cost.cost : null;
-    const sellsInError = serverError('sells_in');
+    const homeless = pack.sellsIn.length === 0;
+    const sellsInId = packsTargets.sellsIn(pack.key);
 
     return (
         <View
             testID={testID}
-            className="h-full gap-4 rounded-2xl border border-stroke-subtle bg-surface-raised p-4"
+            className="h-full gap-2.5 rounded-2xl border border-stroke-subtle bg-surface-raised p-3.5"
         >
-            <View className="flex-row items-center gap-3">
-                <ContainerPicture entry={container} name={name} className="h-12 w-12" />
-                <View className="min-w-0 flex-1">
-                    <Text testID={`${testID}-name`} variant="section" numberOfLines={2}>
+            <View className="flex-row items-start gap-2.5">
+                <ContainerPicture
+                    {...(containerPart === undefined ? {} : { testID: `${testID}-container` })}
+                    entry={container}
+                    name={containerPart === undefined ? name : nameOf(containerPart.ingredientId)}
+                    className="h-12 w-12"
+                />
+                <View className="min-w-0 flex-1 gap-1">
+                    <Text testID={`${testID}-name`} variant="section" numberOfLines={1}>
                         {name}
                     </Text>
-                    {perBatch === null ? null : (
-                        <Text testID={`${testID}-per-batch`} variant="caption" tone="secondary">
-                            {t('kitchen:packs.perBatch', { count: perBatch })}
-                        </Text>
-                    )}
+                    <View className="flex-row items-center gap-2">
+                        {/* A message needs the line's width; the box itself never grows. */}
+                        <QuantityInput
+                            className={fillError === undefined ? 'w-[84px]' : 'flex-1'}
+                            size="xs"
+                            testID={`${testID}-fill`}
+                            id={`${testID}-fill`}
+                            labelHidden
+                            label={t('kitchen:packs.fill')}
+                            value={pack.fill}
+                            unit={t(unitShortKey(pack.fillUnit))}
+                            placeholder={capacity === null ? undefined : String(capacity.quantity)}
+                            disabled={!canManage}
+                            {...(fillError !== undefined
+                                ? { error: fillError }
+                                : fillChanged && container?.capacity != null
+                                  ? {
+                                        hint: t('kitchen:packs.containerHolds', {
+                                            amount: amountText(
+                                                container.capacity.quantity,
+                                                container.capacity.unit,
+                                            ),
+                                        }),
+                                    }
+                                  : {})}
+                            onChangeText={(next) => {
+                                onChange({ fill: next });
+                            }}
+                        />
+                        {perBatch === null ? null : (
+                            <Text
+                                testID={`${testID}-per-batch`}
+                                variant="caption"
+                                tone="secondary"
+                                numberOfLines={1}
+                                className="min-w-0 shrink"
+                            >
+                                {t('kitchen:packs.perBatch', { count: perBatch })}
+                            </Text>
+                        )}
+                    </View>
                 </View>
                 {canManage ? (
                     <RowMenu
@@ -1318,183 +1442,142 @@ export function PackCard({
                 ) : null}
             </View>
 
-            <View className="flex-row items-start gap-3">
-                <MultiSelect<PackPlace>
-                    className="min-w-0 flex-[3]"
-                    testID={packsTargets.sellsIn(pack.key)}
-                    id={packsTargets.sellsIn(pack.key)}
-                    label={t('kitchen:packs.sellsIn')}
-                    required
-                    placeholder={t('kitchen:packs.sellsInPlaceholder')}
-                    options={placeOptions}
-                    value={pack.sellsIn}
-                    disabled={!canManage}
-                    {...(sellsInError === undefined ? {} : { error: sellsInError })}
-                    onChange={(sellsIn) => {
-                        onChange({ sellsIn });
-                    }}
-                />
-                <QuantityInput
-                    className="min-w-0 flex-[2]"
-                    testID={`${testID}-fill`}
-                    id={`${testID}-fill`}
-                    label={t('kitchen:packs.fill')}
-                    value={pack.fill}
-                    unit={t(unitShortKey(pack.fillUnit))}
-                    placeholder={capacity === null ? undefined : String(capacity.quantity)}
-                    disabled={!canManage}
-                    {...(fillError !== undefined
-                        ? { error: fillError }
-                        : fillChanged && container?.capacity != null
-                          ? {
-                                hint: t('kitchen:packs.containerHolds', {
-                                    amount: amountText(
-                                        container.capacity.quantity,
-                                        container.capacity.unit,
-                                    ),
-                                }),
-                            }
-                          : {})}
-                    onChangeText={(next) => {
-                        onChange({ fill: next });
-                    }}
-                />
-            </View>
-
-            <View className="gap-1.5">
-                <Text variant="caption">{t('kitchen:packs.packaging')}</Text>
-                <View className="flex-row flex-wrap items-center gap-1.5">
-                    {containerPart === undefined ? (
-                        canManage ? (
-                            <Select
-                                trigger="pill"
-                                value={null}
-                                testID={`${testID}-choose-container`}
-                                label={t('kitchen:packs.chooseContainer')}
-                                placeholder={t('kitchen:packs.chooseContainer')}
-                                options={containerOptions}
-                                onChange={(ingredientId) => {
-                                    onChange({
-                                        components: [
-                                            { ingredientId, quantity: 1, isContainer: true },
-                                            ...pack.components,
-                                        ],
-                                    });
-                                }}
-                            />
-                        ) : null
-                    ) : (
-                        <Badge
-                            testID={`${testID}-container`}
-                            tone="brand"
-                            size="lg"
-                            label={nameOf(containerPart.ingredientId)}
-                        />
-                    )}
-                    {extras.map((part) => (
-                        <View
-                            key={part.ingredientId}
-                            className="flex-row items-center rounded-full bg-surface-sunken"
-                        >
-                            <Badge
-                                testID={`${testID}-part-${part.ingredientId}`}
-                                tone="neutral"
-                                size="lg"
-                                label={nameOf(part.ingredientId)}
-                            />
-                            {canManage ? (
-                                <IconButton
-                                    variant="ghost"
-                                    size="sm"
-                                    testID={`${testID}-part-${part.ingredientId}-remove`}
-                                    label={t('kitchen:packs.removePart', {
-                                        name: nameOf(part.ingredientId),
-                                    })}
-                                    icon={<Icon name="close" size="sm" />}
-                                    onPress={() => {
-                                        onChange({
-                                            components: pack.components.filter(
-                                                (component) =>
-                                                    component.ingredientId !== part.ingredientId,
-                                            ),
-                                        });
+            <View
+                testID={sellsInId}
+                role="group"
+                aria-label={t('kitchen:packs.sellsIn')}
+                className="gap-1"
+            >
+                {places.map((place, index) => {
+                    const sold = pack.sellsIn.includes(place);
+                    return (
+                        <PackPlaceRow
+                            key={place}
+                            pack={pack}
+                            place={place}
+                            tick={
+                                <Checkbox
+                                    className="min-w-0 flex-1"
+                                    testID={`${sellsInId}-${place}`}
+                                    {...(index === 0 ? { id: sellsInId } : {})}
+                                    label={t(PLACE_NAME[place])}
+                                    checked={sold}
+                                    caution={homeless}
+                                    disabled={!canManage}
+                                    onChange={(on) => {
+                                        onChange(withPlace(pack, place, on));
                                     }}
                                 />
-                            ) : null}
-                        </View>
-                    ))}
-                    {canManage ? (
-                        <Select
-                            trigger="pill"
-                            value={null}
-                            testID={`${testID}-add-part`}
-                            label={t('kitchen:packs.addPartLabel')}
-                            placeholder={t('kitchen:packs.addPart')}
-                            options={partOptions}
-                            onChange={(ingredientId) => {
-                                onChange({
-                                    components: [
-                                        ...pack.components,
-                                        { ingredientId, quantity: 1, isContainer: false },
-                                    ],
-                                });
-                            }}
+                            }
+                            sold={sold}
+                            cost={completeCost}
+                            // With no cost on screen there is nothing to say a margin about.
+                            costHidden={cost === undefined}
+                            currency={currencyOf(place)}
+                            disabled={!canManage}
+                            error={
+                                serverError(`prices.${place}`) ??
+                                serverError(`margins.${place}`) ??
+                                (attempted && priceFieldInvalid(pack, place)
+                                    ? t(
+                                          pack.pricing[place] === 'margin'
+                                              ? 'kitchen:packs.marginInvalid'
+                                              : 'kitchen:packs.priceInvalid',
+                                      )
+                                    : undefined)
+                            }
+                            onChange={onChange}
                         />
-                    ) : null}
-                </View>
-                {containerPart === undefined ? (
-                    <Text testID={`${testID}-no-container`} variant="caption" tone="warning">
-                        {t('kitchen:packs.noContainer')}
-                    </Text>
-                ) : null}
-                {serverError('components') === undefined ? null : (
-                    <Text testID={`${testID}-components-error`} variant="caption" tone="danger">
-                        {serverError('components')}
+                    );
+                })}
+                {serverError('sells_in') === undefined ? null : (
+                    <Text testID={`${sellsInId}-error`} variant="caption" tone="danger">
+                        {serverError('sells_in')}
                     </Text>
                 )}
             </View>
 
-            {cost === undefined ? null : <PackCostBox testID={`${testID}-cost`} cost={cost} />}
-
-            {pricedPlacesOf(pack, counterFollows).map((place) => (
-                <PackPriceRow
-                    key={place}
-                    pack={pack}
-                    place={place}
-                    counterFollows={counterFollows}
-                    cost={completeCost}
-                    // With no cost on screen there is nothing to say a margin about.
-                    costHidden={cost === undefined}
-                    currency={currencyOf(place)}
+            <View className="mt-auto flex-row items-center gap-2 border-t border-stroke-subtle pt-2">
+                {containerPart === undefined && canManage ? (
+                    <Select
+                        trigger="pill"
+                        tone="warning"
+                        value={null}
+                        testID={`${testID}-choose-container`}
+                        label={t('kitchen:packs.chooseContainer')}
+                        placeholder={t('kitchen:packs.chooseContainer')}
+                        options={containerOptions}
+                        onChange={(ingredientId) => {
+                            onChange({
+                                components: [
+                                    { ingredientId, quantity: 1, isContainer: true },
+                                    ...pack.components.filter(
+                                        (component) => component.ingredientId !== ingredientId,
+                                    ),
+                                ],
+                            });
+                        }}
+                    />
+                ) : cost === undefined ? null : (
+                    <PackCost testID={`${testID}-cost`} cost={cost} />
+                )}
+                <MultiSelect
+                    className="ms-auto"
+                    trigger="pill"
+                    align="end"
+                    testID={`${testID}-parts`}
+                    label={t('kitchen:packs.packaging')}
+                    options={extraOptions}
+                    value={extras.map((part) => part.ingredientId)}
                     disabled={!canManage}
-                    error={
-                        serverError(`prices.${place}`) ??
-                        serverError(`margins.${place}`) ??
-                        (attempted && priceFieldInvalid(pack, place)
-                            ? t(
-                                  pack.pricing[place] === 'margin'
-                                      ? 'kitchen:packs.marginInvalid'
-                                      : 'kitchen:packs.priceInvalid',
-                              )
-                            : undefined)
-                    }
-                    onChange={onChange}
+                    onChange={(ingredientIds) => {
+                        onChange({
+                            components: [
+                                ...(containerPart === undefined ? [] : [containerPart]),
+                                // One already there keeps how many of it a pack takes, listed or not.
+                                ...extras.filter(
+                                    (part) =>
+                                        ingredientIds.includes(part.ingredientId) ||
+                                        !extraOptions.some(
+                                            (option) => option.value === part.ingredientId,
+                                        ),
+                                ),
+                                ...ingredientIds
+                                    .filter(
+                                        (id) => !extras.some((part) => part.ingredientId === id),
+                                    )
+                                    .map((ingredientId) => ({
+                                        ingredientId,
+                                        quantity: 1,
+                                        isContainer: false,
+                                    })),
+                            ],
+                        });
+                    }}
                 />
-            ))}
+            </View>
+            {serverError('components') === undefined ? null : (
+                <Text testID={`${testID}-components-error`} variant="caption" tone="danger">
+                    {serverError('components')}
+                </Text>
+            )}
         </View>
     );
 }
 
 /**
- * One price of a pack: how it is set, the box to set it in, and what that comes to.
+ * One place of a pack: its tick and, once it is on, what its price comes to and the box to set it
+ * in. The figure before the box is the half the box does not hold — the margin of a typed price, the
+ * price of a typed margin — with the profit on hover.
  *
- * Turning the toggle carries the figure over — a $2.50 price that keeps 78% becomes a 78% margin,
+ * Turning the switch carries the figure over — a $2.50 price that keeps 78% becomes a 78% margin,
  * and a 40% margin that sells at $8.00 becomes an $8.00 price — so a press never moves the price.
  */
-function PackPriceRow({
+function PackPlaceRow({
     pack,
     place,
-    counterFollows,
+    tick,
+    sold,
     cost,
     costHidden,
     currency,
@@ -1504,7 +1587,8 @@ function PackPriceRow({
 }: {
     readonly pack: PackDraft;
     readonly place: PricedPlace;
-    readonly counterFollows: CounterFollows;
+    readonly tick: ReactNode;
+    readonly sold: boolean;
     readonly cost: CostAmount | null;
     readonly costHidden: boolean;
     readonly currency: CurrencyCode | null;
@@ -1514,31 +1598,23 @@ function PackPriceRow({
 }) {
     const { t } = useTranslation();
     const formatter = useFormatter();
+    if (!sold) return <View className="h-9 flex-row items-center">{tick}</View>;
+
     const fieldId = packsTargets.price(pack.key, place);
     const mode = pack.pricing[place];
     const price = packPrice(pack, place, cost);
     const margin = cost === null ? null : packMargin(price, cost.amount);
+    const shownIn = currency ?? cost?.currency ?? null;
     const money = (amount: number) =>
         formatMoney(formatter, amount, cost?.currency ?? currency, {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
         });
-    const atCounter = counterFollows && pack.sellsIn.includes('counter');
-    const title = t(
-        place === 'business'
-            ? 'kitchen:packs.priceBusiness'
-            : !atCounter
-              ? 'kitchen:packs.priceHome'
-              : pack.sellsIn.includes('home')
-                ? 'kitchen:packs.priceHomeAndCounter'
-                : 'kitchen:packs.priceCounter',
-    );
 
     const turn = (next: PackPricing) => {
-        if (next === mode) return;
-        const exponent = exponentOf(currency ?? cost?.currency);
         onChange({
             pricing: { ...pack.pricing, [place]: next },
+            inherited: { ...pack.inherited, [place]: false },
             ...(next === 'margin'
                 ? margin !== null && margin.exact > 0
                     ? {
@@ -1550,128 +1626,88 @@ function PackPriceRow({
                     : {}
                 : price === null
                   ? {}
-                  : { prices: { ...pack.prices, [place]: price.toFixed(exponent) } }),
+                  : {
+                        prices: { ...pack.prices, [place]: price.toFixed(exponentOf(shownIn)) },
+                    }),
         });
     };
 
+    const detail =
+        margin === null || price === null
+            ? null
+            : mode === 'fixed'
+              ? t('kitchen:packs.margin', {
+                    percent: margin.percent,
+                    amount: money(margin.amount),
+                })
+              : t('kitchen:packs.sellsAt', {
+                    price: money(price),
+                    amount: money(margin.amount),
+                });
+
     return (
-        <View className="gap-2.5 border-t border-stroke-subtle pt-3">
-            <View className="flex-row flex-wrap items-center justify-between gap-2">
-                <View className="flex-row items-center gap-2">
-                    <Text variant="bodyStrong">{title}</Text>
-                    <InfoTip
-                        testID={`${fieldId}-tip`}
-                        label={title}
-                        text={t('kitchen:packs.marginTip')}
-                    />
-                </View>
-                {costHidden ? null : (
-                    <SegmentedControl<PackPricing>
-                        testID={`${fieldId}-pricing`}
-                        label={title}
-                        value={mode}
-                        onChange={(next) => {
-                            if (!disabled) turn(next);
-                        }}
-                        items={[
-                            {
-                                value: 'fixed',
-                                testID: `${fieldId}-pricing-fixed`,
-                                label: t('kitchen:packs.fixedPrice'),
-                            },
-                            {
-                                value: 'margin',
-                                testID: `${fieldId}-pricing-margin`,
-                                label: t('kitchen:packs.percentMargin'),
-                            },
-                        ]}
-                    />
-                )}
-            </View>
-            <View className="flex-row flex-wrap items-center gap-3">
-                <View className="w-36">
-                    {mode === 'margin' ? (
-                        <QuantityInput
-                            testID={fieldId}
-                            id={fieldId}
-                            labelHidden
-                            label={`${title} · ${t('kitchen:packs.percentMargin')}`}
-                            value={pack.margins[place]}
-                            unit="%"
-                            disabled={disabled || costHidden}
-                            {...(error === undefined ? {} : { error })}
-                            onChangeText={(next) => {
-                                onChange({ margins: { ...pack.margins, [place]: next } });
-                            }}
-                        />
-                    ) : (
-                        <QuantityInput
-                            testID={fieldId}
-                            id={fieldId}
-                            labelHidden
-                            label={title}
-                            placeholder={t('kitchen:packs.noPrice')}
-                            value={pack.prices[place]}
-                            disabled={disabled}
-                            {...(currency === null ? {} : { unit: currency })}
-                            {...(error === undefined ? {} : { error })}
-                            onChangeText={(next) => {
-                                onChange({
-                                    prices: { ...pack.prices, [place]: next },
-                                    inherited: { ...pack.inherited, [place]: false },
-                                });
-                            }}
-                        />
-                    )}
-                </View>
+        <View className="gap-1">
+            <View className="h-9 flex-row items-center gap-2">
+                {tick}
                 {mode === 'margin' && parseMargin(pack.margins[place]) !== null && cost === null ? (
-                    <Text testID={`${fieldId}-waiting`} variant="caption" tone="warning">
-                        {t('kitchen:packs.marginWaiting')}
-                    </Text>
-                ) : margin === null || price === null ? null : (
-                    <View className="min-w-0 shrink flex-row items-center gap-2">
-                        {mode === 'fixed' ? (
-                            <InfoTip
-                                testID={`${fieldId}-lock`}
-                                icon="lock"
-                                label={t('kitchen:packs.fixedPrice')}
-                                text={t('kitchen:packs.fixedTip')}
-                            />
-                        ) : null}
+                    <InfoTip
+                        testID={`${fieldId}-waiting`}
+                        icon="clock"
+                        label={t(PLACE_PRICE[place])}
+                        text={t('kitchen:packs.marginWaiting')}
+                    />
+                ) : detail === null || margin === null || price === null ? null : (
+                    <View {...hoverTextProps(detail)}>
                         <Text
-                            testID={`${fieldId}-margin`}
+                            testID={`${fieldId}-result`}
                             variant="bodyStrong"
+                            accessibilityLabel={detail}
                             tone={margin.amount < 0 ? 'danger' : undefined}
                             className={
-                                margin.amount < 0 ? undefined : '!text-content-on-brand-subtle'
+                                margin.amount < 0
+                                    ? 'tabular-nums'
+                                    : 'tabular-nums !text-content-on-brand-subtle'
                             }
                         >
-                            {mode === 'fixed'
-                                ? t('kitchen:packs.margin', {
-                                      percent: margin.percent,
-                                      amount: money(margin.amount),
-                                  })
-                                : t('kitchen:packs.sellsAt', {
-                                      price: money(price),
-                                      amount: money(margin.amount),
-                                  })}
+                            {mode === 'fixed' ? `${String(margin.percent)}%` : money(price)}
                         </Text>
                     </View>
                 )}
-                {pack.inherited[place] && mode === 'fixed' ? (
-                    <InfoTip
-                        testID={`${fieldId}-inherited`}
-                        label={title}
-                        text={t('kitchen:packs.inherited')}
-                    />
-                ) : null}
+                <PriceInput
+                    className="w-[132px]"
+                    testID={fieldId}
+                    id={fieldId}
+                    labelHidden
+                    label={t(PLACE_PRICE[place])}
+                    mode={mode}
+                    currencySign={shownIn === null ? '$' : currencySign(shownIn)}
+                    value={mode === 'margin' ? pack.margins[place] : pack.prices[place]}
+                    placeholder={mode === 'margin' ? '0' : '0.00'}
+                    // Without the cost a margin could only be guessed at, so it is read, not typed.
+                    disabled={disabled || (costHidden && mode === 'margin')}
+                    invalid={error !== undefined}
+                    {...(costHidden ? {} : { onModeChange: turn })}
+                    onChangeText={(next) => {
+                        onChange({
+                            ...(mode === 'margin'
+                                ? { margins: { ...pack.margins, [place]: next } }
+                                : { prices: { ...pack.prices, [place]: next } }),
+                            inherited: { ...pack.inherited, [place]: false },
+                        });
+                    }}
+                />
             </View>
+            {error === undefined ? null : (
+                <Text testID={`${fieldId}-error`} variant="caption" tone="danger" role="alert">
+                    {error}
+                </Text>
+            )}
         </View>
     );
 }
 
-/** "Ingredients $0.42 + Packaging $0.14 = Cost per pack $0.56", or what is known and why not more. */
-function PackCostBox({
+/** "Cost $0.56", its two halves on hover; or a dash and why it cannot be said yet. */
+function PackCost({
     cost,
     testID,
 }: {
@@ -1680,44 +1716,41 @@ function PackCostBox({
 }) {
     const { t } = useTranslation();
     const formatter = useFormatter();
-    const figure = (label: string, amount: CostAmount | null) => (
-        <View className="min-w-0 flex-1">
-            <Text variant="caption" tone="secondary" numberOfLines={1}>
-                {label}
-            </Text>
-            <Text variant="bodyStrong" className="tabular-nums">
-                {amount === null
-                    ? t('kitchen:list.noValue')
-                    : formatMoney(formatter, amount.amount, amount.currency, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                      })}
-            </Text>
-        </View>
-    );
-    const sign = (glyph: string) => (
-        <Text aria-hidden tone="secondary">
-            {glyph}
-        </Text>
-    );
+    const money = (amount: CostAmount | null | undefined) =>
+        amount == null
+            ? t('kitchen:list.noValue')
+            : formatMoney(formatter, amount.amount, amount.currency, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+              });
     const withheld = cost?.withheldReason ?? null;
+    const halves =
+        cost === null || withheld !== null
+            ? undefined
+            : t('kitchen:packs.costHalves', {
+                  contents: money(cost.contents),
+                  packaging: money(cost.packaging),
+              });
     return (
         <View
             testID={testID}
-            className="flex-row flex-wrap items-center gap-3 rounded-xl bg-surface-sunken px-3 py-2.5"
+            className="flex-row items-center gap-1.5"
+            {...(halves === undefined ? {} : { accessibilityHint: halves })}
+            {...hoverTextProps(halves)}
         >
-            {figure(t('kitchen:packs.costContents'), cost?.contents ?? null)}
-            {withheld === null ? (
-                <>
-                    {sign('+')}
-                    {figure(t('kitchen:packs.costPackaging'), cost?.packaging ?? null)}
-                    {sign('=')}
-                    {figure(t('kitchen:packs.costPerPack'), cost?.cost ?? null)}
-                </>
-            ) : (
-                <Text variant="caption" tone="warning" className="min-w-0 flex-[2]">
-                    {t(`kitchen:packs.withheld.${withheld}`)}
-                </Text>
+            <Text variant="caption" tone="secondary">
+                {t('kitchen:packs.columnCost')}
+            </Text>
+            <Text variant="bodyStrong" className="tabular-nums">
+                {money(withheld === null ? cost?.cost : null)}
+            </Text>
+            {withheld === null ? null : (
+                <InfoTip
+                    testID={`${testID}-withheld`}
+                    icon="alert"
+                    label={t('kitchen:packs.columnCost')}
+                    text={t(`kitchen:packs.withheld.${withheld}`)}
+                />
             )}
         </View>
     );
@@ -1725,19 +1758,18 @@ function PackCostBox({
 
 /* ── the Costing tab's table ─────────────────────────────────────────────────────────────────── */
 
-/** One price of one pack: a pack sold at both prices has two rows, a pack sold nowhere has one. */
+/** One price of one pack: a row for each place it sells, and one for a pack sold nowhere. */
 interface PackPriceRow {
     readonly key: string;
     readonly pack: PackSummary;
     readonly place: PricedPlace | null;
-    readonly sellsIn: readonly PackPlace[];
 }
 
 /**
  * Costing's "Each pack": what one costs, half by half, what it sells at and what that leaves.
  *
- * A row is a pack at one of its two prices — Marketplace and Counter share one, Business has its
- * own — because the price, how it is set and the margin are all the price's, not the pack's.
+ * A row is a pack at one of its prices, because the price, how it is set and the margin are all the
+ * price's, not the pack's.
  */
 export function PackCostTable({
     report,
@@ -1760,15 +1792,8 @@ export function PackCostTable({
                   maximumFractionDigits: 2,
               });
     const rows = report.summary.flatMap((pack): readonly PackPriceRow[] => {
-        const priced = PRICED_PLACES.map((place) => ({
-            key: `${pack.key}-${place}`,
-            pack,
-            place,
-            sellsIn: pack.sellsIn.filter(
-                (entry) => (entry === 'business') === (place === 'business'),
-            ),
-        })).filter((row) => row.sellsIn.length > 0);
-        return priced.length > 0 ? priced : [{ key: pack.key, pack, place: null, sellsIn: [] }];
+        const priced = pack.sellsIn.map((place) => ({ key: `${pack.key}-${place}`, pack, place }));
+        return priced.length > 0 ? priced : [{ key: pack.key, pack, place: null }];
     });
     const priceOf = (row: PackPriceRow) => (row.place === null ? null : row.pack.prices[row.place]);
     const figure = (row: PackPriceRow, key: string, text: string) => (
@@ -1801,11 +1826,7 @@ export function PackCostTable({
             priority: 2,
             render: (row) => (
                 <Text testID={`${testID}-${row.key}-sells-in`} numberOfLines={1}>
-                    {row.sellsIn.length === 0
-                        ? dash
-                        : row.sellsIn
-                              .map((place) => t(PLACE_LABEL[place]))
-                              .join(t('kitchen:common.listSeparator'))}
+                    {row.place === null ? dash : t(PLACE_LABEL[row.place])}
                 </Text>
             ),
         },

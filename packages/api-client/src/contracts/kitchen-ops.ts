@@ -941,8 +941,8 @@ export interface DishMargin {
     readonly name: LocalisedText;
     /** The kind the dish is sold as — the `?kind=` its recipe opens under. */
     readonly itemType: RecipeSellerKind;
-    /** The Home shop or Business. The counter charges the Home shop price and has no rows. */
-    readonly place: 'home' | 'business';
+    /** Where the price is charged. The counter has a row only where it has a price of its own. */
+    readonly place: 'home' | 'business' | 'counter';
     /** `null` on the one row of a dish with no pack or no recipe. */
     readonly pack: DishMarginPack | null;
     readonly priceAmount: string | null;

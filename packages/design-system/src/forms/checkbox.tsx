@@ -27,6 +27,8 @@ export interface CheckboxProps {
     /** Extra copy under the label — used for consent wording that is too long for a label. */
     readonly description?: string | undefined;
     readonly error?: string | undefined;
+    /** The amber edge of a tick somebody still has to make — a pack nobody said where to sell. */
+    readonly caution?: boolean | undefined;
     readonly required?: boolean | undefined;
     readonly disabled?: boolean | undefined;
     readonly id?: string | undefined;
@@ -63,6 +65,7 @@ export function Checkbox({
     mixed = false,
     description,
     error,
+    caution = false,
     required = false,
     disabled = false,
     id,
@@ -152,9 +155,11 @@ export function Checkbox({
                                   description !== undefined && !card ? 'mt-px' : null,
                                   filled
                                       ? 'border-surface-brand bg-surface-brand'
-                                      : error === undefined
-                                        ? 'border-stroke bg-surface-raised'
-                                        : 'border-danger-border bg-surface-raised',
+                                      : error !== undefined
+                                        ? 'border-danger-border bg-surface-raised'
+                                        : caution
+                                          ? 'border-warning-border bg-surface-raised'
+                                          : 'border-stroke bg-surface-raised',
                               )
                             : cx(
                                   density === 'compact' ? 'mt-px h-4 w-4' : 'mt-0.5 size-5',

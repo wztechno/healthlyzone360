@@ -1685,13 +1685,18 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                             quantity: component.quantity,
                             is_container: component.isContainer,
                         })),
-                        prices: { home: pack.prices.home, business: pack.prices.business },
+                        prices: {
+                            home: pack.prices.home,
+                            business: pack.prices.business,
+                            counter: pack.prices.counter,
+                        },
                         ...(pack.margins === undefined
                             ? {}
                             : {
                                   margins: {
                                       home: pack.margins.home,
                                       business: pack.margins.business,
+                                      counter: pack.margins.counter,
                                   },
                               }),
                         ...(pack.sellsIn === undefined ? {} : { sells_in: pack.sellsIn }),

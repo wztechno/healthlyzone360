@@ -3332,20 +3332,24 @@ export type ItemPackPlace = {
 };
 
 /**
- * The order desk. It carries no price of its own.
+ * The order desk.
  */
 export type ItemPackCounter = {
     sales_channel_id: Uuid;
+    /**
+     * What a counter price is written in; null when neither the desk nor the web shop has a list.
+     */
+    currency_code: string | null;
     offered: boolean;
     /**
-     * True while the desk quotes from the same first list as the web shop,
-     * so a Home shop price is the counter's price. When false the counter
-     * cannot be switched on from here.
+     * True while the desk also reads the web shop's list, so a pack with no
+     * counter price charges the Marketplace's. When false such a pack is
+     * not sold at the counter.
      *
      */
     follows_home: boolean;
     /**
-     * The list the desk quotes from, named so the editor can say which; null when it has none.
+     * The list the desk reads first; null when it has none.
      */
     price_list_name: string | null;
 };
@@ -3353,7 +3357,7 @@ export type ItemPackCounter = {
 export type ItemPackPrice = {
     amount_minor: number;
     /**
-     * True when the amount is the item's pack-less price and the pack has no row of its own.
+     * True when the pack has no row of its own there, so this is the item's pack-less price or, at the counter, the Marketplace's.
      */
     inherited: boolean;
 };
@@ -3399,6 +3403,7 @@ export type ItemPack = {
     prices: {
         home: ItemPackPrice | null;
         business: ItemPackPrice | null;
+        counter: ItemPackPrice | null;
     };
     /**
      * The margin each price is worked out from (`cost ÷ (1 − margin)`), as a decimal string; the
@@ -3409,6 +3414,7 @@ export type ItemPack = {
     margins: {
         home: string | null;
         business: string | null;
+        counter: string | null;
     };
     /**
      * Where this pack is offered today.
@@ -3453,6 +3459,10 @@ export type SetItemPack = {
     prices: {
         home: number | null;
         business: number | null;
+        /**
+         * Absent or null charges the Marketplace price.
+         */
+        counter?: number | null;
     };
     /**
      * The margin each price is worked out from. The amount in `prices` is what it works out to
@@ -3462,6 +3472,7 @@ export type SetItemPack = {
     margins?: {
         home?: number | null;
         business?: number | null;
+        counter?: number | null;
     };
     /**
      * The places this pack sells in, of the ones ticked in `places`. Absent is all of them.
@@ -11299,9 +11310,9 @@ export type DishMargin = {
      */
     item_type: 'meal' | 'sauce' | 'dressing' | 'frozen_meal' | 'dessert';
     /**
-     * The Home shop or Business. The counter charges the Home shop price and has no rows.
+     * The counter has a row only for a pack with a counter price of its own.
      */
-    place: 'home' | 'business';
+    place: 'home' | 'business' | 'counter';
     pack: DishMarginPack | null;
     /**
      * The pack's price on the place's public tariff, its own or inherited from the item, in major units.

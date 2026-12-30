@@ -139,16 +139,16 @@ it('sells at the counter only when the web shop is switched off', function (): v
         ->and(($this->refusalsOf)(($this->quote)($this->desk, $this->half)))->not->toContain('unpriced', 'channel_unavailable');
 });
 
-it('refuses the counter when the desk quotes from another list', function (): void {
-    $counterList = PricingWorld::priceList($this->a->organisation, 'counter-usd', active: true);
-    PricingWorld::assign($this->desk, $counterList, priority: -1);
+it('charges the counter its own price at the desk', function (): void {
+    $statement = ($this->statement)(1200, null, ['home' => true, 'counter' => true]);
+    $statement['packs'][0]['prices']['counter'] = 950;
 
-    $this->getJson($this->url, $this->headers)
-        ->assertOk()
-        ->assertJsonPath('data.places.counter.follows_home', false);
+    $this->putJson($this->url, $statement, $this->headers + ['If-Match' => '"1"'])->assertOk();
 
-    $this->putJson($this->url, ($this->statement)(1200, null, ['home' => true, 'counter' => true]), $this->headers + ['If-Match' => '"1"'])
-        ->assertStatus(422);
+    expect(($this->quote)($this->desk, $this->half)->price?->amountMinor)->toBe(950)
+        ->and(($this->quote)($this->shop, $this->half)->price?->amountMinor)->toBe(1200)
+        // The other pack has no price anywhere, so the desk refuses it too.
+        ->and(($this->refusalsOf)(($this->quote)($this->desk, $this->one)))->toContain('unpriced');
 });
 
 // Slice C: the publication check gives the same answer as the read above —

@@ -238,7 +238,18 @@ final readonly class PriceResolver
      */
     public function publicTariffFor(SalesChannel $channel, ?CarbonImmutable $date = null): ?PriceList
     {
-        return $this->listsFor($channel, ($date ?? CarbonImmutable::now())->startOfDay())[0] ?? null;
+        return $this->publicTariffsFor($channel, $date)[0] ?? null;
+    }
+
+    /**
+     * Every list a channel quotes from to a buyer with no agreement, in the order they are
+     * consulted: a gap in the first falls through to the next.
+     *
+     * @return list<PriceList>
+     */
+    public function publicTariffsFor(SalesChannel $channel, ?CarbonImmutable $date = null): array
+    {
+        return $this->listsFor($channel, ($date ?? CarbonImmutable::now())->startOfDay());
     }
 
     /**

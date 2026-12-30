@@ -8,7 +8,7 @@ use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * The whole Packs & prices statement: the three places, and every pack the
- * item sells with its fill, packaging and two prices. Nothing is optional —
+ * item sells with its fill, packaging and prices. Nothing is optional —
  * a pack left out is archived, so a partial body would be a destructive one.
  */
 class SetItemPacksRequest extends FormRequest
@@ -39,13 +39,16 @@ class SetItemPacksRequest extends FormRequest
             'packs.*.components.*.ingredient_id' => ['required', 'uuid'],
             'packs.*.components.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999999.9999'],
             'packs.*.components.*.is_container' => ['required', 'boolean'],
-            'packs.*.prices' => ['required', 'array:home,business'],
+            'packs.*.prices' => ['required', 'array:home,business,counter'],
             'packs.*.prices.home' => ['present', 'nullable', 'integer', 'min:1', 'max:2147483647'],
             'packs.*.prices.business' => ['present', 'nullable', 'integer', 'min:1', 'max:2147483647'],
+            // Absent or null charges the Marketplace price.
+            'packs.*.prices.counter' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:2147483647'],
             // The margin a price is worked out from; absent or null is a fixed price.
-            'packs.*.margins' => ['sometimes', 'array:home,business'],
+            'packs.*.margins' => ['sometimes', 'array:home,business,counter'],
             'packs.*.margins.home' => ['nullable', 'numeric', 'gt:0', 'lt:100'],
             'packs.*.margins.business' => ['nullable', 'numeric', 'gt:0', 'lt:100'],
+            'packs.*.margins.counter' => ['nullable', 'numeric', 'gt:0', 'lt:100'],
             // Absent sells in every ticked place.
             'packs.*.sells_in' => ['sometimes', 'array', 'max:3'],
             'packs.*.sells_in.*' => ['string', 'in:home,business,counter'],
@@ -61,8 +64,8 @@ class SetItemPacksRequest extends FormRequest
      *         id: string|null,
      *         fill: array{quantity: string, unit: string},
      *         components: list<array{ingredient_id: string, quantity: string, is_container: bool}>,
-     *         prices: array{home: int|null, business: int|null},
-     *         margins: array{home: numeric-string|null, business: numeric-string|null},
+     *         prices: array{home: int|null, business: int|null, counter: int|null},
+     *         margins: array{home: numeric-string|null, business: numeric-string|null, counter: numeric-string|null},
      *         sells_in: list<string>|null,
      *     }>,
      * }
@@ -71,7 +74,7 @@ class SetItemPacksRequest extends FormRequest
     {
         $packs = [];
 
-        /** @var list<array{id?: string|null, fill: array{quantity: int|float|string, unit: string}, components: list<array{ingredient_id: string, quantity: int|float|string, is_container: bool|int|string}>, prices: array{home: int|string|null, business: int|string|null}, margins?: array<string, int|float|string|null>, sells_in?: list<string>}> $input */
+        /** @var list<array{id?: string|null, fill: array{quantity: int|float|string, unit: string}, components: list<array{ingredient_id: string, quantity: int|float|string, is_container: bool|int|string}>, prices: array{home: int|string|null, business: int|string|null, counter?: int|string|null}, margins?: array<string, int|float|string|null>, sells_in?: list<string>}> $input */
         $input = $this->input('packs', []);
 
         foreach ($input as $pack) {
@@ -89,10 +92,12 @@ class SetItemPacksRequest extends FormRequest
                 'prices' => [
                     'home' => $pack['prices']['home'] === null ? null : (int) $pack['prices']['home'],
                     'business' => $pack['prices']['business'] === null ? null : (int) $pack['prices']['business'],
+                    'counter' => isset($pack['prices']['counter']) ? (int) $pack['prices']['counter'] : null,
                 ],
                 'margins' => [
                     'home' => isset($pack['margins']['home']) ? number_format((float) $pack['margins']['home'], 2, '.', '') : null,
                     'business' => isset($pack['margins']['business']) ? number_format((float) $pack['margins']['business'], 2, '.', '') : null,
+                    'counter' => isset($pack['margins']['counter']) ? number_format((float) $pack['margins']['counter'], 2, '.', '') : null,
                 ],
                 'sells_in' => isset($pack['sells_in']) ? array_values($pack['sells_in']) : null,
             ];

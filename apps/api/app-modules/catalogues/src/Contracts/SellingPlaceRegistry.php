@@ -16,8 +16,8 @@ use Healthy360\Catalogues\Models\CatalogueItem;
  * fail-closed answer when nothing does.
  *
  * The three places are the Packs & prices tab's: `home` (the web shop),
- * `business` (the B2B channel) and `counter` (the order desk, priced by the
- * list it quotes from — the Home shop's while it follows it).
+ * `business` (the B2B channel) and `counter` (the order desk, on its own price, or
+ * the Marketplace's where it has none).
  */
 interface SellingPlaceRegistry
 {

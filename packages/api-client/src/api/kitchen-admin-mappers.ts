@@ -1784,10 +1784,15 @@ export function mapItemPacks(wire: WireItemPacks): ItemPacks {
             quantity: Number(component.quantity),
             isContainer: component.is_container,
         })),
-        prices: { home: price(row.prices.home), business: price(row.prices.business) },
+        prices: {
+            home: price(row.prices.home),
+            business: price(row.prices.business),
+            counter: price(row.prices.counter),
+        },
         margins: {
             home: row.margins.home === null ? null : Number(row.margins.home),
             business: row.margins.business === null ? null : Number(row.margins.business),
+            counter: row.margins.counter === null ? null : Number(row.margins.counter),
         },
         sellsIn: row.sells_in,
     });
@@ -1805,6 +1810,11 @@ export function mapItemPacks(wire: WireItemPacks): ItemPacks {
                           salesChannelId: counter.sales_channel_id,
                           offered: counter.offered,
                           followsHome: counter.follows_home,
+                          currency:
+                              counter.currency_code !== null &&
+                              isCurrencyCode(counter.currency_code)
+                                  ? counter.currency_code
+                                  : null,
                           priceListName: counter.price_list_name,
                       },
         },

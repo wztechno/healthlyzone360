@@ -7,7 +7,7 @@ import { useDensity } from '../hooks/use-density.tsx';
 import { cx } from '../internal/class-names.ts';
 import { FormField, NUMBER_MAX_LENGTH } from './form-field.tsx';
 import type { FieldControlProps } from './form-field.tsx';
-import { inputFrameClassName } from './text-input.tsx';
+import { inputFrameClassName, withLeadingZero } from './text-input.tsx';
 import type { InputSize } from './text-input.tsx';
 
 /**
@@ -159,6 +159,8 @@ export function QuantityInput({
                         }}
                         onBlur={() => {
                             setFocused(false);
+                            const whole = withLeadingZero(value);
+                            if (whole !== value && !inert) onChangeText(whole);
                             onCommit?.(parseQuantity(value));
                         }}
                     />

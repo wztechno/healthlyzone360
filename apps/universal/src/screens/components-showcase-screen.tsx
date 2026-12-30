@@ -31,6 +31,7 @@ import {
     PeriodScope,
     ProductCard,
     ResultRow,
+    PriceInput,
     QuantityInput,
     RecordFigures,
     RecordPopupWindow,
@@ -53,6 +54,7 @@ import {
     useToast,
 } from '@healthy360/design-system';
 import type {
+    PriceInputMode,
     ControlledColumn,
     DataTableColumn,
     LensFigure,
@@ -162,6 +164,9 @@ function DropdownSection() {
     const [added, setAdded] = useState<readonly string[]>([]);
     const [required, setRequired] = useState<string | null>(null);
 
+    const [parts, setParts] = useState<readonly string[]>(['lid']);
+    const [priceMode, setPriceMode] = useState<PriceInputMode>('fixed');
+    const [price, setPrice] = useState('4.50');
     const [places, setPlaces] = useState<readonly string[]>(['home', 'counter']);
 
     const addable = [...INGREDIENTS, ...COOKED];
@@ -211,6 +216,53 @@ function DropdownSection() {
                         ]}
                         value={places}
                         onChange={setPlaces}
+                    />
+                </View>
+            </Sample>
+
+            <Sample
+                title="Several values in a pill, and a pill still to answer"
+                note={'MultiSelect trigger="pill" counts what is ticked · Select tone="warning"'}
+            >
+                <View className="flex-row flex-wrap gap-3">
+                    <MultiSelect
+                        trigger="pill"
+                        testID="components-showcase-parts"
+                        label="Packaging"
+                        options={[
+                            { value: 'lid', label: 'Lid' },
+                            { value: 'label', label: 'Label' },
+                            { value: 'spoon', label: 'Spoon' },
+                        ]}
+                        value={parts}
+                        onChange={setParts}
+                    />
+                    <Select
+                        trigger="pill"
+                        tone="warning"
+                        testID="components-showcase-container"
+                        label="Choose container"
+                        placeholder="Choose container"
+                        options={UNITS}
+                        value={null}
+                        onChange={() => undefined}
+                    />
+                </View>
+            </Sample>
+
+            <Sample
+                title="A price, typed or from a margin"
+                note="PriceInput · point at $ (Fixed price) and % (Margin) · .5 becomes 0.5"
+            >
+                <View className="w-[160px]">
+                    <PriceInput
+                        testID="components-showcase-price"
+                        label="Counter price"
+                        currencySign="$"
+                        mode={priceMode}
+                        onModeChange={setPriceMode}
+                        value={price}
+                        onChangeText={setPrice}
                     />
                 </View>
             </Sample>

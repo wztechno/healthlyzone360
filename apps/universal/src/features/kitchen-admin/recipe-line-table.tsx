@@ -18,6 +18,7 @@ import {
     Select,
     Text,
     UNDROPPABLE_PRIORITY,
+    withLeadingZero,
 } from '@healthy360/design-system';
 import type { DataListColumn, SelectOption } from '@healthy360/design-system';
 import { useFormatter, useLocale } from '@healthy360/i18n';
@@ -1182,7 +1183,13 @@ function CellInput({
                 }}
                 onBlur={() => {
                     setFocused(false);
-                    onDone?.(typed ?? value);
+                    // Figures only: a comment is left as it was typed.
+                    const text = mono === true ? withLeadingZero(typed ?? value) : (typed ?? value);
+                    if (text !== (typed ?? value)) {
+                        setTyped(text);
+                        onChangeText(text);
+                    }
+                    onDone?.(text);
                 }}
                 className={cellControlClass(align, mono)}
             />

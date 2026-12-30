@@ -26,8 +26,8 @@ use Illuminate\Support\Collection;
  *
  * ## One row per item × pack × place (plan S7)
  *
- * A place is `home` (the web shop) or `business`; the counter charges the Home shop
- * price and has no rows of its own. A pack gets a row on a place when it carries a
+ * A place is `home` (the web shop), `business` or `counter`; a counter that charges the
+ * Marketplace price has no rows of its own, the Marketplace's says it. A pack gets a row on a place when it carries a
  * price on that place's public tariff — its own, or the item's pack-less one it
  * inherits ({@see PackPriceRegistry}). The price is that amount in major units; the
  * cost is {@see PackCost} over the published version: the fill at the live production
@@ -65,8 +65,8 @@ final readonly class DishMargins
 {
     private const int WORKING_SCALE = 8;
 
-    /** @var list<'home'|'business'> */
-    private const array PLACES = ['home', 'business'];
+    /** @var list<'home'|'business'|'counter'> */
+    private const array PLACES = ['home', 'business', 'counter'];
 
     public function __construct(
         private WeeklyRecipeCostingService $costing,
@@ -233,7 +233,7 @@ final readonly class DishMargins
      *
      * `cost ÷ (1 − margin)`: a 40% margin over 6.00 is 10.00, of which 4.00 is kept.
      *
-     * @param  'home'|'business'  $place
+     * @param  'home'|'business'|'counter'  $place
      * @param  array{percent: numeric-string, currency_code: string}  $margin
      * @param  numeric-string|null  $cost
      */

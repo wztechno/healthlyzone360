@@ -39,6 +39,8 @@ Every list where the reader **picks a value** is `Select` from `@healthy360/desi
 | An action pill ("Add an ingredient…") | `trigger="pill"` `value={null}` `placeholder="…"`    |
 | A dashed row under a form's lines     | `trigger="row"` `value={null}` — picks the next line |
 | Several of a few values (Sells in)    | `MultiSelect` — ticks inside one field               |
+| Several from a toolbar or card foot   | `MultiSelect trigger="pill"` — "Packaging 2 ⌄"       |
+| An action that must be answered       | `Select trigger="pill"` `tone="warning"` — amber     |
 
 Do **not** pass `look`, `searchable` or `width` unless a page truly needs the other answer. The part
 decides by itself:
@@ -279,6 +281,7 @@ page; `xs` stays the small box inside a table row.
 | A name, a description — one label, an English and an Arabic box   | `BilingualField` (`multiline`, `layout`, `requiredEnglish`) |
 | "● Unsaved changes" beside an editor's title                      | `UnsavedMark`                                               |
 | The checks pill ("1/3 checks · Next fix →") in an editor's header | `InlineChecksButton`, inside the page's `IssueTrayFrame`    |
+| A price that is fixed or from a margin (`$` / `%` in the box)     | `PriceInput` — hover names each side                        |
 | A camera scan beside a search or barcode field                    | the app's `ui/camera-scan-button.tsx` (it loads the camera) |
 | "＋ Add a step" under a form's lines, nothing to pick             | `AddRow` (picking one is `Select trigger="row"`)            |
 

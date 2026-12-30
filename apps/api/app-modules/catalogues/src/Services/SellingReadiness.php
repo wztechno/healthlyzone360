@@ -24,9 +24,8 @@ use Healthy360\Catalogues\Models\CatalogueItemVariant;
  * - `no_pack` — no active pack, so nothing has a size to sell.
  * - `no_selling_place` — offered nowhere.
  * - `place_unpriced` — offered on a place where no active pack has a standing
- *   price, its own or inherited; `context.place` names it. The counter is
- *   priced by the list the desk quotes from, which is the Home shop's while it
- *   follows it.
+ *   price, its own or inherited; `context.place` names it. A counter with no
+ *   price of its own is priced by the Marketplace's, while the desk reads it.
  */
 final readonly class SellingReadiness
 {

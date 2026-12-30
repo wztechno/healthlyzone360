@@ -1988,10 +1988,11 @@ export const zItemPackPlace = z.object({
 });
 
 /**
- * The order desk. It carries no price of its own.
+ * The order desk.
  */
 export const zItemPackCounter = z.object({
     sales_channel_id: zUuid,
+    currency_code: z.string().length(3).nullable(),
     offered: z.boolean(),
     follows_home: z.boolean(),
     price_list_name: z.string().nullable()
@@ -2021,11 +2022,13 @@ export const zItemPack = z.object({
     components: z.array(zItemPackComponent),
     prices: z.object({
         home: zItemPackPrice.nullable(),
-        business: zItemPackPrice.nullable()
+        business: zItemPackPrice.nullable(),
+        counter: zItemPackPrice.nullable()
     }),
     margins: z.object({
         home: z.string().nullable(),
-        business: z.string().nullable()
+        business: z.string().nullable(),
+        counter: z.string().nullable()
     }),
     sells_in: z.array(z.enum([
         'home',
@@ -2061,11 +2064,13 @@ export const zSetItemPack = z.object({
     })).max(20),
     prices: z.object({
         home: z.int().gte(1).nullable(),
-        business: z.int().gte(1).nullable()
+        business: z.int().gte(1).nullable(),
+        counter: z.int().gte(1).nullish()
     }),
     margins: z.object({
         home: z.number().gt(0).lt(100).nullish(),
-        business: z.number().gt(0).lt(100).nullish()
+        business: z.number().gt(0).lt(100).nullish(),
+        counter: z.number().gt(0).lt(100).nullish()
     }).optional(),
     sells_in: z.array(z.enum([
         'home',
@@ -7173,7 +7178,11 @@ export const zDishMargin = z.object({
         'frozen_meal',
         'dessert'
     ]),
-    place: z.enum(['home', 'business']),
+    place: z.enum([
+        'home',
+        'business',
+        'counter'
+    ]),
     pack: zDishMarginPack.nullable(),
     price_amount: z.string().nullable(),
     contents_amount: z.string().nullable(),
