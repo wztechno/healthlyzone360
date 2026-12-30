@@ -2888,6 +2888,14 @@ describe('the line editor', () => {
 
         // A picked line starts at quantity 1 in the ingredient's own unit; this one is corrected.
         await act(async () => {
+            fireEvent.changeText(screen.getByTestId(`${added}-qty`), '.5');
+        });
+        // Begun at the point, it is written with its zero once the box is left.
+        await act(async () => {
+            fireEvent(screen.getByTestId(`${added}-qty`), 'blur');
+        });
+        expect(screen.getByTestId(`${added}-qty`).props.value).toBe('0.5');
+        await act(async () => {
             fireEvent.changeText(screen.getByTestId(`${added}-qty`), '120');
         });
 

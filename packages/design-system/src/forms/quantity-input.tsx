@@ -7,7 +7,7 @@ import { useDensity } from '../hooks/use-density.tsx';
 import { cx } from '../internal/class-names.ts';
 import { FormField, NUMBER_MAX_LENGTH } from './form-field.tsx';
 import type { FieldControlProps } from './form-field.tsx';
-import { inputFrameClassName } from './text-input.tsx';
+import { inputFrameClassName, withLeadingZero } from './text-input.tsx';
 import type { InputSize } from './text-input.tsx';
 
 /**
@@ -72,11 +72,6 @@ export function parseQuantity(text: string): number | null {
     if (trimmed.length === 0) return null;
     const parsed = Number(trimmed);
     return Number.isFinite(parsed) ? parsed : null;
-}
-
-/** `.5` as `0.5` — how a figure begun at its decimal point is written once the field is left. */
-export function withLeadingZero(text: string): string {
-    return /^\s*\.\d/.test(text) ? `0${text.trim()}` : text;
 }
 
 export function QuantityInput({

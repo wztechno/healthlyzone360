@@ -211,6 +211,11 @@ export function inputControlClass(density: Density): string {
     return 'min-w-0 flex-1 border-0 bg-transparent text-role-body text-content-primary outline-none';
 }
 
+/** `.5` as `0.5` — how a figure begun at its decimal point is written once the field is left. */
+export function withLeadingZero(text: string): string {
+    return /^\s*\.\d/.test(text) ? `0${text.trim()}` : text;
+}
+
 export function TextInputField({
     label,
     labelHidden = false,
@@ -305,6 +310,10 @@ export function TextInputField({
                         }}
                         onBlur={(event) => {
                             setFocused(false);
+                            if (numeric && !disabled && rest.value !== undefined) {
+                                const whole = withLeadingZero(rest.value);
+                                if (whole !== rest.value) rest.onChangeText?.(whole);
+                            }
                             onBlur?.(event);
                         }}
                     />

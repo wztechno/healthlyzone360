@@ -9,8 +9,7 @@ import { hoverTextProps } from '../internal/truncation-hover.ts';
 import { webRole } from '../internal/web-props.ts';
 import { FormField, NUMBER_MAX_LENGTH } from './form-field.tsx';
 import type { FieldControlProps } from './form-field.tsx';
-import { withLeadingZero } from './quantity-input.tsx';
-import { inputFrameClassName } from './text-input.tsx';
+import { inputFrameClassName, withLeadingZero } from './text-input.tsx';
 import type { InputSize } from './text-input.tsx';
 
 /**

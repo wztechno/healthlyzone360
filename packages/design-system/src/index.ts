@@ -131,6 +131,7 @@ export {
     inputControlClass,
     inputControlClassName,
     inputFrameClassName,
+    withLeadingZero,
 } from './forms/text-input.tsx';
 export type { InputSize, TextInputFieldProps } from './forms/text-input.tsx';
 export { FormSection, SectionLook, useSectionLook } from './forms/form-section.tsx';
@@ -178,7 +179,7 @@ export { FormNavigation } from './forms/form-navigation.tsx';
 export type { FormNavigationProps } from './forms/form-navigation.tsx';
 export { SearchInput } from './forms/search-input.tsx';
 export type { SearchInputProps } from './forms/search-input.tsx';
-export { QuantityInput, parseQuantity, withLeadingZero } from './forms/quantity-input.tsx';
+export { QuantityInput, parseQuantity } from './forms/quantity-input.tsx';
 export type { QuantityInputProps } from './forms/quantity-input.tsx';
 export { PriceInput } from './forms/price-input.tsx';
 export type { PriceInputMode, PriceInputProps } from './forms/price-input.tsx';

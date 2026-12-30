@@ -8,6 +8,7 @@ import { MultiSelect } from './multi-select.tsx';
 import { PriceInput } from './price-input.tsx';
 import { QuantityInput } from './quantity-input.tsx';
 import { Select } from './select.web.tsx';
+import { TextInputField } from './text-input.tsx';
 
 const PLACES = [
     { value: 'home', label: 'Marketplace' },
@@ -134,6 +135,7 @@ describe('a figure begun at its decimal point', () => {
     it('is written with its zero once the field is left', async () => {
         const quantity = jest.fn();
         const price = jest.fn();
+        const text = jest.fn();
         await renderWithI18n(
             <>
                 <QuantityInput testID="qty" label="Fill" value=".5" onChangeText={quantity} />
@@ -145,14 +147,31 @@ describe('a figure begun at its decimal point', () => {
                     value=".75"
                     onChangeText={price}
                 />
+                <TextInputField
+                    testID="count"
+                    label="Counted"
+                    keyboardType="decimal-pad"
+                    value=".25"
+                    onChangeText={text}
+                />
+                <TextInputField
+                    testID="note"
+                    label="Note"
+                    value=".5 less salt"
+                    onChangeText={text}
+                />
                 <QuantityInput testID="whole" label="Yield" value="2" onChangeText={quantity} />
             </>,
         );
         await fireEvent(screen.getByTestId('qty-input'), 'blur');
         await fireEvent(screen.getByTestId('price-input'), 'blur');
         await fireEvent(screen.getByTestId('whole-input'), 'blur');
+        await fireEvent(screen.getByTestId('count-input'), 'blur');
+        // Words are left as typed.
+        await fireEvent(screen.getByTestId('note-input'), 'blur');
         expect(quantity.mock.calls).toEqual([['0.5']]);
         expect(price.mock.calls).toEqual([['0.75']]);
+        expect(text.mock.calls).toEqual([['0.25']]);
     });
 });
 
