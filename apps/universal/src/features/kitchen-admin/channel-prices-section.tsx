@@ -6,7 +6,16 @@ import type {
     SetItemChannelPricesRequest,
     TradeChannel,
 } from '@healthy360/api-client/contracts';
-import { Button, FormSection, parseQuantity, QuantityInput, Select, Stack, Text, useToast } from '@healthy360/design-system';
+import {
+    Button,
+    FormSection,
+    parseQuantity,
+    QuantityInput,
+    Select,
+    Stack,
+    Text,
+    useToast,
+} from '@healthy360/design-system';
 import type { SelectOption } from '@healthy360/design-system';
 import { minorUnitExponent } from '@healthy360/domain-types';
 import type { CurrencyCode, MealId, ProductId } from '@healthy360/domain-types';

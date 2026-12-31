@@ -1,5 +1,16 @@
 import type { ProductionOrder } from '@healthy360/api-client/contracts';
-import { Button, Callout, EmptyState, ErrorState, Heading, Inline, QuantityInput, RecordSkeleton, Stack, Text } from '@healthy360/design-system';
+import {
+    Button,
+    Callout,
+    EmptyState,
+    ErrorState,
+    Heading,
+    Inline,
+    QuantityInput,
+    RecordSkeleton,
+    Stack,
+    Text,
+} from '@healthy360/design-system';
 import { ProductionOrderId } from '@healthy360/domain-types';
 import { useFormatter } from '@healthy360/i18n';
 import { isMeasureUnit } from '@healthy360/nutrition';
