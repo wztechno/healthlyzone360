@@ -7410,6 +7410,13 @@ export type ProcurementReference = {
     currencies: Array<CurrencyOption>;
     default_currency_code: string | null;
     measurement_units: Array<MeasurementUnitOption>;
+    /**
+     * The kitchen's TVA rate, a decimal string such as `"11.00"`: what a
+     * receipt posted now would be taxed at. The rate alone, so a reader of
+     * the receiving form sees none of the other service settings.
+     *
+     */
+    tva_rate_percent: string | null;
 };
 
 export type ProcurementReferenceEnvelope = {
@@ -42138,7 +42145,7 @@ export type ListDriverJobsResponses = {
         data: {
             jobs: Array<DriverJob>;
             /**
-             * Unassigned `pending` runs anybody here may claim, once the kitchen has marked the food ready.
+             * Unassigned `pending` runs the caller may claim, once the kitchen has marked the food ready. Always empty without `delivery.take_unassigned_organisation`.
              */
             available: Array<DriverJob>;
         };
@@ -42147,6 +42154,72 @@ export type ListDriverJobsResponses = {
 };
 
 export type ListDriverJobsResponse = ListDriverJobsResponses[keyof ListDriverJobsResponses];
+
+export type CountDriverJobsData = {
+    body?: never;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/driver/jobs/count';
+};
+
+export type CountDriverJobsErrors = {
+    /**
+     * A context the endpoint needs was not supplied —
+     * `context.organisation_required` for a missing `X-Organisation-Id`, and
+     * `context.branch_required` for a missing `X-Branch-Id` on the
+     * branch-scoped operations. Distinct from
+     * `context.branch_out_of_scope` (403): the caller has not asked for a
+     * branch they may not have, they have not asked for one at all.
+     *
+     */
+    400: ErrorEnvelope;
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type CountDriverJobsError = CountDriverJobsErrors[keyof CountDriverJobsErrors];
+
+export type CountDriverJobsResponses = {
+    /**
+     * The count.
+     */
+    200: {
+        data: {
+            assigned: number;
+        };
+        meta: Meta;
+    };
+};
+
+export type CountDriverJobsResponse = CountDriverJobsResponses[keyof CountDriverJobsResponses];
 
 export type ClaimDriverJobData = {
     body?: never;

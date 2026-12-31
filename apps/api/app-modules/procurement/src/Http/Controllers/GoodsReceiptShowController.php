@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Gate;
  *
  * Behind `inventory.manage_organisation`, the same code that posted it: the
  * person who booked a delivery in has to be able to look at what they booked.
+ * Or behind `inventory.view_costs_organisation`, for whoever completes its
+ * prices, who cannot price a receipt they cannot open.
+ *
  * The **money** on it is behind `inventory.view_costs_organisation` and is
  * redacted inside the response rather than refused at the door — the same split
  * the goods-receipts index draws, and the reason is that a receiving clerk needs
@@ -30,7 +33,8 @@ use Illuminate\Support\Facades\Gate;
  * redacted, deliberately. They say whether this receipt still needs somebody's
  * attention; they do not say what anything cost.
  *
- * The purchase-order block is §5's manage-scoped subset — number, status and the
+ * The purchase-order block is `null` without `inventory.manage_organisation`: it
+ * is §5's manage-scoped subset — number, status and the
  * per-line ordered/received/outstanding arithmetic — which is what somebody
  * standing over a pallet with a delivery note actually compares against. There
  * is no money on a purchase order at any depth, so nothing there needs a gate.
@@ -60,7 +64,8 @@ final class GoodsReceiptShowController
             throw new ApiException(ErrorCode::ResourceNotFound);
         }
 
-        $order = $receipt->purchase_order_id === null
+        // The order's number is on the receipt itself, so a cost holder loses no reference.
+        $order = $receipt->purchase_order_id === null || Gate::denies('inventory.manage_organisation')
             ? null
             : PurchaseOrder::query()->with('lines')->whereKey($receipt->purchase_order_id)->first();
 

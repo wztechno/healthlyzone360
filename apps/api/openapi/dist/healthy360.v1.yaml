@@ -12861,7 +12861,8 @@ paths:
 
         Behind `inventory.manage_organisation`, the same code that posted it: a
         person who booked a delivery in has to be able to look at what they
-        booked. The **money** is behind `inventory.view_costs_organisation` and
+        booked. Or behind `inventory.view_costs_organisation`, for whoever
+        completes its prices. The **money** is behind `inventory.view_costs_organisation` and
         is redacted inside the response rather than refused at the door, so a
         receiving clerk still sees quantities, the delivery note and whether the
         paperwork is outstanding.
@@ -12870,7 +12871,9 @@ paths:
         redacted, deliberately: they say whether this receipt still needs
         somebody's attention, not what anything cost.
 
-        The `purchase_order` block is §5's manage-scoped subset — number, status
+        The `purchase_order` block is `null` without
+        `inventory.manage_organisation`; the order's number is still on the
+        receipt. It is §5's manage-scoped subset — number, status
         and the line arithmetic somebody standing over a pallet compares against.
         There is no money on a purchase order at any depth, so nothing in it
         needs a gate.
@@ -20774,9 +20777,10 @@ paths:
         of a run would be a page break in the middle of a run.
 
         **`available` is the unassigned pool**: this kitchen's jobs with no
-        driver and status `pending`, in the same row shape, oldest first. There
-        is no driver role, so any active member sees it and may take one with
-        `POST /driver/jobs/{job}/claim`.
+        driver and status `pending`, in the same row shape, oldest first. It is
+        served to a holder of `delivery.take_unassigned_organisation`, who may
+        take one with `POST /driver/jobs/{job}/claim`, and is empty for
+        everybody else.
       parameters:
         - $ref: '#/components/parameters/XOrganisationIdRequired'
         - $ref: '#/components/parameters/XClientRequestId'
@@ -20806,9 +20810,56 @@ paths:
                           $ref: '#/components/schemas/DriverJob'
                       available:
                         type: array
-                        description: Unassigned `pending` runs anybody here may claim, once the kitchen has marked the food ready.
+                        description: Unassigned `pending` runs the caller may claim, once the kitchen has marked the food ready. Always empty without `delivery.take_unassigned_organisation`.
                         items:
                           $ref: '#/components/schemas/DriverJob'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '400':
+          $ref: '#/components/responses/ContextRequired'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /driver/jobs/count:
+    get:
+      operationId: countDriverJobs
+      tags:
+        - Delivery
+      summary: How many live runs the caller holds
+      description: |
+        The number of the caller's own runs that are not finished, and nothing
+        else: no customer, no address. What a client asks to decide whether to
+        offer the run sheet to a colleague who is not a driver. No permission
+        code, for the reason the sheet has none.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - $ref: '#/components/parameters/XClientRequestId'
+      responses:
+        '200':
+          description: The count.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: object
+                    required:
+                      - assigned
+                    properties:
+                      assigned:
+                        type: integer
+                        minimum: 0
+                    additionalProperties: false
                   meta:
                     $ref: '#/components/schemas/Meta'
         '400':
@@ -20829,9 +20880,10 @@ paths:
         Assigns the job to the caller when nobody has it yet. The guard —
         `driver_user_id IS NULL AND status = pending` — is folded into one
         conditional UPDATE, so of two drivers claiming at once exactly one
-        wins and the other gets `409 resource.conflict`. No permission code and
-        no `If-Match`: there is no driver role, and the contended state *is* the
-        guard. Audited as `delivery.job_claimed`.
+        wins and the other gets `409 resource.conflict`. No `If-Match`: the
+        contended state *is* the guard. Requires
+        `delivery.take_unassigned_organisation`. Audited as
+        `delivery.job_claimed`.
       parameters:
         - $ref: '#/components/parameters/DeliveryJobPath'
         - $ref: '#/components/parameters/XOrganisationIdRequired'
@@ -42718,6 +42770,7 @@ components:
         - currencies
         - default_currency_code
         - measurement_units
+        - tva_rate_percent
       description: |
         The reference sets the goods-receipt form needs (INV1.1). `default_currency_code`
         is the organisation's own currency and the honest default for a receipt;
@@ -42737,6 +42790,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MeasurementUnitOption'
+        tva_rate_percent:
+          type:
+            - string
+            - 'null'
+          description: |
+            The kitchen's TVA rate, a decimal string such as `"11.00"`: what a
+            receipt posted now would be taxed at. The rate alone, so a reader of
+            the receiving form sees none of the other service settings.
       additionalProperties: false
     ProcurementReferenceEnvelope:
       type: object

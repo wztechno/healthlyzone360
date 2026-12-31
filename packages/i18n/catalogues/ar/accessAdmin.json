@@ -304,6 +304,9 @@
         "customer.create_on_behalf_organisation": {
             "name": "فتح حساب عميل"
         },
+        "delivery.take_unassigned_organisation": {
+            "name": "الاطلاع على التوصيلات غير المسندة وأخذها"
+        },
         "delivery_zone.manage_organisation": {
             "name": "إدارة مناطق التوصيل ومواعيده"
         },

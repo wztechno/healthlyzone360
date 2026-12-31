@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11341 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11342 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -134,6 +134,7 @@ export interface NamespaceKeys {
     | 'codes.consent.manage_own.name'
     | 'codes.consent.view_own.name'
     | 'codes.customer.create_on_behalf_organisation.name'
+    | 'codes.delivery.take_unassigned_organisation.name'
     | 'codes.delivery_zone.manage_organisation.name'
     | 'codes.device.manage_own.name'
     | 'codes.entitlement.view_organisation.name'
@@ -11505,6 +11506,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'accessAdmin:codes.consent.manage_own.name',
   'accessAdmin:codes.consent.view_own.name',
   'accessAdmin:codes.customer.create_on_behalf_organisation.name',
+  'accessAdmin:codes.delivery.take_unassigned_organisation.name',
   'accessAdmin:codes.delivery_zone.manage_organisation.name',
   'accessAdmin:codes.device.manage_own.name',
   'accessAdmin:codes.entitlement.view_organisation.name',

@@ -17,6 +17,11 @@ export interface AccessOrganisation {
     readonly membershipStatus: MembershipStatus;
     /** True when this membership is branch-scoped and therefore requires a branch selection. */
     readonly requiresBranchSelection: boolean;
+    /**
+     * What kind of organisation this is (`kitchen`, `corporate_customer`), as the server names it.
+     * It decides which workspaces are *offered*, never what a person may do in one.
+     */
+    readonly type?: string | undefined;
 }
 
 export interface AccessBranch {

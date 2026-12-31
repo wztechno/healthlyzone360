@@ -1053,12 +1053,14 @@ export interface MeasurementUnitOption {
  * The reference sets the goods-receipt form needs, answered in one read (INV1.1): the currencies a
  * price can be booked in, the organisation's own default currency (the kitchen's currency and the
  * honest default for a receipt), and the measurement units a line can be quoted in. `defaultCurrencyCode`
- * is `null` only when the organisation has none on file.
+ * is `null` only when the organisation has none on file. `tvaRatePercent` is what a receipt posted
+ * now would be taxed at (`"11.00"`); absent from a server that does not send it yet.
  */
 export interface ProcurementReference {
     readonly currencies: readonly CurrencyOption[];
     readonly defaultCurrencyCode: string | null;
     readonly measurementUnits: readonly MeasurementUnitOption[];
+    readonly tvaRatePercent?: string | null | undefined;
 }
 
 /** Every costing state a receipt can be in, closed so a screen's records cannot miss one. */

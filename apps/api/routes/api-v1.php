@@ -174,6 +174,7 @@ use Healthy360\Delivery\Http\Controllers\DeliveryZoneUpdateController;
 use Healthy360\Delivery\Http\Controllers\DeliveryZoneWindowIndexController;
 use Healthy360\Delivery\Http\Controllers\DeliveryZoneWindowReplaceController;
 use Healthy360\Delivery\Http\Controllers\DriverJobClaimController;
+use Healthy360\Delivery\Http\Controllers\DriverJobCountController;
 use Healthy360\Delivery\Http\Controllers\DriverJobDeliverController;
 use Healthy360\Delivery\Http\Controllers\DriverJobFailController;
 use Healthy360\Delivery\Http\Controllers\DriverJobIndexController;
@@ -782,14 +783,15 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
         | `/delivery/jobs` is the dispatcher's view of the same table and is
         | scoped by the organisation alone.
         |
-        | `claim` is codeless for the same reason: there is no driver role, so
-        | any active member may take a run from the unassigned pool that
-        | `/driver/jobs` serves as `available`. The controller's conditional
-        | UPDATE (`driver_user_id IS NULL AND status = pending`) is the guard,
+        | `claim` is the exception on the driver's side: the unassigned pool that
+        | `/driver/jobs` serves as `available` is nobody's yet, so seeing it and
+        | taking from it ask `delivery.take_unassigned_organisation`.
+        | `branch.context` sits first on both, or a driver bound to one branch
+        | would be refused before their branch is resolved. The controller's
+        | conditional UPDATE (`driver_user_id IS NULL AND status = pending`) is the guard,
         | and a run somebody else took first is `409`.
         |
-        | **`assign` is the exception, and it is the only write here that
-        | somebody could be wrong to make** (C3). Deciding whose run this is
+        | **`assign` carries the desk's code** (C3). Deciding whose run this is
         | *is* authority — it commits a person's evening — so it carries
         | `order.manage_organisation`, the same code that confirms the order
         | the run came from, rather than a new `delivery.*` one: a manager who
@@ -802,11 +804,14 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
         | UPDATE inside the controller.
         */
         Route::middleware('org.context')->group(function (): void {
-            Route::get('/driver/jobs', DriverJobIndexController::class)->name('driver.jobs.index');
+            Route::get('/driver/jobs', DriverJobIndexController::class)
+                ->middleware('branch.context')->name('driver.jobs.index');
+            Route::get('/driver/jobs/count', DriverJobCountController::class)->name('driver.jobs.count');
             Route::post('/driver/jobs/{job}/pick-up', DriverJobPickUpController::class)->name('driver.jobs.pick-up');
             Route::post('/driver/jobs/{job}/deliver', DriverJobDeliverController::class)->name('driver.jobs.deliver');
             Route::post('/driver/jobs/{job}/fail', DriverJobFailController::class)->name('driver.jobs.fail');
-            Route::post('/driver/jobs/{job}/claim', DriverJobClaimController::class)->name('driver.jobs.claim');
+            Route::post('/driver/jobs/{job}/claim', DriverJobClaimController::class)
+                ->middleware(['branch.context', 'permission:delivery.take_unassigned_organisation'])->name('driver.jobs.claim');
 
             Route::get('/delivery/jobs', DeliveryJobIndexController::class)->name('delivery.jobs.index');
 
@@ -1897,14 +1902,21 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
                 | theirs to read, prices are not.
                 |
                 | Completing prices afterwards is **not** here. That is the cost
-                | holder's job and lives in the cost group.
+                | holder's job and lives in the cost group. The receipt detail is
+                | below this group, because both of them open it.
                 */
                 Route::get('/procurement/receivable-orders', ReceivableOrderIndexController::class)->name('catalogue.procurement.receivable-orders.index');
-                Route::get('/procurement/goods-receipts/{goodsReceipt}', GoodsReceiptShowController::class)->name('catalogue.procurement.goods-receipts.show');
                 Route::post('/quality-control/checks', QualityCheckStoreController::class)->name('catalogue.quality-control.checks.store');
                 Route::post('/quality-control/checks/{qualityCheck}/hold', QualityCheckHoldController::class)->name('catalogue.quality-control.checks.hold');
                 Route::post('/quality-control/checks/{qualityCheck}/release', QualityCheckReleaseController::class)->name('catalogue.quality-control.checks.release');
             });
+
+            // One receipt, for either of the two people who open it: the one who booked it
+            // in, and the one who completes its prices. Its money is redacted without the
+            // cost code, and the order behind it without the manage one.
+            Route::get('/procurement/goods-receipts/{goodsReceipt}', GoodsReceiptShowController::class)
+                ->middleware('permission:inventory.manage_organisation,inventory.view_costs_organisation')
+                ->name('catalogue.procurement.goods-receipts.show');
 
             /*
             |------------------------------------------------------------------

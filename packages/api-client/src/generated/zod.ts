@@ -4898,7 +4898,8 @@ export const zMeasurementUnitOption = z.object({
 export const zProcurementReference = z.object({
     currencies: z.array(zCurrencyOption),
     default_currency_code: z.string().length(3).nullable(),
-    measurement_units: z.array(zMeasurementUnitOption)
+    measurement_units: z.array(zMeasurementUnitOption),
+    tva_rate_percent: z.string().nullable()
 });
 
 export const zProcurementReferenceEnvelope = z.object({
@@ -17663,6 +17664,21 @@ export const zListDriverJobsResponse = z.object({
     data: z.object({
         jobs: z.array(zDriverJob),
         available: z.array(zDriverJob)
+    }),
+    meta: zMeta
+});
+
+export const zCountDriverJobsHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+/**
+ * The count.
+ */
+export const zCountDriverJobsResponse = z.object({
+    data: z.object({
+        assigned: z.int().gte(0)
     }),
     meta: zMeta
 });

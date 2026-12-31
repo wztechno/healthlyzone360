@@ -8,7 +8,9 @@ use Healthy360\Inventory\Models\StockItem;
 use Healthy360\Organisations\Database\Seeders\OrganisationTypeSeeder;
 use Healthy360\Organisations\Models\OrganisationBranch;
 use Healthy360\Pricing\Tests\Fixtures\PricingWorld;
+use Healthy360\Procurement\Enums\PurchaseOrderStatus;
 use Healthy360\Procurement\Models\GoodsReceipt;
+use Healthy360\Procurement\Models\PurchaseOrder;
 use Healthy360\Procurement\Models\Supplier;
 use Healthy360\Procurement\Models\SupplierStockItem;
 use Healthy360\Procurement\Presenters\GoodsReceiptPresenter;
@@ -196,6 +198,64 @@ it('redacts receipt costs and forbids the ledger for a manager without the cost 
     )
         ->assertOk()
         ->assertJsonPath('data.receivable_orders', []);
+});
+
+it('opens one receipt to finance with its prices, and without the order behind it', function (): void {
+    $world = costWorld('finance@kitchen.test', ['inventory.view_organisation', 'inventory.view_costs_organisation']);
+    $receipt = "/api/v1/catalogue/procurement/goods-receipts/{$world->receiptId}";
+
+    // The number is on the receipt; the order's own lines are the receiver's.
+    app(TenantContext::class)->setOrganisation((string) $world->tenant->user->getKey(), (string) $world->organisation->getKey());
+    $order = PurchaseOrder::withoutTenancy()->create([
+        'organisation_id' => $world->organisation->getKey(),
+        'branch_id' => $world->branch->getKey(),
+        'supplier_id' => $world->supplier->getKey(),
+        'number' => 'PO-7001',
+        'status' => PurchaseOrderStatus::Draft,
+    ]);
+    GoodsReceipt::query()->whereKey($world->receiptId)->update(['purchase_order_id' => $order->getKey()]);
+    app(TenantContext::class)->clear();
+
+    $this->actingAs($world->tenant->user);
+
+    $this->getJson($receipt, $world->headers)
+        ->assertOk()
+        ->assertJsonPath('data.goods_receipt.costs_redacted', false)
+        ->assertJsonPath('data.goods_receipt.lines.0.unit_price_amount', '2.000000')
+        ->assertJsonPath('data.goods_receipt.purchase_order_number', $order->number)
+        ->assertJsonPath('data.goods_receipt.purchase_order', null);
+
+    // Pricing is theirs; booking a delivery in still is not.
+    $this->postJson('/api/v1/catalogue/procurement/goods-receipts', [], $world->headers)->assertForbidden();
+});
+
+it('refuses one receipt to somebody who may only read the shelves', function (): void {
+    $world = costWorld('cook@kitchen.test', ['inventory.view_organisation']);
+    $this->actingAs($world->tenant->user);
+
+    $this->getJson("/api/v1/catalogue/procurement/goods-receipts/{$world->receiptId}", $world->headers)->assertForbidden();
+});
+
+it('answers another kitchen\'s receipt as not found', function (): void {
+    $theirs = costWorld('theirs@kitchen.test', ['inventory.view_costs_organisation']);
+    $ours = costWorld('ours@kitchen.test', ['inventory.view_costs_organisation']);
+    $this->actingAs($ours->tenant->user);
+
+    $this->getJson("/api/v1/catalogue/procurement/goods-receipts/{$theirs->receiptId}", $ours->headers)->assertNotFound();
+});
+
+it('gives the receiving form the TVA rate, and keeps the other settings to those who had them', function (): void {
+    $world = costWorld('store@kitchen.test', ['inventory.view_organisation', 'inventory.manage_organisation']);
+    $this->actingAs($world->tenant->user);
+
+    $response = $this->getJson('/api/v1/catalogue/procurement/reference', $world->headers)
+        ->assertOk()
+        ->assertJsonPath('data.tva_rate_percent', '11.00');
+
+    expect(array_keys($response->json('data')))
+        ->toBe(['currencies', 'default_currency_code', 'measurement_units', 'tva_rate_percent']);
+
+    $this->getJson('/api/v1/catalogue/kitchen-service-settings', $world->headers)->assertForbidden();
 });
 
 it('shows the money and the ledger to a manager who holds the cost permission', function (): void {

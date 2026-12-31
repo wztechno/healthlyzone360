@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Healthy360\Procurement\Http\Controllers;
 
+use Healthy360\Kitchens\Services\KitchenServiceSettingsLookup;
 use Healthy360\Organisations\Models\Organisation;
 use Healthy360\ReferenceData\Models\Currency;
 use Healthy360\ReferenceData\Models\MeasurementUnit;
@@ -15,7 +16,7 @@ use Illuminate\Http\JsonResponse;
  * GET /catalogue/procurement/reference — the small reference sets the
  * goods-receipt form needs to be usable, answered in one read.
  *
- * Three things, each of which the post form was previously guessing at:
+ * Four things, each of which the post form was previously guessing at:
  *
  * 1. **The active currencies** a price can be booked in, so the receipt-level
  *    currency picker has something to offer.
@@ -27,6 +28,10 @@ use Illuminate\Http\JsonResponse;
  *    unit's `dimension`, so the line editor can offer only the units in the
  *    stock item's own dimension (the conversion service refuses across
  *    dimensions, master plan v2 §4.5).
+ * 4. **The kitchen's TVA rate**, so the total on the receiving forms is the one
+ *    the server will store. The rate alone: the service settings it is kept in
+ *    also hold refund limits and price-approval thresholds, which a storekeeper
+ *    does not read.
  *
  * Behind `inventory.view_organisation` with the rest of the ops read surface —
  * none of it is a cost figure, so it needs no cost permission. The lists are
@@ -34,6 +39,8 @@ use Illuminate\Http\JsonResponse;
  */
 final class ProcurementReferenceController
 {
+    public function __construct(private readonly KitchenServiceSettingsLookup $settings) {}
+
     public function __invoke(TenantContext $context): JsonResponse
     {
         $currencies = Currency::query()
@@ -65,6 +72,9 @@ final class ProcurementReferenceController
             'currencies' => $currencies,
             'default_currency_code' => $defaultCurrencyCode,
             'measurement_units' => $measurementUnits,
+            'tva_rate_percent' => $organisationId === null
+                ? null
+                : (string) $this->settings->for($organisationId)->tva_rate_percent,
         ]);
     }
 }

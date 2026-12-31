@@ -636,6 +636,7 @@ function mapProcurementReference(wire: WireProcurementReference): ProcurementRef
             dimension: unit.dimension,
             nameEn: unit.name_en,
         })),
+        tvaRatePercent: wire.tva_rate_percent,
     };
 }
 
