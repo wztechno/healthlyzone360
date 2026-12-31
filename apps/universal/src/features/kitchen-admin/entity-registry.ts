@@ -120,6 +120,9 @@ export const ORDER_APPROVE_REFUND_PERMISSION = 'order.approve_refund_organisatio
  */
 export const ORDER_PREPARE_PERMISSION = 'order.prepare_organisation';
 
+/** Seeing deliveries nobody has been given yet, and taking one: the driver's own code. */
+export const DELIVERY_TAKE_UNASSIGNED_PERMISSION = 'delivery.take_unassigned_organisation';
+
 /** Reading the setup checklist, and the owner's call to open the kitchen. */
 export const KITCHEN_SETUP_PERMISSION = 'branch.view_current';
 /** Stating when a branch trades and the days it is shut. */
@@ -1089,6 +1092,18 @@ export function pageRequirement(key: string): { readonly allOf: readonly string[
     const family = ENTITY_FAMILIES.find((candidate) => candidate.key === key);
     if (family === undefined) throw new Error(`No kitchen page "${key}"`);
     return { allOf: [family.permission, ...(family.alsoRequires ?? [])] };
+}
+
+/**
+ * Who the kitchen display is for: whoever works the wall, and the counter, which reads the order
+ * book and moves orders on it. The tile and the display's own gate both ask this, so somebody who
+ * may only read orders is offered neither.
+ */
+export function canOpenDisplay(state: AccessState): boolean {
+    return (
+        can(state, ORDER_PREPARE_PERMISSION) ||
+        can(state, [ORDER_VIEW_PERMISSION, ORDER_MANAGE_PERMISSION])
+    );
 }
 
 /** The families this state may actually reach, in display order. */

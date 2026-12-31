@@ -1,9 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /** `/kitchen/orders/ticket?order=…` — the kitchen ticket for one order, as `supply-orders/print.tsx`. */
-const KitchenTicketPrintScreen = lazyScreen(
+const KitchenTicketPrintScreen = kitchenScreen(
     'kitchen-ticket-print-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts'))

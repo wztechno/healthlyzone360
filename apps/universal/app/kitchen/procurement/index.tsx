@@ -1,8 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
-const ProcurementScreen = lazyScreen(
+const ProcurementScreen = kitchenScreen(
     'kitchen-procurement-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).ProcurementScreen,

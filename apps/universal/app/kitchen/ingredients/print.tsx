@@ -1,4 +1,4 @@
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/ingredients/print` — the ingredient list as the reader left it, as a page.
@@ -6,7 +6,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * A **static** segment beside `[ingredient]/`, which Expo Router prefers over the dynamic match, so
  * "print" is never read as an ingredient identifier (the arrangement `supply-orders/print.tsx` uses).
  */
-const ListPrintScreen = lazyScreen(
+const ListPrintScreen = kitchenScreen(
     'kitchen-list-print-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).ListPrintScreen,

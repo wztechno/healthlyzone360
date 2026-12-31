@@ -9,12 +9,16 @@ import { useAccessState } from '../../session/session-provider.tsx';
 import { canOpenPath, familyForPath, pageAccess, pageRequirement } from './entity-registry.ts';
 
 /**
- * The address guard: one check in the kitchen layout, over every page under it.
+ * The address guard: one check around every page of the kitchen (`kitchenScreen`).
  *
  * It reads the page from the address and asks the registry, the same row the menu reads, so a typed
  * address or an old bookmark opens exactly what the menu offers. It refuses **before** the page
  * mounts, so none of the page's reads are sent. Inside the shell, so the menu stays and the way out
  * is one press.
+ *
+ * Around the page and not around the layout's `<Slot>`: a layout that does not render its slot has
+ * no child route, so the router drops the address back to `/kitchen` and the person lands on the
+ * Overview with nothing said.
  *
  * A page with a stricter rule of its own keeps its `<Gate>`; the server decides either way.
  */

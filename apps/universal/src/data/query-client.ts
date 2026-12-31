@@ -1,5 +1,7 @@
 import { asApiFailure } from '@healthy360/api-client';
-import { QueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+
+import { queryKeys } from './query-keys.ts';
 
 /** Failures that are the *answer*, not a hiccup. Repeating the request cannot change them. */
 export const MAX_QUERY_RETRIES = 2;
@@ -24,7 +26,20 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
  *   likely to be stale (05-universal-frontend.md §9).
  */
 export function createQueryClient(): QueryClient {
-    return new QueryClient({
+    /*
+     * A refusal means the screen and the server disagree about what this person may do, usually
+     * because their role was changed a moment ago. Reading the session again settles it: the page
+     * closes or the button goes. Skipped while a read is already on its way, so a page with several
+     * refused reads asks once.
+     */
+    const onError = (error: unknown) => {
+        if (asApiFailure(error)?.code !== 'authz.permission_denied') return;
+        if (client.isFetching({ queryKey: queryKeys.me() }) > 0) return;
+        void client.invalidateQueries({ queryKey: queryKeys.me() });
+    };
+    const client = new QueryClient({
+        queryCache: new QueryCache({ onError }),
+        mutationCache: new MutationCache({ onError }),
         defaultOptions: {
             queries: {
                 retry: shouldRetry,
@@ -38,4 +53,5 @@ export function createQueryClient(): QueryClient {
             },
         },
     });
+    return client;
 }

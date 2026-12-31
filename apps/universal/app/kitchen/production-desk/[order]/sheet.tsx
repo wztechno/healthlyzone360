@@ -1,9 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /** `/kitchen/production-desk/{order}/sheet` — the sheet confirm snapshotted, which never moves. */
-const ProductionBatchSheetScreen = lazyScreen(
+const ProductionBatchSheetScreen = kitchenScreen(
     'kitchen-production-batch-sheet-loading',
     async () =>
         (await import('../../../../src/features/kitchen-admin/screens/index.ts'))

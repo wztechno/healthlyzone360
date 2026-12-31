@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/plans/{plan}` — the plan editor.
@@ -10,7 +10,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * non-identifier value. Anything else is validated in the screen, so a hand-typed link produces the
  * designed not-found state rather than a repository failure.
  */
-const PlanEditScreen = lazyScreen(
+const PlanEditScreen = kitchenScreen(
     'kitchen-plan-editor-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).PlanEditScreen,

@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/review` — the publication review queue (K1.8).
@@ -14,7 +14,7 @@ import { lazyScreen } from '../../src/shell/lazy-screen.tsx';
  * `?view=` is the record whose page is open: a view is an address, so a reader sent on to an
  * editor comes back to the record they were reading, and Back and a refresh keep it open.
  */
-const ReviewScreen = lazyScreen(
+const ReviewScreen = kitchenScreen(
     'kitchen-review-loading',
     async () => (await import('../../src/features/kitchen-admin/screens/index.ts')).ReviewScreen,
 );

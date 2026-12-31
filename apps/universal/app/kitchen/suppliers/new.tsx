@@ -1,4 +1,4 @@
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/suppliers/new` — the create form.
@@ -8,7 +8,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * record being created and the record being edited are the same form — the contacts section is the
  * only difference, and it waits until there is a supplier to hang contacts on.
  */
-const SupplierDetailScreen = lazyScreen(
+const SupplierDetailScreen = kitchenScreen(
     'kitchen-supplier-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).SupplierDetailScreen,

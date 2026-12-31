@@ -34,7 +34,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, View } from 'react-native';
 
-import { Gate } from '../../access/gate.tsx';
+import { Gate, useCan } from '../../access/gate.tsx';
 import {
     toFailure,
     useClaimDriverJobMutation,
@@ -43,6 +43,7 @@ import {
     usePickUpDriverJobMutation,
     useDriverJobsQuery,
 } from '../../data/driver-jobs-hooks.ts';
+import { DELIVERY_TAKE_UNASSIGNED_PERMISSION } from '../kitchen-admin/entity-registry.ts';
 import { useOnlineStatus } from '../../online/online-status.tsx';
 // The customer surfaces' inline link: role link, a 44px target, accent ink (a phone surface too).
 import { TextLink } from '../catalogue/plan-controls.tsx';
@@ -279,6 +280,8 @@ function DriverJobs() {
     const failFailure = toFailure(fail.error);
     const rows = jobs.data?.jobs ?? [];
     const available = jobs.data?.available ?? [];
+    // A colleague handed one delivery sees their own; the pool is for whoever may take from it.
+    const canTake = useCan(DELIVERY_TAKE_UNASSIGNED_PERMISSION);
     const busy = deliver.isPending || claim.isPending || pickUp.isPending || fail.isPending;
 
     function openDeliver(job: DriverJob) {
@@ -411,11 +414,13 @@ function DriverJobs() {
                             label={t('kitchen:driver.figure.road')}
                             value={formatter.formatNumber(onRoad.length)}
                         />
-                        <BoardFigure
-                            testID="driver-jobs-figure-available"
-                            label={t('kitchen:driver.figure.available')}
-                            value={formatter.formatNumber(available.length)}
-                        />
+                        {canTake ? (
+                            <BoardFigure
+                                testID="driver-jobs-figure-available"
+                                label={t('kitchen:driver.figure.available')}
+                                value={formatter.formatNumber(available.length)}
+                            />
+                        ) : null}
                         {cash === null ? null : (
                             <BoardFigure
                                 testID="driver-jobs-figure-cash"

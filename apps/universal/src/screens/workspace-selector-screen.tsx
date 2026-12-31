@@ -10,6 +10,7 @@ import {
 } from '@healthy360/design-system';
 import type { IconName } from '@healthy360/design-system';
 import { useFormatter } from '@healthy360/i18n';
+import { can } from '@healthy360/permissions';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,9 +18,10 @@ import { Animated, Easing, Platform, Pressable, Text as RNText, View } from 'rea
 
 import { useCan } from '../access/gate.tsx';
 import { useSetContextMutation } from '../data/hooks.ts';
-import { useDriverJobsQuery } from '../data/driver-jobs-hooks.ts';
+import { useAssignedDeliveryCountQuery, useDriverJobsQuery } from '../data/driver-jobs-hooks.ts';
 import { useKitchenDisplayQuery } from '../data/kitchen-orders-hooks.ts';
 import {
+    DELIVERY_TAKE_UNASSIGNED_PERMISSION,
     ORDER_PREPARE_PERMISSION,
     ORDER_VIEW_PERMISSION,
 } from '../features/kitchen-admin/entity-registry.ts';
@@ -31,6 +33,8 @@ import {
     permittedNavigation,
     workspaceAreaLabelKey,
 } from '../navigation/items.ts';
+import { useDriverHome } from '../navigation/use-driver-home.ts';
+import { BUSINESS_CUSTOMER_TYPE } from '../session/machine.ts';
 import { useAccessState, useSession } from '../session/session-provider.tsx';
 import { shopperHome } from './forbidden-screen.tsx';
 
@@ -129,7 +133,11 @@ function useMinuteClock(): Date {
  */
 export function WorkspaceSelectorScreen() {
     const accessState = useAccessState();
+    const driverHome = useDriverHome();
     if (!isShopViewOnly(accessState)) return <Redirect href={shopperHome(accessState) as never} />;
+    // Here rather than in the landing, so the organisation picker, a refused page's way out and an
+    // old bookmark all end in the same place.
+    if (driverHome) return <Redirect href="/driver" />;
     return <WorkspaceHub />;
 }
 
@@ -170,6 +178,7 @@ function useAreaFacts(areas: readonly string[]): Readonly<Record<string, AreaFac
     const formatter = useFormatter();
     const { branchId } = useWorkingContext();
     const canReadOrders = useCan([ORDER_VIEW_PERMISSION, ORDER_PREPARE_PERMISSION], 'any');
+    const canTake = useCan(DELIVERY_TAKE_UNASSIGNED_PERMISSION);
     const count = (value: number) => formatter.formatNumber(value);
 
     const display = useKitchenDisplayQuery(
@@ -217,8 +226,15 @@ function useAreaFacts(areas: readonly string[]): Readonly<Record<string, AreaFac
             ? {}
             : {
                   driver: {
-                      badge: t('access:workspaceSelector.waiting', { count: count(waiting) }),
-                      tone: waiting > 0 ? 'waiting' : 'quiet',
+                      // Only a driver is shown what nobody has taken yet.
+                      ...(canTake
+                          ? {
+                                badge: t('access:workspaceSelector.waiting', {
+                                    count: count(waiting),
+                                }),
+                                tone: waiting > 0 ? ('waiting' as const) : ('quiet' as const),
+                            }
+                          : {}),
                       meta: t('access:workspaceSelector.assignedOnRoad', {
                           assigned: count(assigned),
                           onRoad: count(onRoad),
@@ -474,7 +490,15 @@ function WorkspaceHub() {
     const { atLeast } = useBreakpoint();
     const now = useMinuteClock();
 
-    const areas = availableWorkspaceAreas(accessState);
+    // Whoever may take deliveries has the tile anyway; for anybody else it follows what they hold.
+    const assigned = useAssignedDeliveryCountQuery(
+        accessState.organisation !== undefined &&
+            accessState.organisation.type !== BUSINESS_CUSTOMER_TYPE &&
+            !can(accessState, DELIVERY_TAKE_UNASSIGNED_PERMISSION),
+    );
+    const areas = availableWorkspaceAreas(accessState, {
+        hasAssignedDelivery: (assigned.data ?? 0) > 0,
+    });
     /*
      * The account pages, which the admin bottom bar used to carry: every workspace page leads back
      * here (its Workspaces button), so they sit under the areas, one press away.

@@ -83,13 +83,11 @@ describe('permittedNavigation', () => {
 });
 
 describe('availableWorkspaceAreas', () => {
-    it('offers only areas whose gate would actually open', () => {
-        const areas = availableWorkspaceAreas(hydrated([])).map((option) => option.area);
-
-        // No permission → everything except the permission-gated platform-admin area.
-        expect(areas).toContain('kitchen');
-        expect(areas).toContain('corporate');
-        expect(areas).not.toContain('platform-admin');
+    it('offers somebody with no permission the shop and nothing else', () => {
+        // Which role gets which tile is `role-pages.test.ts`.
+        expect(availableWorkspaceAreas(hydrated([])).map((option) => option.area)).toEqual([
+            'customer',
+        ]);
     });
 
     /**
@@ -112,7 +110,9 @@ describe('availableWorkspaceAreas', () => {
      * of the client going with it.
      */
     it('offers the driver area now that the run sheet has endpoints behind it', () => {
-        const areas = availableWorkspaceAreas(hydrated([])).map((option) => option.area);
+        const areas = availableWorkspaceAreas(hydrated([]), { hasAssignedDelivery: true }).map(
+            (option) => option.area,
+        );
         expect(areas).toContain('driver');
     });
 

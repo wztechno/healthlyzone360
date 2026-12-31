@@ -1,6 +1,6 @@
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
-const TemperatureLogsScreen = lazyScreen(
+const TemperatureLogsScreen = kitchenScreen(
     'kitchen-temperature-logs-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts'))

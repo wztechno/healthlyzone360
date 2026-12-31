@@ -8,7 +8,6 @@ import {
     KitchenTrailProvider,
     useKitchenTrail,
 } from '../../src/features/kitchen-admin/kitchen-ops-shell.tsx';
-import { KitchenPageGuard } from '../../src/features/kitchen-admin/kitchen-page-guard.tsx';
 import { KitchenPageSearch } from '../../src/features/kitchen-admin/kitchen-page-search.tsx';
 import { AreaShell } from '../../src/shell/area-shell.tsx';
 import { StaffAlertsButton } from '../../src/shell/staff-alerts-button.tsx';
@@ -48,9 +47,7 @@ function KitchenAreaShell() {
             topbarActions={<StaffAlertsButton />}
         >
             <KitchenOpsShell>
-                <KitchenPageGuard>
-                    <Slot />
-                </KitchenPageGuard>
+                <Slot />
             </KitchenOpsShell>
         </AreaShell>
     );

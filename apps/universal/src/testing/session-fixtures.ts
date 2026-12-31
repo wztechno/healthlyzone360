@@ -167,6 +167,7 @@ export const ORGANISATION_OWNER_PERMISSIONS: readonly string[] = [
     'production.view_organisation',
     'production.manage_organisation',
     'production.view_costs_organisation',
+    'delivery.take_unassigned_organisation',
 ];
 
 /**
@@ -460,6 +461,12 @@ export function kitchenManagerSession(overrides: TestMeResponseOverrides = {}): 
         ...overrides,
     });
 }
+
+/** Somebody who only drives: the backend `kitchen_driver` template role's grant. */
+export const DRIVER_PERMISSIONS: readonly string[] = [
+    ...MEMBER_PERMISSIONS,
+    'delivery.take_unassigned_organisation',
+];
 
 /** A manager short of some codes: one session per boundary, without listing what they keep. */
 export function kitchenManagerSessionWithout(...codes: readonly string[]): MeResponse {

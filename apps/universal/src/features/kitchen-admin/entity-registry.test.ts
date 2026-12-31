@@ -52,11 +52,20 @@ function routePaths(directory: string = KITCHEN_ROUTES, prefix = '/kitchen'): re
     return paths;
 }
 
+/** Every page file under `app/kitchen`, layouts aside. */
+function routeFiles(directory: string = KITCHEN_ROUTES): readonly string[] {
+    return readdirSync(directory).flatMap((entry) => {
+        const full = join(directory, entry);
+        if (statSync(full).isDirectory()) return routeFiles(full);
+        return entry.endsWith('.tsx') && !entry.startsWith('_') ? [full] : [];
+    });
+}
+
 /** A route file whose whole body is `<Redirect />` — see the walk above. */
 function isRedirectOnly(file: string): boolean {
     const source = readFileSync(file, 'utf8');
 
-    return source.includes('<Redirect ') && !source.includes('lazyScreen(');
+    return source.includes('<Redirect ') && !source.includes('kitchenScreen(');
 }
 
 describe('the permission vocabulary', () => {
@@ -208,6 +217,14 @@ describe('every kitchen route is accounted for', () => {
         // A guard on the guard: if the walk ever returns nothing, the assertion below would pass
         // vacuously and stop protecting anything.
         expect(routePaths().length).toBeGreaterThan(30);
+    });
+
+    it('builds every page with `kitchenScreen`, so none escapes the address guard', () => {
+        const unguarded = routeFiles().filter((file) => {
+            const source = readFileSync(file, 'utf8');
+            return !source.includes('kitchenScreen(') && !source.includes('<Redirect ');
+        });
+        expect(unguarded).toEqual([]);
     });
 
     it('maps each one to a family, a path nested under one, or a declared extra', () => {

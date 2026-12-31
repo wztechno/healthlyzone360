@@ -9,7 +9,11 @@ import type {
 import { IngredientId, PriceListId, ProductId } from '@healthy360/domain-types';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
-import { TEST_ORGANISATION_ID, kitchenManagerSession } from '../../testing/session-fixtures.ts';
+import {
+    TEST_ORGANISATION_ID,
+    kitchenManagerSession,
+    kitchenManagerSessionWithout,
+} from '../../testing/session-fixtures.ts';
 import { page } from '../../testing/stub-repositories.ts';
 import { renderStubScreen } from '../../testing/stub-screen.tsx';
 import type { HostSave } from './host-save.ts';
@@ -203,6 +207,7 @@ const PACK = `kitchen-packs-${SAVED_PACK}`;
 async function renderSection(
     kitchenAdmin: Record<string, unknown>,
     given: Partial<PacksRecipeFacts> = {},
+    session = kitchenManagerSession(),
 ) {
     const reports: PacksReport[] = [];
     let save: HostSave | null = null;
@@ -218,7 +223,7 @@ async function renderSection(
             }}
         />,
         {
-            session: kitchenManagerSession(),
+            session,
             repositories: {
                 kitchenAdmin: {
                     listIngredients: async () => page(LIBRARY),
@@ -665,5 +670,35 @@ describe('Packs & prices', () => {
         await waitFor(() => {
             expect(reports.at(-1)?.issues.map((issue) => issue.code)).toEqual(['no_pack']);
         });
+    });
+});
+
+describe('a chef, who may not see prices', () => {
+    it('keeps the switch, reads no packs, and does not call the recipe unpacked', async () => {
+        const onChange = jest.fn();
+        const { repositories, reports } = await renderSection(
+            {},
+            {
+                onlyInRecipes: {
+                    value: false,
+                    disabled: false,
+                    unitCost: null,
+                    unit: 'kg',
+                    onChange,
+                },
+            },
+            kitchenManagerSessionWithout(
+                'price_list.view_organisation',
+                'price_list.manage_organisation',
+            ),
+        );
+
+        await untilVisible('kitchen-packs-only-in-recipes-control');
+        await press('kitchen-packs-only-in-recipes-control');
+        expect(onChange).toHaveBeenCalledWith(true);
+        expect(screen.queryByTestId('kitchen-packs-empty')).toBeNull();
+        expect(repositories.kitchenAdmin.getItemPacks).not.toHaveBeenCalled();
+        // Left out of the costing rather than sent as none, and no problem named they cannot see.
+        expect(reports.at(-1)).toMatchObject({ rollup: undefined, issues: [] });
     });
 });

@@ -721,34 +721,14 @@ describe('kds ticket board', () => {
         expect(screen.queryAllByTestId(/-start$/).length).toBeGreaterThan(0);
     });
 
-    it('shows the tickets but no bump buttons to somebody who may not manage orders', async () => {
+    it('refuses somebody who may only read orders, before reading the board', async () => {
+        // Finance reads the order book. The wall is for whoever cooks from it or runs the counter,
+        // and the tile on the workspace page asks the same.
         const book = createOrderBook();
-        // The view-only case is built by declaring the context payload a reader would be sent: the
-        // same `activeContext`, one permission short, delivered through the same session the app
-        // reads. Nothing about the board's *read* gate changes — `order.view_organisation` stays.
-        await renderBoard(book, { canManage: false });
+        const { repositories } = await renderBoard(book, { canManage: false });
 
-        await waitFor(
-            () => {
-                expect(screen.getByTestId('kds-column-incoming')).toBeTruthy();
-            },
-            { timeout: 5000 },
-        );
-
-        const placed = book
-            .orders()
-            .find((order) => order.status === 'placed' && order.branchId === null);
-        const confirmed = book.orders().find((order) => order.status === 'confirmed');
-        if (placed === undefined || confirmed === undefined) {
-            throw new Error('this test authored no open orders');
-        }
-
-        // The board still reads — `order.view_organisation` is what the gate asks for — but nothing
-        // on it offers a write the server would refuse.
-        expect(screen.getByTestId(ticketId(placed.id))).toBeTruthy();
-        expect(screen.getByTestId(ticketId(confirmed.id))).toBeTruthy();
-        expect(screen.queryByTestId(`${ticketId(placed.id)}-start`)).toBeNull();
-        expect(screen.queryByTestId(`${ticketId(confirmed.id)}-ready`)).toBeNull();
+        expect(await screen.findByTestId('kds-tickets-forbidden')).toBeTruthy();
+        expect(repositories.kitchenOrders.getDisplay).not.toHaveBeenCalled();
     });
 });
 
