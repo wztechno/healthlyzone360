@@ -294,6 +294,18 @@ describe('ingredient suggestions', () => {
         expect(results).toEqual([{ id: ID, outcome: 'changed', message: null }]);
     });
 
+    it('types a price in the major unit, on the ingredient alone', async () => {
+        const { writes, calls } = harness(() => ({ data: {}, meta: {} }));
+
+        await writes.setIngredientPrice(ID, { amount: 3.5, currency: 'USD' });
+
+        expect(calls[0]).toMatchObject({
+            method: 'PUT',
+            path: `/catalogue/ingredients/${String(ID)}/price`,
+        });
+        expect(JSON.parse(calls[0]?.body as string)).toEqual({ amount: 3.5, currency_code: 'USD' });
+    });
+
     it('asks the assistant again and answers how many it took', async () => {
         const { writes, calls } = harness(() => ({ data: { queued: 7 }, meta: {} }));
 

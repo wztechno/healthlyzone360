@@ -18,10 +18,10 @@ use Healthy360\Production\Models\ProductionOrderLine;
  * ## Three cost states, and the middle one is the point
  *
  * - `complete` — every input that moved had a valued cost, all in one currency.
- * - `partial` — at least one input contributed quantity and no money. The total
- *   is real and **too small**, so the unit cost is withheld rather than published:
- *   a partial total reads exactly like a complete one, and reading it as complete
- *   is how a kitchen prices a dish below what it cost to make.
+ * - `partial` — at least one input contributed quantity and no money, and counts
+ *   as zero. The total is real and **too small**, so this status travels with it:
+ *   a partial total otherwise reads exactly like a complete one, and reading it as
+ *   complete is how a kitchen prices a dish below what it cost to make.
  * - `unvalued` — the inputs disagree about currency. This system has no
  *   exchange-rate source and refuses to add unlike money rather than inventing a
  *   rate, so there is no total at all.

@@ -8,6 +8,7 @@ use Healthy360\Audit\Services\AuditRecorder;
 use Healthy360\Ingredients\Allergens\AllergenReferenceService;
 use Healthy360\Ingredients\Assistant\IngredientAssistService;
 use Healthy360\Ingredients\Contracts\IngredientUsageRegistry;
+use Healthy360\Ingredients\Contracts\TypedIngredientPrices;
 use Healthy360\Ingredients\Enums\AllergenMarketScope;
 use Healthy360\Ingredients\Enums\AllergenVerificationStatus;
 use Healthy360\Ingredients\Enums\AvailabilityTier;
@@ -21,6 +22,9 @@ use Healthy360\Ingredients\Models\IngredientAllergen;
 use Healthy360\Ingredients\Models\IngredientCategory;
 use Healthy360\Ingredients\Nutrition\NutritionReferenceService;
 use Healthy360\Ingredients\Nutrition\ReferenceUnsuitable;
+use Healthy360\ReferenceData\Exceptions\UnitConversionUnsupported;
+use Healthy360\ReferenceData\Models\MeasurementUnit;
+use Healthy360\ReferenceData\Services\UnitConversionService;
 use Healthy360\Support\Api\ErrorCode;
 use Healthy360\Support\Api\Exceptions\ApiException;
 use Healthy360\Support\Api\Exceptions\StaleLockVersion;
@@ -82,6 +86,8 @@ final readonly class IngredientCatalogueService
         private AllergenMappingService $allergenMappings,
         private IngredientAssistService $assistant,
         private IngredientDietService $diets,
+        private TypedIngredientPrices $prices,
+        private UnitConversionService $conversion,
     ) {}
 
     /**
@@ -458,7 +464,74 @@ final readonly class IngredientCatalogueService
             metadata: ['slug' => $ingredient->slug, 'status' => $ingredient->status->value],
         );
 
+        $this->recordTypedPrice($ingredient, $ingredient->unit_price_amount !== null, $ingredient->purchase_price_amount !== null);
+
         return $ingredient;
+    }
+
+    /**
+     * Hand a price typed on the row to where costs are read from, per one stock unit.
+     *
+     * The unit price is that already. A purchase price is per pack, so packaging divides it by the
+     * pieces in the pack — the rule its recipe lines use — and food tells it in the stock unit when
+     * the two units convert. One that cannot be told is left on the row, where recipes still fall
+     * back to it.
+     *
+     * Only what changed is handed over: a form that saves the pack price it was served would
+     * otherwise put it back in front of what the last delivery really cost.
+     */
+    private function recordTypedPrice(Ingredient $ingredient, bool $unitPriceChanged, bool $packPriceChanged): void
+    {
+        if ($ingredient->organisation_id === null) {
+            return;
+        }
+
+        if ($unitPriceChanged && $ingredient->unit_price_amount !== null && $ingredient->price_currency_code !== null) {
+            $this->prices->record($ingredient->organisation_id, $ingredient, (string) $ingredient->unit_price_amount, $ingredient->price_currency_code);
+
+            return;
+        }
+
+        $perStockUnit = $packPriceChanged && $ingredient->purchase_price_currency !== null ? $this->packPricePerStockUnit($ingredient) : null;
+
+        if ($perStockUnit === null || $ingredient->purchase_price_currency === null) {
+            return;
+        }
+
+        try {
+            $this->prices->record($ingredient->organisation_id, $ingredient, $perStockUnit, $ingredient->purchase_price_currency);
+        } catch (ApiException) {
+            // A shelf already valued in another currency. The pack price stays on the row, as typed.
+        }
+    }
+
+    /** @return numeric-string|null */
+    private function packPricePerStockUnit(Ingredient $ingredient): ?string
+    {
+        $price = $ingredient->purchase_price_amount;
+
+        if ($price === null) {
+            return null;
+        }
+
+        if (in_array($ingredient->ingredient_category_id, $this->packaging->categoryIds(), true)) {
+            $pieces = $ingredient->items_per_unit;
+
+            return $pieces !== null && bccomp((string) $pieces, '0', 4) === 1 ? bcdiv((string) $price, (string) $pieces, 6) : (string) $price;
+        }
+
+        $stockUnit = $ingredient->defaultUnit()->first();
+        $packUnit = $ingredient->purchase_unit_id === null ? $stockUnit : $ingredient->purchaseUnit()->first();
+
+        if (! $stockUnit instanceof MeasurementUnit || ! $packUnit instanceof MeasurementUnit) {
+            return null;
+        }
+
+        try {
+            return $this->conversion->convertPrice((string) $price, $packUnit, $stockUnit, $ingredient->grams_per_unit === null ? null : (string) $ingredient->grams_per_unit, $stockUnit);
+        } catch (UnitConversionUnsupported) {
+            return null;
+        }
     }
 
     /**
@@ -856,7 +929,10 @@ final readonly class IngredientCatalogueService
 
         $changes['updated_by'] = $this->context->userId();
 
+        $typedBefore = [$ingredient->unit_price_amount, $ingredient->purchase_price_amount];
+
         $this->compareAndSwap($ingredient, $changes, $expectedLockVersion);
+        $this->recordTypedPrice($ingredient, $ingredient->unit_price_amount !== $typedBefore[0], $ingredient->purchase_price_amount !== $typedBefore[1]);
 
         if ($diets !== null) {
             $this->diets->replace($ingredient, $diets, IngredientDietService::SOURCE_OPERATOR, touch: false);

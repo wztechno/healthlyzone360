@@ -5,7 +5,10 @@ declare(strict_types=1);
 use Healthy360\AccessControl\Database\Seeders\AccessControlSeeder;
 use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Inventory\Models\IngredientStockCost;
+use Healthy360\Inventory\Models\StockItem;
+use Healthy360\Inventory\Models\StockLevel;
 use Healthy360\Organisations\Database\Seeders\OrganisationTypeSeeder;
+use Healthy360\Organisations\Models\OrganisationBranch;
 use Healthy360\Pricing\Tests\Fixtures\PricingWorld;
 use Healthy360\Procurement\Services\InventoryValuationService;
 use Healthy360\ReferenceData\Database\Seeders\ReferenceDataSeeder;
@@ -32,6 +35,7 @@ beforeEach(function (): void {
     app(TenantContext::class)->setOrganisation((string) $this->tenant->user->getKey(), $this->orgId);
 
     $this->kg = MeasurementUnit::query()->where('code', 'kg')->sole();
+    $this->branch = OrganisationBranch::factory()->create(['organisation_id' => $this->orgId, 'country_code' => $this->tenant->organisation->country_code]);
     $this->valuation = app(InventoryValuationService::class);
 
     $this->hold = function (string $quantity, ?string $average, ?string $currency = 'USD'): void {
@@ -49,6 +53,14 @@ beforeEach(function (): void {
                 'currency_code' => $average === null ? null : $currency,
             ],
         );
+
+        // The shelf the ingredient was given, holding what the cost row says it holds.
+        StockLevel::query()->create([
+            'organisation_id' => $this->orgId,
+            'branch_id' => (string) $this->branch->getKey(),
+            'stock_item_id' => (string) StockItem::query()->where('ingredient_id', $ingredient->getKey())->sole()->getKey(),
+            'quantity' => $quantity,
+        ]);
     };
 });
 

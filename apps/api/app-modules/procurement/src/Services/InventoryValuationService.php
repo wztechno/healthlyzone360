@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Healthy360\Procurement\Services;
 
 use Healthy360\Inventory\Models\IngredientStockCost;
+use Healthy360\Inventory\Models\StockLevel;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
 use RuntimeException;
 
 /**
@@ -97,14 +100,20 @@ final readonly class InventoryValuationService
      */
     public function unvaluedItemCount(string $organisationId): int
     {
-        return IngredientStockCost::query()
-            ->where('organisation_id', $organisationId)
-            ->where('quantity_on_hand', '>', 0)
-            ->where(function ($inner): void {
-                $inner->whereNull('moving_average_cost_amount')
-                    ->orWhereNull('currency_code');
-            })
-            ->count();
+        // Read off the shelves, not the cost rows: stock counted in before anything was bought or
+        // priced has no cost row to find.
+        return StockLevel::query()
+            ->join('stock_items', 'stock_items.id', '=', 'stock_levels.stock_item_id')
+            ->leftJoin('ingredient_stock_costs as cost', static fn (JoinClause $join) => $join
+                ->on('cost.ingredient_id', '=', 'stock_items.ingredient_id')
+                ->on('cost.organisation_id', '=', 'stock_levels.organisation_id'))
+            ->where('stock_levels.organisation_id', $organisationId)
+            ->where('stock_levels.quantity', '>', 0)
+            ->where(static fn (Builder $unvalued) => $unvalued
+                ->whereNull('cost.moving_average_cost_amount')
+                ->orWhereNull('cost.currency_code'))
+            ->distinct()
+            ->count('stock_items.id');
     }
 
     /**

@@ -286,6 +286,7 @@ final readonly class RecipeVersionService
                 $row->unit_cost_amount = $attributes['unit_cost_amount'];
                 $row->line_cost_amount = $attributes['line_cost_amount'];
                 $row->cost_currency_code = $attributes['cost_currency_code'];
+                $row->cost_is_partial = $attributes['cost_is_partial'];
                 $row->source_designation = $attributes['source_designation'];
                 $row->comment = $attributes['comment'];
                 $row->created_by = $this->context->userId();
@@ -337,7 +338,7 @@ final readonly class RecipeVersionService
      * out of. Neither is stored — a saved line keeps only its figures.
      *
      * @param  list<array{ingredient_id: string, quantity?: float|string|null, unit_id?: string|null, unit_cost_amount?: float|string|null, cost_currency_code?: string|null, source_designation?: string|null, comment?: string|null}>  $lines
-     * @return list<array{line_number: int, ingredient_id: string, quantity: numeric-string|null, unit_id: string|null, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null, cost_currency_code: string|null, source_designation: string|null, comment: string|null, cost_source: string|null, source_recipe_version_id: string|null}>
+     * @return list<array{line_number: int, ingredient_id: string, quantity: numeric-string|null, unit_id: string|null, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null, cost_currency_code: string|null, source_designation: string|null, comment: string|null, cost_source: string|null, cost_is_partial: bool, source_recipe_version_id: string|null}>
      *
      * @throws ApiException
      */
@@ -385,6 +386,7 @@ final readonly class RecipeVersionService
                 'source_designation' => $this->trimmedOrNull(isset($line['source_designation']) ? (string) $line['source_designation'] : null),
                 'comment' => $this->trimmedOrNull(isset($line['comment']) ? (string) $line['comment'] : null),
                 'cost_source' => $unitCost === null ? null : WeeklyLineCost::SOURCE_QUOTED,
+                'cost_is_partial' => false,
                 'source_recipe_version_id' => null,
             ];
         }
@@ -399,7 +401,7 @@ final readonly class RecipeVersionService
          * is nothing for the cook to fix.
          */
         foreach ([true, false] as $typedPass) {
-            foreach ($live as $index => [$unitCost, $currency, $source, $sourceVersionId]) {
+            foreach ($live as $index => [$unitCost, $currency, $source, $sourceVersionId, $partial]) {
                 $typed = $source === WeeklyLineCost::SOURCE_FALLBACK;
 
                 if ($typed !== $typedPass || ! isset($prepared[$index])) {
@@ -417,6 +419,7 @@ final readonly class RecipeVersionService
                 $row['cost_currency_code'] = $currency;
                 $row['cost_source'] = $source;
                 $row['source_recipe_version_id'] = $sourceVersionId;
+                $row['cost_is_partial'] = $partial;
                 $prepared[$index] = $row;
             }
         }
@@ -1475,7 +1478,7 @@ final readonly class RecipeVersionService
      * second line naming the same ingredient in another unit goes in the next batch.
      *
      * @param  array<int, array{0: string, 1: string}>  $unpriced  line index => [ingredient id, line unit id]
-     * @return array<int, array{0: numeric-string, 1: string, 2: string, 3: string|null}> [amount, currency, source, source version id]
+     * @return array<int, array{0: numeric-string, 1: string, 2: string, 3: string|null, 4: bool}> [amount, currency, source, source version id, costed only in part]
      */
     private function liveCostsFor(array $unpriced): array
     {
@@ -1518,6 +1521,7 @@ final readonly class RecipeVersionService
                         mb_strtoupper($answer->currencyCode),
                         $answer->source,
                         $answer->sourceRecipeVersionId,
+                        $answer->isPartial,
                     ];
                 }
             }

@@ -221,6 +221,18 @@ function DishMarginsPage() {
                         tone="warning"
                         label={t(`kitchen:ops.dishMargins.withheld.${row.withheldReason}`)}
                     />
+                ) : row.hasMissingPrices === true ? (
+                    // The margin reads high, so a row already below target is below it for sure.
+                    <View className="flex-row flex-wrap items-center gap-1.5">
+                        <Badge tone="warning" label={t('kitchen:ops.dishMargins.missingPrices')} />
+                        {row.isBelowTarget ? (
+                            <Badge
+                                tone="warning"
+                                icon="warning"
+                                label={t('kitchen:ops.dishMargins.belowTarget')}
+                            />
+                        ) : null}
+                    </View>
                 ) : row.isBelowTarget ? (
                     <Badge
                         tone="warning"

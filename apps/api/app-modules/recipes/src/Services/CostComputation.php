@@ -26,7 +26,7 @@ final readonly class CostComputation
     /**
      * @param  string|null  $currencyCode  the single currency the costed lines share; null when nothing is costed
      * @param  array<int, string>  $lineCosts  line number => computed line cost
-     * @param  list<int>  $uncostedLineNumbers  lines that contributed nothing, in line order
+     * @param  list<int>  $uncostedLineNumbers  lines that contributed nothing, or only the part of their cost that is known, in line order
      */
     public function __construct(
         public ?string $currencyCode,

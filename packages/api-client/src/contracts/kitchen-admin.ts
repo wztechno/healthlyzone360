@@ -487,6 +487,7 @@ export const IMPORT_NOTE_CODES = [
     'allergens_changed',
     'allergens_kept',
     'diets_changed',
+    'price_changed',
 ] as const;
 export type ImportNoteCode = (typeof IMPORT_NOTE_CODES)[number];
 
@@ -530,6 +531,16 @@ export interface IngredientSuggestionResult {
 export interface RecipeSheetBundle {
     readonly recipe: RecipeAdmin;
     readonly sheet: TechnicalSheetAdmin | null;
+}
+
+export interface IngredientPriceSource {
+    /** `typed` by hand, `latest_purchase` from the last delivery, else a weekly average. */
+    readonly kind: 'typed' | 'latest_purchase' | 'computed' | 'carried_forward';
+    /** What the price is per. */
+    readonly unitCode: string | null;
+    /** `false` when it was bought in a unit the stock unit does not convert to. */
+    readonly perStockUnit: boolean;
+    readonly effectiveFrom: string;
 }
 
 export interface IngredientAdmin {
@@ -662,13 +673,13 @@ export interface IngredientAdmin {
     /** Consumer list price on the article; the counterpart to `b2bPrice`. */
     readonly b2cPrice: CostAmount | null;
     /**
-     * List price of one stock unit, `null` when none is recorded.
-     *
-     * The figure an operator types onto the ingredient sheet, and the denominator the editor's
-     * margin readout divides `b2bPrice` by. Still a list price: `costPer100g` is what a kitchen
-     * actually paid, and it moves with every receipt.
+     * What one stock unit costs this kitchen today, typed or bought: the figure recipes cost with,
+     * and the denominator the editor's margin readout divides `b2bPrice` by. `null` when nobody has
+     * priced it, and for a caller who may not see costs.
      */
     readonly unitPrice: CostAmount | null;
+    /** Where {@link unitPrice} comes from; absent or `null` when there is none. */
+    readonly unitPriceSource?: IngredientPriceSource | null | undefined;
     /**
      * Offered for sale as-is, outside recipes.
      *
@@ -2196,14 +2207,15 @@ export type PackCostWithheldReason =
     | 'packaging_unknown'
     | 'packaging_unpriced';
 
-/** CONFIDENTIAL — what one sold pack costs. Complete, or withheld with the reason. */
+/** CONFIDENTIAL — what one sold pack costs, or the reason it cannot be said. */
 export interface RecipePackCost {
     readonly key: string;
-    /** Stated whenever the production half is complete. */
     readonly contents: CostAmount | null;
     readonly packaging: CostAmount | null;
     readonly cost: CostAmount | null;
     readonly withheldReason: PackCostWithheldReason | null;
+    /** Something in it has no price and counts as zero, so the pack really costs more. */
+    readonly hasMissingPrices?: boolean | undefined;
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -2805,6 +2817,11 @@ export interface KitchenAdminRepository {
     confirmIngredientSuggestions(
         rows: readonly IngredientSuggestionRef[],
     ): Promise<readonly IngredientSuggestionResult[]>;
+    /**
+     * Type what one stock unit costs, before TVA. The kitchen's own figure: it works on a shared
+     * library ingredient without copying it. The next priced delivery replaces it.
+     */
+    setIngredientPrice(ingredientId: IngredientId, price: CostAmount): Promise<void>;
     /** Ask the assistant again for the incomplete ingredients without a suggestion. Answers how many. */
     fillIngredientGaps(): Promise<number>;
     /** The ingredient list as a workbook, honouring the same filter `listIngredients` takes. */

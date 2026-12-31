@@ -7,6 +7,7 @@ namespace Healthy360\Procurement\Services;
 use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Inventory\Models\IngredientCostEvent;
 use Healthy360\Inventory\Models\IngredientStockCost;
+use Healthy360\Inventory\Models\StockLevel;
 use Healthy360\Procurement\Exceptions\MixedIngredientCostCurrency;
 use Healthy360\Procurement\Exceptions\StrandedIngredientCostUnit;
 use Healthy360\ReferenceData\Exceptions\UnitConversionUnsupported;
@@ -136,6 +137,72 @@ final class IngredientCostService
             null,
             isPurchase: false,
         );
+    }
+
+    /**
+     * Value the whole shelf at a price somebody typed.
+     *
+     * Not a blend: the kitchen is saying what the stock it holds is worth, so the average becomes
+     * that price and the basis becomes what is on the shelves now. That is what gives a cost to
+     * stock counted in before the first delivery, and what the next delivery then blends with.
+     * `last_purchase_cost_amount` is not touched, because nobody was paid.
+     *
+     * The levels are read under the cost row's lock. A sale takes its stock before it lowers the
+     * basis, so whichever of the two gets here first, the basis ends on what is left.
+     *
+     * @param  numeric-string  $unitCostAmount  per `$unit`, which is the ingredient's own default
+     *
+     * @throws MixedIngredientCostCurrency when the held cost is in another currency
+     */
+    public function restate(string $organisationId, Ingredient $ingredient, MeasurementUnit $unit, string $unitCostAmount, string $currencyCode): void
+    {
+        $cost = IngredientStockCost::withoutTenancy()
+            ->where('organisation_id', $organisationId)
+            ->where('ingredient_id', $ingredient->getKey())
+            ->lockForUpdate()
+            ->first() ?? new IngredientStockCost;
+
+        if ($cost->currency_code !== null && $cost->currency_code !== $currencyCode) {
+            throw new MixedIngredientCostCurrency($cost->currency_code, $currencyCode, (string) $ingredient->getKey());
+        }
+
+        $cost->organisation_id = $organisationId;
+        $cost->ingredient_id = (string) $ingredient->getKey();
+        $cost->unit_id = (string) $unit->getKey();
+        $cost->quantity_on_hand = $this->onShelves($organisationId, $ingredient, $unit);
+        $cost->moving_average_cost_amount = $this->round($this->numeric($unitCostAmount));
+        $cost->currency_code = $currencyCode;
+        $cost->save();
+    }
+
+    /**
+     * Everything this kitchen holds of an ingredient, in `$unit`. A shelf counted in a unit that
+     * cannot be told in it is left out: there is no true figure to add.
+     *
+     * @return numeric-string
+     */
+    private function onShelves(string $organisationId, Ingredient $ingredient, MeasurementUnit $unit): string
+    {
+        $total = '0';
+
+        $levels = StockLevel::withoutTenancy()
+            ->join('stock_items', 'stock_items.id', '=', 'stock_levels.stock_item_id')
+            ->where('stock_levels.organisation_id', $organisationId)
+            ->where('stock_items.ingredient_id', $ingredient->getKey())
+            ->groupBy('stock_items.unit_id')
+            ->toBase()
+            ->selectRaw('stock_items.unit_id, sum(stock_levels.quantity) as quantity')
+            ->get();
+
+        foreach ($levels as $level) {
+            $from = $level->unit_id === null ? null : MeasurementUnit::query()->find($level->unit_id);
+
+            if ($from instanceof MeasurementUnit && $this->conversion->canConvert($from, $unit)) {
+                $total = bcadd($total, $this->conversion->convert($this->numeric((string) $level->quantity), $from, $unit), self::SCALE);
+            }
+        }
+
+        return $total;
     }
 
     /**

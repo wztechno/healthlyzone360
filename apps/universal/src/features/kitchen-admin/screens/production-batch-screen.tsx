@@ -767,10 +767,8 @@ function coreTemperatureFact(
 /**
  * What the batch costs, or why nobody can say.
  *
- * The estimate is the order's once confirm has priced it, and the live plan's until then. **Withheld
- * rather than partial**: an uncosted line or two currencies leave the unit cost null with the reason
- * behind its (i), because a total over the lines that happened to carry a price reads like a whole
- * one and is smaller.
+ * The estimate is the order's once confirm has priced it, and the live plan's until then. A line
+ * with no price counts as zero in both, marked behind the figure's (i); two currencies leave it out.
  */
 function costFacts(
     batch: ProductionOrder,
@@ -788,9 +786,8 @@ function costFacts(
     const fromPlan = batch.confirmedAt === null && plan !== null;
     const uncosted = fromPlan ? (plan.uncostedLineCount ?? 0) : 0;
     const conflict = fromPlan ? (plan.currencyConflict ?? false) : false;
-    // Withheld unless the valuation is complete: a partial unit cost reads exactly like a whole one
-    // and is smaller, which is the direction that misprices food.
-    const withheld = status !== null && status !== 'complete';
+    // A partial unit cost is stated and smaller than the real one, so it never goes unmarked.
+    const incomplete = status !== null && status !== 'complete';
     const estimateInfo = conflict
         ? t('kitchen:ops.production.currencyConflict')
         : uncosted > 0
@@ -821,12 +818,12 @@ function costFacts(
             label: t('kitchen:ops.production.unitCostLabel'),
             value: 1,
             display:
-                status === 'complete'
-                    ? money(batch.actualUnitCostAmount, batch.actualCostCurrencyCode)
-                    : status === null
-                      ? noValue
-                      : t('kitchen:ops.production.costWithheld'),
-            ...(withheld
+                status === null
+                    ? noValue
+                    : incomplete && batch.actualUnitCostAmount == null
+                      ? t('kitchen:ops.production.costWithheld')
+                      : money(batch.actualUnitCostAmount, batch.actualCostCurrencyCode),
+            ...(incomplete
                 ? {
                       tone: 'warning' as const,
                       // The valuation's own reason, else what kind of gap it is.

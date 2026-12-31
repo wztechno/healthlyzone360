@@ -206,12 +206,12 @@ function reportReceiptLine(
     ]);
 }
 
-function reportException(object $test, Order $order): void
+function reportException(object $test, Order $order, string $reason = 'no_recipe_version'): void
 {
     OrderConsumptionException::query()->create([
         'organisation_id' => $test->orgId,
         'order_id' => (string) $order->getKey(),
-        'reason_code' => 'no_ingredient_cost',
+        'reason_code' => $reason,
     ]);
 }
 
@@ -392,6 +392,34 @@ it('withholds the margin of a month with an unresolved exception', function (): 
 
     expect($row['is_margin_withheld'])->toBeTrue()
         ->and($row['gross_margin_amount'])->toBeNull();
+});
+
+it('publishes a margin short of a price, and says it reads high', function (): void {
+    $order = reportOrder($this, OrderStatus::Fulfilled, 10_000, '2026-08-10 10:00:00');
+    reportLine($order, $this->meal, 10_000);
+    // The rice had a cost; the salt left the shelf with none, and counts as zero.
+    reportConsume($this, $order, '30.000000', '2026-08-10 10:05:00');
+    reportConsume($this, $order, null, '2026-08-10 10:05:00', null);
+    reportException($this, $order, 'no_ingredient_cost');
+    OrderLineEstimatedCost::query()->create([
+        'organisation_id' => $this->orgId,
+        'order_id' => (string) $order->getKey(),
+        'order_line_id' => (string) $order->lines()->sole()->getKey(),
+        'estimated_cost_amount' => '25.000000',
+        'currency_code' => 'USD',
+        'has_missing_prices' => true,
+    ]);
+
+    expect(rowFor($this->service->forOrganisation($this->orgId), '2026-08', 'USD'))
+        ->toMatchArray([
+            'is_margin_withheld' => false,
+            'is_margin_missing_prices' => true,
+            'gross_margin_amount' => '70.000000',
+            'exception_count' => 1,
+            'estimated_margin_amount' => '75.000000',
+            'is_estimate_complete' => false,
+            'unestimated_line_count' => 1,
+        ]);
 });
 
 it('never sums figures across currencies', function (): void {

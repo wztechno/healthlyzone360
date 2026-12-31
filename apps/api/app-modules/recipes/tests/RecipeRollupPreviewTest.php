@@ -500,12 +500,10 @@ it('reproduces the workbook cost block for a recipe that does not exist yet', fu
         ->and($computed['yield_unit_id'])->toBe($kilograms);
 });
 
-it('withholds the total while a packaging item carries no price', function (): void {
+it('totals a packaging item with no price as zero, and names its line', function (): void {
     /*
-     * Reported rather than under-reported, and both halves still served. A
-     * total short by whatever nobody has priced reads exactly like a complete
-     * one; "we cannot total this, and line 1 is why" is something somebody can
-     * act on this afternoon.
+     * Counted as zero (owner ruling, 31 Dec 2026), with the line named beside the
+     * total: "line 1 has no price" is something somebody can act on this afternoon.
      */
     $kilograms = RecipeWorld::unit('kg');
     $ingredient = RecipeWorld::verifiedCleanIngredient($this->kitchen->organisation, 'Mayonnaise');
@@ -534,7 +532,7 @@ it('withholds the total while a packaging item carries no price', function (): v
     expect($computed['production']['cost_per_yield_unit_amount'])->toBe('4.227059')
         ->and($computed['packaging']['uncosted_line_numbers'])->toBe([1])
         ->and($computed['packaging']['is_complete'])->toBeFalse()
-        ->and($computed['total_cost_per_yield_unit_amount'])->toBeNull();
+        ->and($computed['total_cost_per_yield_unit_amount'])->toBe('4.227059');
 });
 
 it('omits the cost block when the draft states no yield', function (): void {

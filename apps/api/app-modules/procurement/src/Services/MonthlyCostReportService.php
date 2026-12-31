@@ -9,6 +9,7 @@ use Healthy360\Inventory\Contracts\ProductionValuationLedger;
 use Healthy360\Inventory\Models\OrderConsumptionException;
 use Healthy360\Inventory\Models\OrderLineEstimatedCost;
 use Healthy360\Inventory\Models\StockMovement;
+use Healthy360\Inventory\Services\ConsumptionValuation;
 use Healthy360\Orders\Models\Order;
 use Healthy360\Orders\Models\OrderLine;
 use Healthy360\ReferenceData\Models\Currency;
@@ -126,11 +127,14 @@ use RuntimeException;
  * A margin over the costed half of a month reads exactly like a complete one and
  * is too high. So `gross_margin_amount` and `gross_margin_percent` are null, and
  * `is_margin_withheld` true, whenever the month's cost is known to be incomplete:
- * a consumption exception, a sold line that drew no costed stock (a dish on sale
- * with an empty recipe draws nothing and lands here), or a batch nobody could
- * value. The counts on the row are the staff explanation. A missing *estimate*
- * does not withhold it: that only says what was expected, and the line may still
- * carry a real cost.
+ * a consumption exception, or a sold line that drew no stock (a dish on sale
+ * with an empty recipe draws nothing and lands here). The counts on the row are
+ * the staff explanation. A missing *estimate* does not withhold it: that only says
+ * what was expected, and the line may still carry a real cost.
+ *
+ * A missing **price** is the exception (owner ruling, 31 Dec 2026): the stock is
+ * known to have been used, so it counts as zero, the margin is published, and
+ * `is_margin_missing_prices` says it reads high.
  *
  * ## Data quality
  *
@@ -199,6 +203,7 @@ final readonly class MonthlyCostReportService
      *     gross_margin_amount: numeric-string|null,
      *     gross_margin_percent: numeric-string|null,
      *     is_margin_withheld: bool,
+     *     is_margin_missing_prices: bool,
      *     meal_revenue_amount: numeric-string,
      *     product_revenue_amount: numeric-string,
      *     other_revenue_amount: numeric-string,
@@ -247,6 +252,9 @@ final readonly class MonthlyCostReportService
         $estimates = $this->estimatedCogsByMonthCurrency($organisationId, $from, $to);
         $unestimated = $this->unestimatedLineCountByMonth($organisationId, $from, $to);
         $uncosted = $this->uncostedLineCountByMonth($organisationId, $from, $to);
+        $undrawn = $this->uncostedLineCountByMonth($organisationId, $from, $to, drewNothing: true);
+        $unpricedExceptions = $this->exceptionCountByMonth($organisationId, $from, $to, [ConsumptionValuation::NO_COST]);
+        $partialEstimates = $this->partialEstimateCountByMonth($organisationId, $from, $to);
         $unvaluedBatches = $this->production->unvaluedBatchCountByMonth($organisationId, $from, $to);
 
         // Union every (month, currency) key any source produced — a month may
@@ -295,7 +303,10 @@ final readonly class MonthlyCostReportService
             $uncostedCount = $uncosted[$month] ?? 0;
             $unvaluedBatches_ = $unvaluedBatches[$month] ?? 0;
 
-            $marginWithheld = $exceptionCount > 0 || $uncostedCount > 0 || $unvaluedBatches_ > 0;
+            $partialEstimateCount = $partialEstimates[$month] ?? 0;
+
+            $marginWithheld = $exceptionCount > ($unpricedExceptions[$month] ?? 0) || ($undrawn[$month] ?? 0) > 0;
+            $marginMissingPrices = ! $marginWithheld && ($exceptionCount > 0 || $uncostedCount > 0 || $unvaluedBatches_ > 0);
 
             $margin = $marginWithheld ? null : bcsub($revenueAmount, $cogsAmount, self::SCALE);
             $marginPercent = $margin !== null && bccomp($revenueAmount, '0', self::SCALE) > 0
@@ -336,12 +347,14 @@ final readonly class MonthlyCostReportService
              * The estimate is withheld whenever any line of the month could not
              * be estimated, because a margin over the priced half reads exactly
              * like a complete one and is too high. `unestimated_line_count` says
-             * how much is missing rather than leaving the null unexplained.
+             * how much is missing rather than leaving the null unexplained. A line
+             * estimated with an unpriced ingredient at zero is counted there too, but
+             * its figure stands.
              */
-            $estimatedCogs = $estimates[$month][$currency] ?? null;
-            $estimateComplete = $unestimatedCount === 0 && $estimatedCogs !== null;
+            $estimatedCogs = $unestimatedCount === 0 ? ($estimates[$month][$currency] ?? null) : null;
+            $estimateComplete = $estimatedCogs !== null && $partialEstimateCount === 0;
 
-            $estimatedMargin = $estimateComplete && $estimatedCogs !== null
+            $estimatedMargin = $estimatedCogs !== null
                 ? bcsub($revenueAmount, $estimatedCogs, self::SCALE)
                 : null;
 
@@ -366,6 +379,7 @@ final readonly class MonthlyCostReportService
                 'gross_margin_amount' => $margin,
                 'gross_margin_percent' => $marginPercent,
                 'is_margin_withheld' => $marginWithheld,
+                'is_margin_missing_prices' => $marginMissingPrices,
                 'meal_revenue_amount' => $mealRevenue,
                 'product_revenue_amount' => $productRevenue,
                 'other_revenue_amount' => $otherRevenue,
@@ -375,10 +389,10 @@ final readonly class MonthlyCostReportService
                 'production_consumption_amount' => $productionConsumed,
                 'production_waste_amount' => $productionWasted,
                 'production_yield_value_amount' => $productionYielded,
-                'estimated_cogs_amount' => $estimateComplete ? $estimatedCogs : null,
+                'estimated_cogs_amount' => $estimatedCogs,
                 'estimated_margin_amount' => $estimatedMargin,
                 'estimated_margin_percent' => $estimatedMarginPercent,
-                'unestimated_line_count' => $unestimatedCount,
+                'unestimated_line_count' => $unestimatedCount + $partialEstimateCount,
                 'is_estimate_complete' => $estimateComplete,
                 'uncosted_line_count' => $uncostedCount,
                 'has_data_quality_flag' => $exceptionCount > 0,
@@ -739,10 +753,38 @@ final readonly class MonthlyCostReportService
     }
 
     /**
+     * Sold lines whose estimate counts an unpriced ingredient as zero, by month.
+     *
+     * @return array<string, int>
+     */
+    private function partialEstimateCountByMonth(string $organisationId, ?string $from, ?string $to): array
+    {
+        $query = OrderLineEstimatedCost::query()
+            ->where('order_line_estimated_costs.organisation_id', $organisationId)
+            ->where('order_line_estimated_costs.has_missing_prices', true)
+            ->join('orders', 'orders.id', '=', 'order_line_estimated_costs.order_id')
+            ->whereIn('orders.status', ['confirmed', 'fulfilled'])
+            ->whereNotNull('orders.confirmed_at')
+            ->selectRaw("to_char(orders.confirmed_at, 'YYYY-MM') as month")
+            ->selectRaw('COUNT(*) as total')
+            ->groupBy('month');
+
+        $this->boundMonths($query, "to_char(orders.confirmed_at, 'YYYY-MM')", $from, $to);
+
+        $out = [];
+
+        foreach ($query->get() as $row) {
+            $out[(string) $row->getAttribute('month')] = (int) $row->getAttribute('total');
+        }
+
+        return $out;
+    }
+
+    /**
      * Sold lines with **no** estimate, by month.
      *
-     * The absence is the signal. A line whose ingredients could not all be priced
-     * writes no row at all, so counting the gap is how the report knows its
+     * The absence is the signal. A line that could not be estimated at all writes no
+     * row, so counting the gap is how the report knows its
      * estimated margin covers less than the month — and why the margin is withheld
      * rather than published short.
      *
@@ -789,9 +831,12 @@ final readonly class MonthlyCostReportService
      * rather than leaving an old month looking uncosted. The plan-day line is
      * excluded: it consumes nothing by design.
      *
+     * `$drewNothing` counts only the lines that took no stock at all, leaving out the ones
+     * whose stock was used and simply has no price.
+     *
      * @return array<string, int>
      */
-    private function uncostedLineCountByMonth(string $organisationId, ?string $from, ?string $to): array
+    private function uncostedLineCountByMonth(string $organisationId, ?string $from, ?string $to, bool $drewNothing = false): array
     {
         $query = OrderLine::query()
             ->join('orders', 'orders.id', '=', 'order_lines.order_id')
@@ -800,13 +845,13 @@ final readonly class MonthlyCostReportService
             ->whereIn('orders.status', ['confirmed', 'fulfilled'])
             ->whereNotNull('orders.confirmed_at')
             ->where('catalogue_items.item_type', '!=', 'subscription_plan')
-            ->whereNotExists(function (QueryBuilder $movement): void {
+            ->whereNotExists(function (QueryBuilder $movement) use ($drewNothing): void {
                 $movement->selectRaw('1')
                     ->from('stock_movements')
                     ->where('stock_movements.reason', 'consume')
                     ->where('stock_movements.reference_type', 'order')
                     ->whereRaw('stock_movements.reference_id::text = orders.id::text')
-                    ->whereNotNull('stock_movements.cost_amount')
+                    ->when(! $drewNothing, static fn (QueryBuilder $costed) => $costed->whereNotNull('stock_movements.cost_amount'))
                     ->where(function (QueryBuilder $attributed): void {
                         $attributed->whereColumn('stock_movements.order_line_id', 'order_lines.id')
                             ->orWhereNull('stock_movements.order_line_id');
@@ -990,9 +1035,10 @@ final readonly class MonthlyCostReportService
      * anchored on the order's `confirmed_at` month so the flag lands on the same
      * month whose COGS it understates.
      *
+     * @param  list<string>|null  $reasons  only exceptions raised for one of these
      * @return array<string, int>
      */
-    private function exceptionCountByMonth(string $organisationId, ?string $from, ?string $to): array
+    private function exceptionCountByMonth(string $organisationId, ?string $from, ?string $to, ?array $reasons = null): array
     {
         $query = OrderConsumptionException::query()
             ->where('order_consumption_exceptions.organisation_id', $organisationId)
@@ -1000,6 +1046,7 @@ final readonly class MonthlyCostReportService
             ->where('orders.organisation_id', $organisationId)
             ->where('orders.status', '!=', 'cancelled')
             ->whereNotNull('orders.confirmed_at')
+            ->when($reasons !== null, static fn (Builder $only): Builder => $only->whereIn('order_consumption_exceptions.reason_code', $reasons ?? []))
             ->selectRaw("to_char(orders.confirmed_at, 'YYYY-MM') as month")
             ->selectRaw('COUNT(*) as total')
             ->groupBy('month');

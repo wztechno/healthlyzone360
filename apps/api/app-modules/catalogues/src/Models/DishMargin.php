@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $currency_code
  * @property numeric-string|null $margin_percent
  * @property string|null $withheld_reason `no_recipe` | `no_pack` | `no_price` | `packaging_unknown` | `cost_incomplete` | `currency_mismatch`
+ * @property bool $has_missing_prices an ingredient with no price is counted in the cost as zero
  * @property CarbonImmutable|null $below_target_since
  * @property CarbonImmutable $computed_at
  * @property CarbonImmutable|null $created_at
@@ -52,6 +53,7 @@ class DishMargin extends BaseModel implements OrganisationScoped
             'contents_amount' => 'decimal:6',
             'cost_amount' => 'decimal:6',
             'margin_percent' => 'decimal:2',
+            'has_missing_prices' => 'boolean',
             'below_target_since' => 'immutable_datetime',
             'computed_at' => 'immutable_datetime',
         ];

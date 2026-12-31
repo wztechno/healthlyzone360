@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11343 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11352 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -4717,9 +4717,13 @@ export interface NamespaceKeys {
     | 'fields.unitHint'
     | 'fields.unitPlaceholder'
     | 'fields.unitPrice'
+    | 'fields.unitPriceAverage'
+    | 'fields.unitPriceBoughtPer'
     | 'fields.unitPriceHint'
+    | 'fields.unitPriceNone'
     | 'fields.unitPricePer'
     | 'fields.unitPricePlaceholder'
+    | 'fields.unitPriceTyped'
     | 'fields.zoneNamePlaceholderAr'
     | 'fields.zoneNamePlaceholderEn'
     | 'forms.aboveWaste'
@@ -5551,6 +5555,7 @@ export interface NamespaceKeys {
     | 'ops.costReport.hintRevenue'
     | 'ops.costReport.hintSpend'
     | 'ops.costReport.marginWithheld'
+    | 'ops.costReport.missingPrices'
     | 'ops.costReport.mixCenter'
     | 'ops.costReport.mixMeal'
     | 'ops.costReport.mixOther'
@@ -5567,6 +5572,7 @@ export interface NamespaceKeys {
     | 'ops.costReport.window.currencyValue'
     | 'ops.costReport.window.flaggedNote'
     | 'ops.costReport.window.kind'
+    | 'ops.costReport.window.missingPricesNote'
     | 'ops.costReport.window.openLedger'
     | 'ops.costReport.window.withheldNote'
     | 'ops.customers.addressApartment'
@@ -5695,6 +5701,7 @@ export interface NamespaceKeys {
     | 'ops.dishMargins.lensLabel'
     | 'ops.dishMargins.loadErrorTitle'
     | 'ops.dishMargins.marginValue'
+    | 'ops.dishMargins.missingPrices'
     | 'ops.dishMargins.noTarget'
     | 'ops.dishMargins.onTarget'
     | 'ops.dishMargins.openRecipe'
@@ -7446,6 +7453,7 @@ export interface NamespaceKeys {
     | 'packs.margin'
     | 'packs.marginInvalid'
     | 'packs.marginWaiting'
+    | 'packs.missingPrices'
     | 'packs.noContainers'
     | 'packs.noPackagingFound'
     | 'packs.onlyInRecipes'
@@ -8765,6 +8773,7 @@ export interface NamespaceKeys {
     | 'transfer.note.missing_name_ar'
     | 'transfer.note.missing_nutrition'
     | 'transfer.note.missing_price'
+    | 'transfer.note.price_changed'
     | 'transfer.print.action'
     | 'transfer.print.expiredBody'
     | 'transfer.print.expiredTitle'
@@ -16078,9 +16087,13 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:fields.unitHint',
   'kitchen:fields.unitPlaceholder',
   'kitchen:fields.unitPrice',
+  'kitchen:fields.unitPriceAverage',
+  'kitchen:fields.unitPriceBoughtPer',
   'kitchen:fields.unitPriceHint',
+  'kitchen:fields.unitPriceNone',
   'kitchen:fields.unitPricePer',
   'kitchen:fields.unitPricePlaceholder',
+  'kitchen:fields.unitPriceTyped',
   'kitchen:fields.zoneNamePlaceholderAr',
   'kitchen:fields.zoneNamePlaceholderEn',
   'kitchen:forms.aboveWaste',
@@ -16912,6 +16925,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.costReport.hintRevenue',
   'kitchen:ops.costReport.hintSpend',
   'kitchen:ops.costReport.marginWithheld',
+  'kitchen:ops.costReport.missingPrices',
   'kitchen:ops.costReport.mixCenter',
   'kitchen:ops.costReport.mixMeal',
   'kitchen:ops.costReport.mixOther',
@@ -16928,6 +16942,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.costReport.window.currencyValue',
   'kitchen:ops.costReport.window.flaggedNote',
   'kitchen:ops.costReport.window.kind',
+  'kitchen:ops.costReport.window.missingPricesNote',
   'kitchen:ops.costReport.window.openLedger',
   'kitchen:ops.costReport.window.withheldNote',
   'kitchen:ops.customers.addressApartment',
@@ -17056,6 +17071,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:ops.dishMargins.lensLabel',
   'kitchen:ops.dishMargins.loadErrorTitle',
   'kitchen:ops.dishMargins.marginValue',
+  'kitchen:ops.dishMargins.missingPrices',
   'kitchen:ops.dishMargins.noTarget',
   'kitchen:ops.dishMargins.onTarget',
   'kitchen:ops.dishMargins.openRecipe',
@@ -18807,6 +18823,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:packs.margin',
   'kitchen:packs.marginInvalid',
   'kitchen:packs.marginWaiting',
+  'kitchen:packs.missingPrices',
   'kitchen:packs.noContainers',
   'kitchen:packs.noPackagingFound',
   'kitchen:packs.onlyInRecipes',
@@ -20126,6 +20143,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:transfer.note.missing_name_ar',
   'kitchen:transfer.note.missing_nutrition',
   'kitchen:transfer.note.missing_price',
+  'kitchen:transfer.note.price_changed',
   'kitchen:transfer.print.action',
   'kitchen:transfer.print.expiredBody',
   'kitchen:transfer.print.expiredTitle',

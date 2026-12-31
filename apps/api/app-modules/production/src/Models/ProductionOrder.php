@@ -62,7 +62,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $nutrition_facts snapshotted at confirm
  * @property numeric-string|null $actual_cost_amount
  * @property string|null $actual_cost_currency_code
- * @property numeric-string|null $actual_unit_cost_amount withheld unless actual_cost_status is complete
+ * @property numeric-string|null $actual_unit_cost_amount short of an unpriced input when actual_cost_status is partial; null when unvalued
  * @property string|null $actual_cost_status complete | partial | unvalued
  * @property string|null $valuation_note
  * @property CarbonImmutable|null $confirmed_at

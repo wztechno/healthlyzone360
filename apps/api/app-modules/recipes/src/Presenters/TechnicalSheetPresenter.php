@@ -122,16 +122,15 @@ final class TechnicalSheetPresenter
      * so the packaging block and the production block it is summed with have to
      * come from the same pass.
      *
-     * `total_cost_per_yield_unit` is null whenever either half is incomplete.
-     * The halves are still served in that case, along with both uncosted lists,
-     * because "we cannot total this" is only useful next to "and here is which
-     * line is missing a price".
+     * `total_cost_per_yield_unit` counts an unpriced line as zero, and both
+     * uncosted lists are served beside it: a total is only useful next to "and
+     * here is which line is missing a price".
      *
      *
      * @param  list<array{line_number: int, ingredient_id: string, cost_per_package_amount: string|null}>  $packages
      * @param  list<array{line_number: int, ingredient_id: string, unit_cost_amount: string|null, line_cost_amount: string|null, previous_unit_cost_amount?: string|null, cost_source?: string|null, source_recipe?: array{id: string, name_en: string, name_ar: string}|null}>  $productionLines  `cost_source` and `source_recipe` default to null
      * @param  list<array{line_number: int, ingredient_id: string, unit_cost_amount: string|null, line_cost_amount: string|null}>  $packagingLines
-     * @param  list<array{key: string, contents_amount: string|null, packaging_amount: string|null, cost_amount: string|null, withheld_reason: string|null}>  $packs  what each sold pack costs ({@see PackCost}); only a draft preview states packs, so a saved sheet serves `[]`
+     * @param  list<array{key: string, contents_amount: string|null, packaging_amount: string|null, cost_amount: string|null, withheld_reason: string|null, has_missing_prices: bool}>  $packs  what each sold pack costs ({@see PackCost}); only a draft preview states packs, so a saved sheet serves `[]`
      * @return array{
      *     currency_code: string|null,
      *     production: array{
@@ -157,7 +156,7 @@ final class TechnicalSheetPresenter
      *     total_cost_per_yield_unit_amount: string|null,
      *     yield_unit_id: string|null,
      *     packages: list<array{line_number: int, ingredient_id: string, cost_per_package_amount: string|null}>,
-     *     packs: list<array{key: string, contents_amount: string|null, packaging_amount: string|null, cost_amount: string|null, withheld_reason: string|null}>
+     *     packs: list<array{key: string, contents_amount: string|null, packaging_amount: string|null, cost_amount: string|null, withheld_reason: string|null, has_missing_prices: bool}>
      * }
      */
     public function computed(

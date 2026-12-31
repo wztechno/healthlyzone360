@@ -52,9 +52,7 @@ final readonly class WeeklyPriceQuery
             ->where('ingredient_weekly_prices.organisation_id', $organisationId)
             ->selectRaw('DISTINCT ON (ingredient_weekly_prices.ingredient_id) ingredient_weekly_prices.id')
             ->orderBy('ingredient_weekly_prices.ingredient_id')
-            ->orderByDesc('ingredient_weekly_prices.effective_from_date')
-            ->orderByDesc('weekly_price_publications.published_at')
-            ->orderByDesc('ingredient_weekly_prices.id');
+            ->orderByRaw(WeeklyPricePublication::NEWEST_FIRST);
 
         $standingIds = $inner->pluck('ingredient_weekly_prices.id')->all();
 
@@ -105,6 +103,7 @@ final readonly class WeeklyPriceQuery
         return $this->paged(
             WeeklyPricePublication::withoutTenancy()
                 ->where('organisation_id', $organisationId)
+                ->where('kind', WeeklyPricePublication::KIND_WEEKLY)
                 ->orderByDesc('purchase_week_start_date')
                 ->orderByDesc('published_at')
                 ->offset(($page - 1) * $perPage)

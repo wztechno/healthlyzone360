@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Healthy360\AccessControl\Database\Seeders\AccessControlSeeder;
 use Healthy360\Audit\Models\AuditLog;
+use Healthy360\Ingredients\Contracts\IngredientWeeklyPriceLookup;
+use Healthy360\Ingredients\Contracts\TypedIngredientPrices;
 use Healthy360\Ingredients\Enums\IngredientStatus;
 use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Ingredients\Models\IngredientAlias;
@@ -36,7 +38,7 @@ const SHEET_NUTRITION = [
 beforeEach(function (): void {
     $this->seed([ReferenceDataSeeder::class, OrganisationTypeSeeder::class, AccessControlSeeder::class]);
 
-    $this->a = RecipeWorld::kitchen('sheet-a@kitchen.test', ['catalogue.view_organisation', 'catalogue.manage_organisation']);
+    $this->a = RecipeWorld::kitchen('sheet-a@kitchen.test', ['catalogue.view_organisation', 'catalogue.manage_organisation', 'inventory.view_costs_organisation']);
     $this->headers = RecipeWorld::headers($this->a) + ['Accept' => 'application/json'];
     $this->actingAs($this->a->user);
     // No assistant: a developer's own key must never be spent by a test.
@@ -58,6 +60,13 @@ function ingredientSheetImport(array $headers, array $rows): TestResponse
 function ingredientSheetIngredient(object $tenant, array $attributes): Ingredient
 {
     return Ingredient::factory()->create(['organisation_id' => $tenant->organisation->getKey()] + $attributes);
+}
+
+function sheetPrice(object $tenant, Ingredient $ingredient): ?string
+{
+    $price = app(IngredientWeeklyPriceLookup::class)->currentFor((string) $tenant->organisation->getKey(), [(string) $ingredient->getKey()])[(string) $ingredient->getKey()] ?? null;
+
+    return $price === null ? null : $price->amount.' '.$price->currencyCode;
 }
 
 /**
@@ -221,15 +230,15 @@ it('updates the row its Reference names', function (): void {
     $lentils = ingredientSheetIngredient($this->a, ['name_en' => 'Sheet lentils', 'source_ref' => 'ING-001']);
 
     ingredientSheetImport($this->headers, [
-        ['Reference', 'Unit price', 'Price currency'],
-        ['ING-001', 3, 'USD'],
+        ['Reference', 'Notes'],
+        ['ING-001', 'Brown'],
     ])->assertOk()
         ->assertJsonPath('data.updated', 1)
         ->assertJsonPath('data.rows.0.reference', 'ING-001');
 
     $lentils->refresh();
 
-    expect($lentils->unit_price_amount)->toBe('3.000000')
+    expect($lentils->notes)->toBe('Brown')
         ->and($lentils->lock_version)->toBe(1)
         ->and(Ingredient::withoutTenancy()->count())->toBe(1);
 });
@@ -331,22 +340,41 @@ it('refuses a price without its currency', function (): void {
         ->and(Ingredient::withoutTenancy()->count())->toBe(0);
 });
 
-it('leaves a stored value standing under a blank cell, and reads the stored currency for a new price', function (): void {
-    $oil = ingredientSheetIngredient($this->a, [
-        'name_en' => 'Sheet oil', 'source_ref' => 'ING-004', 'notes' => 'Keep me',
-        'unit_price_amount' => '2', 'price_currency_code' => 'USD',
-    ]);
+it('leaves a stored value standing under a blank cell, and reads the currency it already costs in for a new price', function (): void {
+    $oil = ingredientSheetIngredient($this->a, ['name_en' => 'Sheet oil', 'source_ref' => 'ING-004', 'notes' => 'Keep me']);
+    app(TypedIngredientPrices::class)->record((string) $this->a->organisation->getKey(), $oil, '2', 'USD');
 
     ingredientSheetImport($this->headers, [
         ['Reference', 'Notes', 'Unit price', 'Price currency'],
         ['ING-004', null, 5, null],
+    ])->assertOk()
+        ->assertJsonPath('data.updated', 1)
+        ->assertJsonPath('data.rows.0.notes', [['code' => 'price_changed', 'detail' => '2 → 5']]);
+
+    expect($oil->refresh()->notes)->toBe('Keep me')
+        ->and(sheetPrice($this->a, $oil))->toBe('5.000000 USD');
+});
+
+it('prices a shared-library row for this kitchen without copying it', function (): void {
+    $cumin = Ingredient::factory()->platform()->create(['name_en' => 'Sheet cumin', 'source_ref' => 'ING-012']);
+
+    ingredientSheetImport($this->headers, [
+        ['Reference', 'Unit price', 'Price currency'],
+        ['ING-012', 7, 'USD'],
     ])->assertOk()->assertJsonPath('data.updated', 1);
 
-    $oil->refresh();
+    expect(Ingredient::withoutTenancy()->count())->toBe(1)
+        ->and($cumin->refresh()->lock_version)->toBe(0)
+        ->and(sheetPrice($this->a, $cumin))->toBe('7.000000 USD');
+});
 
-    expect($oil->notes)->toBe('Keep me')
-        ->and($oil->unit_price_amount)->toBe('5.000000')
-        ->and($oil->price_currency_code)->toBe('USD');
+it('costs a new row at the price its sheet gives it', function (): void {
+    ingredientSheetImport($this->headers, [
+        ['Name (EN)', 'Unit', 'Unit price', 'Price currency'],
+        ['Sheet bulgur', 'kg', 2.5, 'USD'],
+    ])->assertOk()->assertJsonPath('data.created', 1);
+
+    expect(sheetPrice($this->a, Ingredient::withoutTenancy()->where('name_en', 'Sheet bulgur')->sole()))->toBe('2.500000 USD');
 });
 
 it('never touches a field whose column the sheet leaves out', function (): void {
@@ -373,10 +401,17 @@ it('re-imports its own export as all unchanged, without moving a lock version', 
         'ingredient_category_id' => $legume->getKey(), 'ingredient_subcategory_id' => $dry->getKey(),
         'default_unit_id' => RecipeWorld::unit('kg'), 'purchase_unit_id' => RecipeWorld::unit('bag'),
         'items_per_unit' => '25', 'grams_per_unit' => '1000', 'yield_factor' => '2.75',
-        'unit_price_amount' => '3.125', 'b2b_price_amount' => '4', 'b2c_price_amount' => '0.000001', 'price_currency_code' => 'USD',
+        'b2b_price_amount' => '4', 'b2c_price_amount' => '0.000001', 'price_currency_code' => 'USD',
         'availability_tier' => 'core', 'is_sellable' => true, 'composition' => 'Roasted green wheat', 'notes' => '=SUM(A1)',
     ]);
-    ingredientSheetIngredient($this->a, ['name_en' => 'Sheet rice', 'source_ref' => 'ING-011', 'ingredient_category_id' => $legume->getKey()]);
+    app(TypedIngredientPrices::class)->record((string) $this->a->organisation->getKey(), Ingredient::withoutTenancy()->where('source_ref', 'ING-010')->sole(), '3.125', 'USD');
+    // Priced with no price of any other kind, so the currency column is the cost's own.
+    app(TypedIngredientPrices::class)->record(
+        (string) $this->a->organisation->getKey(),
+        ingredientSheetIngredient($this->a, ['name_en' => 'Sheet rice', 'source_ref' => 'ING-011', 'ingredient_category_id' => $legume->getKey()]),
+        '1.333333',
+        'USD',
+    );
     ingredientSheetIngredient($this->a, ['name_en' => 'Sheet unnumbered']);
     Ingredient::factory()->platform()->create(['name_en' => 'Sheet cumin', 'source_ref' => 'ING-012']);
     $yoghurt = RecipeWorld::mappedIngredient($this->a->organisation, 'Sheet yoghurt', 'milk');

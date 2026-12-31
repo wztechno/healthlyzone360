@@ -40,7 +40,7 @@ use Illuminate\Support\Collection;
  * A pack priced by `% margin` is repriced here, before its row is written: the same run
  * that learns the new cost is the one place that knows what the price should now be. So
  * it moves when the week's ingredient prices do, when a recipe version is published and
- * when the packs are saved, and never while the cost is incomplete. A fixed price is
+ * when the packs are saved, and never while the cost is incomplete or short of a price. A fixed price is
  * never touched.
  *
  * ## Withheld, never guessed
@@ -52,14 +52,17 @@ use Illuminate\Support\Collection;
  * or a price and a cost in two currencies (`currency_mismatch`). A dish with an empty
  * recipe stays on sale, by the owner's ruling, and lands here.
  *
+ * An ingredient with no price is the exception: it counts as zero, so the margin is
+ * stated and too high, and `has_missing_prices` says so beside it.
+ *
  * ## The alert fires when the cost moved a row below target
  *
  * That is the ruling's wording, and it is what keeps the alert quiet. A row found low
  * because the owner just raised the target, because its price was cut, or on its first
  * run is flagged on the page and alerts nobody: otherwise setting a target would mail
  * the owner once per dish. `below_target_since` stops a row that stays low alerting
- * again, and clears when it recovers. A row whose cost went unknown is left as it was,
- * because nothing can be said about it.
+ * again, and clears when it recovers. A row whose cost went unknown, or lost a price,
+ * is left as it was, because nothing can be said about it.
  */
 final readonly class DishMargins
 {
@@ -150,7 +153,7 @@ final readonly class DishMargins
      * Each pack on each place it is priced on, or the one pack-less row saying why there is none.
      *
      * @param  array<string, int>  $minorUnits
-     * @return list<array{pack_id: string|null, pack_label: string|null, place: string, price: numeric-string|null, contents: numeric-string|null, cost: numeric-string|null, currency: string|null, margin: numeric-string|null, reason: string|null}>
+     * @return list<array{pack_id: string|null, pack_label: string|null, place: string, price: numeric-string|null, contents: numeric-string|null, cost: numeric-string|null, currency: string|null, margin: numeric-string|null, reason: string|null, missing: bool}>
      */
     private function figures(string $organisationId, CatalogueItem $item, array $minorUnits): array
     {
@@ -192,7 +195,10 @@ final readonly class DishMargins
                 $currency = $price['currency_code'] ?? $margin['currency_code'] ?? '';
 
                 if ($margin !== null) {
-                    $minor = $this->followed($item, $pack['id'], $place, $minor, $margin, $cost['cost_amount'] ?? null, $production->currencyCode, $minorUnits[$currency] ?? 2);
+                    // A cost short of a price would sell the pack for less than it should: the
+                    // price waits until every ingredient has one (owner ruling, 31 Dec 2026).
+                    $whole = $cost !== null && ! $cost['has_missing_prices'] ? $cost['cost_amount'] : null;
+                    $minor = $this->followed($item, $pack['id'], $place, $minor, $margin, $whole, $production->currencyCode, $minorUnits[$currency] ?? 2);
                 }
 
                 // A zero is not a price a margin can be taken over.
@@ -206,6 +212,7 @@ final readonly class DishMargins
                     'price' => $amount,
                     'contents' => $cost['contents_amount'] ?? null,
                     'currency' => $currency,
+                    'missing' => $cost['has_missing_prices'] ?? false,
                 ];
 
                 $reason = $cost['withheld_reason'] ?? 'cost_incomplete';
@@ -255,7 +262,7 @@ final readonly class DishMargins
     }
 
     /**
-     * @return array{pack_id: string|null, pack_label: string|null, place: string, price: null, contents: null, cost: null, currency: null, margin: null, reason: string|null}
+     * @return array{pack_id: string|null, pack_label: string|null, place: string, price: null, contents: null, cost: null, currency: null, margin: null, reason: string|null, missing: bool}
      */
     private function withheld(?string $packId, ?string $packLabel, string $place, ?string $reason): array
     {
@@ -269,11 +276,12 @@ final readonly class DishMargins
             'currency' => null,
             'margin' => null,
             'reason' => $reason,
+            'missing' => false,
         ];
     }
 
     /**
-     * @param  array{pack_id: string|null, pack_label: string|null, place: string, price: numeric-string|null, contents: numeric-string|null, cost: numeric-string|null, currency: string|null, margin: numeric-string|null, reason: string|null}  $figures
+     * @param  array{pack_id: string|null, pack_label: string|null, place: string, price: numeric-string|null, contents: numeric-string|null, cost: numeric-string|null, currency: string|null, margin: numeric-string|null, reason: string|null, missing: bool}  $figures
      */
     private function store(CatalogueItem $item, array $figures, ?DishMargin $previous, ?int $target, CarbonImmutable $now): void
     {
@@ -293,11 +301,13 @@ final readonly class DishMargins
         $row->currency_code = $figures['currency'];
         $row->margin_percent = $figures['margin'];
         $row->withheld_reason = $figures['reason'];
+        $row->has_missing_prices = $figures['missing'];
         $row->computed_at = $now;
 
         $fell = false;
 
-        if ($figures['margin'] !== null) {
+        // A cost short of a price says nothing about the target either: it reads low until the price is in.
+        if ($figures['margin'] !== null && ! $figures['missing']) {
             $low = $target !== null && bccomp($figures['margin'], (string) $target, 2) < 0;
 
             $fell = $low && $row->below_target_since === null

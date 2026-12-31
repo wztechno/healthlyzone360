@@ -38,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $unit_id
  * @property string|null $unit_cost_amount
  * @property string|null $line_cost_amount
+ * @property bool $cost_is_partial the recipe that makes it uses something with no price, counted as zero
  * @property string|null $cost_currency_code
  * @property string|null $source_designation
  * @property string|null $comment
@@ -63,6 +64,7 @@ class RecipeVersionLine extends BaseModel implements OrganisationScoped
             'quantity' => 'decimal:4',
             'unit_cost_amount' => 'decimal:6',
             'line_cost_amount' => 'decimal:6',
+            'cost_is_partial' => 'boolean',
         ];
     }
 

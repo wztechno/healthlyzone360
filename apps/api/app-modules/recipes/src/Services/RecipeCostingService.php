@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Healthy360\Audit\Services\AuditRecorder;
 use Healthy360\Ingredients\Models\Ingredient;
+use Healthy360\Organisations\Models\Organisation;
 use Healthy360\Recipes\Enums\CostBasis;
 use Healthy360\Recipes\Exceptions\MixedCostCurrency;
 use Healthy360\Recipes\Models\RecipeCostSnapshot;
@@ -92,6 +93,12 @@ final readonly class RecipeCostingService
      * quietly skipped it would understate the formulation by exactly the
      * ingredient somebody forgot to measure.
      *
+     * A line nobody has priced counts as zero and stays on that list (owner
+     * ruling, 31 Dec 2026): the total is always there to read, and the list is
+     * what says it is short. So does a line whose own recipe is short of a price
+     * (`cost_is_partial`), beside the part that is known. With no line priced at
+     * all the zero is in the kitchen's own currency.
+     *
      * @param  Collection<int, RecipeVersionLine>|null  $lines  pre-loaded lines, to save the publish path a second query
      *
      * @throws MixedCostCurrency
@@ -120,6 +127,10 @@ final readonly class RecipeCostingService
 
             $lineCosts[$line->line_number] = $cost;
             $total = bcadd($total, $cost, self::WORKING_SCALE);
+
+            if ($line->cost_is_partial) {
+                $uncosted[] = $line->line_number;
+            }
         }
 
         sort($uncosted);
@@ -145,7 +156,7 @@ final readonly class RecipeCostingService
             : null;
 
         return new CostComputation(
-            currencyCode: $lineCosts === [] ? null : $currency,
+            currencyCode: $lineCosts === [] ? $this->kitchenCurrency($version, $uncosted) : $currency,
             totalInputCostAmount: $total,
             lineCosts: $lineCosts,
             uncostedLineNumbers: $uncosted,
@@ -156,6 +167,18 @@ final readonly class RecipeCostingService
             costPerYieldUnitWithWasteAmount: $perYieldUnit === null ? null : $this->withWaste($perYieldUnit, $waste),
             costPerPieceWithWasteAmount: $perPiece === null ? null : $this->withWaste($perPiece, $waste),
         );
+    }
+
+    /**
+     * What an unpriced formulation's zero is in, or null when there are no lines to total.
+     *
+     * @param  list<int>  $uncosted
+     */
+    private function kitchenCurrency(RecipeVersion $version, array $uncosted): ?string
+    {
+        $currency = $uncosted === [] ? null : Organisation::query()->whereKey($version->organisation_id)->value('default_currency_code');
+
+        return is_string($currency) ? $currency : null;
     }
 
     /**
@@ -288,18 +311,16 @@ final readonly class RecipeCostingService
      * figure pinned in March to one derived this morning is not a total of
      * anything.
      *
-     * Null unless **both** halves are whole. A production cost with an uncosted
-     * line and a packaging cost without one still sum to a number, and that
-     * number reads exactly like a complete answer while being short by whatever
-     * nobody has priced. The caller is expected to show the two halves and the
-     * uncosted lists separately in that case, which is what says where the gap
-     * actually is.
+     * Stated with an unpriced line in either half, which counts as zero; the
+     * caller shows it beside the uncosted lists, which say what it is short of.
+     * Null without a yield to divide by, and when the packaging is priced in two
+     * currencies: those boxes have prices, and there is no sum of them.
      *
      * @return numeric-string|null
      */
     public function totalCostPerYieldUnit(CostComputation $production, PackagingCostComputation $packaging): ?string
     {
-        if (! $production->isComplete() || ! $packaging->isComplete()) {
+        if (! $packaging->isComplete() && $packaging->costPerYieldUnitWithWasteAmount === null) {
             return null;
         }
 
@@ -370,9 +391,7 @@ final readonly class RecipeCostingService
      * is a question this arithmetic cannot answer. Both come back with a null amount rather than
      * being dropped, so a client can say *which* bottle it could not cost.
      *
-     * Null throughout until the production half is complete, for the reason
-     * {@see totalCostPerYieldUnit()} gives: a package cost built on a formulation missing a line
-     * reads exactly like a complete one.
+     * An unpriced line counts as zero here as it does in {@see totalCostPerYieldUnit()}.
      *
      * @param  Collection<int, RecipeVersionPackaging>  $packagingRows
      * @return list<array{line_number: int, ingredient_id: string, cost_per_package_amount: numeric-string|null}>
@@ -387,7 +406,7 @@ final readonly class RecipeCostingService
             return [];
         }
 
-        $productionPerUnit = $production->isComplete() ? $production->costPerYieldUnitWithWasteAmount : null;
+        $productionPerUnit = $production->costPerYieldUnitWithWasteAmount;
         $yieldUnit = $version->yield_unit_id === null
             ? null
             : MeasurementUnit::query()->whereKey($version->yield_unit_id)->first();
