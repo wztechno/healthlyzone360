@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11280 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11341 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -4808,6 +4808,44 @@ export interface NamespaceKeys {
     | 'hub.today.pastDue'
     | 'hub.today.sales'
     | 'hub.today.title'
+    | 'incomplete.aiName'
+    | 'incomplete.askAgain'
+    | 'incomplete.askedNoneToast'
+    | 'incomplete.askedToast'
+    | 'incomplete.caption'
+    | 'incomplete.columnAllergens'
+    | 'incomplete.columnFilled'
+    | 'incomplete.columnName'
+    | 'incomplete.columnNutrition'
+    | 'incomplete.columnSelect'
+    | 'incomplete.columnStatus'
+    | 'incomplete.confirm'
+    | 'incomplete.confirmSelected'
+    | 'incomplete.confirmedToast'
+    | 'incomplete.edit'
+    | 'incomplete.emptyBody'
+    | 'incomplete.emptyTitle'
+    | 'incomplete.failedToast'
+    | 'incomplete.field.category'
+    | 'incomplete.field.diets'
+    | 'incomplete.field.grams_per_unit'
+    | 'incomplete.field.name_ar'
+    | 'incomplete.info'
+    | 'incomplete.lookingUp'
+    | 'incomplete.mayContain'
+    | 'incomplete.noMatch'
+    | 'incomplete.none'
+    | 'incomplete.notConfirmedToast'
+    | 'incomplete.nutritionPer100g'
+    | 'incomplete.open'
+    | 'incomplete.selectAll'
+    | 'incomplete.selectRow'
+    | 'incomplete.settled'
+    | 'incomplete.statAll'
+    | 'incomplete.statManual'
+    | 'incomplete.statReady'
+    | 'incomplete.statWaiting'
+    | 'incomplete.title'
     | 'ingredientDetail.aliasesLabel'
     | 'ingredientDetail.boughtIn'
     | 'ingredientDetail.checkedLabel'
@@ -4938,6 +4976,7 @@ export interface NamespaceKeys {
     | 'lens.gapsMix'
     | 'lens.holdChecksAction'
     | 'lens.inProductionBatchesAction'
+    | 'lens.incompleteAction'
     | 'lens.incompletePeriodsAction'
     | 'lens.issuedOnPage'
     | 'lens.label'
@@ -5019,6 +5058,7 @@ export interface NamespaceKeys {
     | 'list.statDraft'
     | 'list.statDraftAction'
     | 'list.statDraftCaption'
+    | 'list.statIncomplete'
     | 'list.statLiveCaption'
     | 'list.statMissingArabic'
     | 'list.statMissingArabicCaption'
@@ -8633,6 +8673,7 @@ export interface NamespaceKeys {
     | 'toolbar.statusAll'
     | 'toolbar.statusLabel'
     | 'trail.modulePages'
+    | 'transfer.columns.ingredients.allergens'
     | 'transfer.columns.ingredients.availability'
     | 'transfer.columns.ingredients.b2bPrice'
     | 'transfer.columns.ingredients.b2cPrice'
@@ -8640,11 +8681,13 @@ export interface NamespaceKeys {
     | 'transfer.columns.ingredients.capacityUnit'
     | 'transfer.columns.ingredients.category'
     | 'transfer.columns.ingredients.composition'
+    | 'transfer.columns.ingredients.diets'
     | 'transfer.columns.ingredients.gramsPerUnit'
     | 'transfer.columns.ingredients.itemsPerUnit'
     | 'transfer.columns.ingredients.nameAr'
     | 'transfer.columns.ingredients.nameEn'
     | 'transfer.columns.ingredients.notes'
+    | 'transfer.columns.ingredients.nutrition'
     | 'transfer.columns.ingredients.priceCurrency'
     | 'transfer.columns.ingredients.purchaseCurrency'
     | 'transfer.columns.ingredients.purchasePrice'
@@ -8706,8 +8749,20 @@ export interface NamespaceKeys {
     | 'transfer.import.action'
     | 'transfer.import.description'
     | 'transfer.import.done'
+    | 'transfer.import.review'
     | 'transfer.ingredients.importTitle'
     | 'transfer.ingredients.printTitle'
+    | 'transfer.note.allergens_changed'
+    | 'transfer.note.allergens_kept'
+    | 'transfer.note.copied_from_library'
+    | 'transfer.note.diets_changed'
+    | 'transfer.note.food_columns_ignored'
+    | 'transfer.note.missing_allergens'
+    | 'transfer.note.missing_category'
+    | 'transfer.note.missing_grams_per_unit'
+    | 'transfer.note.missing_name_ar'
+    | 'transfer.note.missing_nutrition'
+    | 'transfer.note.missing_price'
     | 'transfer.print.action'
     | 'transfer.print.expiredBody'
     | 'transfer.print.expiredTitle'
@@ -8716,11 +8771,17 @@ export interface NamespaceKeys {
     | 'transfer.print.rowCount'
     | 'transfer.recipes.importTitle'
     | 'transfer.recipes.printTitle'
+    | 'transfer.result.aiQueued'
     | 'transfer.result.created'
     | 'transfer.result.failed'
     | 'transfer.result.ignoredColumns'
+    | 'transfer.result.incomplete'
+    | 'transfer.result.incompleteAi'
+    | 'transfer.result.incompleteByHand'
     | 'transfer.result.issuesHeading'
     | 'transfer.result.noIssues'
+    | 'transfer.result.noteDetail'
+    | 'transfer.result.notesHeading'
     | 'transfer.result.row'
     | 'transfer.result.skipped'
     | 'transfer.result.title'
@@ -16106,6 +16167,44 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:hub.today.pastDue',
   'kitchen:hub.today.sales',
   'kitchen:hub.today.title',
+  'kitchen:incomplete.aiName',
+  'kitchen:incomplete.askAgain',
+  'kitchen:incomplete.askedNoneToast',
+  'kitchen:incomplete.askedToast',
+  'kitchen:incomplete.caption',
+  'kitchen:incomplete.columnAllergens',
+  'kitchen:incomplete.columnFilled',
+  'kitchen:incomplete.columnName',
+  'kitchen:incomplete.columnNutrition',
+  'kitchen:incomplete.columnSelect',
+  'kitchen:incomplete.columnStatus',
+  'kitchen:incomplete.confirm',
+  'kitchen:incomplete.confirmSelected',
+  'kitchen:incomplete.confirmedToast',
+  'kitchen:incomplete.edit',
+  'kitchen:incomplete.emptyBody',
+  'kitchen:incomplete.emptyTitle',
+  'kitchen:incomplete.failedToast',
+  'kitchen:incomplete.field.category',
+  'kitchen:incomplete.field.diets',
+  'kitchen:incomplete.field.grams_per_unit',
+  'kitchen:incomplete.field.name_ar',
+  'kitchen:incomplete.info',
+  'kitchen:incomplete.lookingUp',
+  'kitchen:incomplete.mayContain',
+  'kitchen:incomplete.noMatch',
+  'kitchen:incomplete.none',
+  'kitchen:incomplete.notConfirmedToast',
+  'kitchen:incomplete.nutritionPer100g',
+  'kitchen:incomplete.open',
+  'kitchen:incomplete.selectAll',
+  'kitchen:incomplete.selectRow',
+  'kitchen:incomplete.settled',
+  'kitchen:incomplete.statAll',
+  'kitchen:incomplete.statManual',
+  'kitchen:incomplete.statReady',
+  'kitchen:incomplete.statWaiting',
+  'kitchen:incomplete.title',
   'kitchen:ingredientDetail.aliasesLabel',
   'kitchen:ingredientDetail.boughtIn',
   'kitchen:ingredientDetail.checkedLabel',
@@ -16236,6 +16335,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:lens.gapsMix',
   'kitchen:lens.holdChecksAction',
   'kitchen:lens.inProductionBatchesAction',
+  'kitchen:lens.incompleteAction',
   'kitchen:lens.incompletePeriodsAction',
   'kitchen:lens.issuedOnPage',
   'kitchen:lens.label',
@@ -16317,6 +16417,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:list.statDraft',
   'kitchen:list.statDraftAction',
   'kitchen:list.statDraftCaption',
+  'kitchen:list.statIncomplete',
   'kitchen:list.statLiveCaption',
   'kitchen:list.statMissingArabic',
   'kitchen:list.statMissingArabicCaption',
@@ -19931,6 +20032,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:toolbar.statusAll',
   'kitchen:toolbar.statusLabel',
   'kitchen:trail.modulePages',
+  'kitchen:transfer.columns.ingredients.allergens',
   'kitchen:transfer.columns.ingredients.availability',
   'kitchen:transfer.columns.ingredients.b2bPrice',
   'kitchen:transfer.columns.ingredients.b2cPrice',
@@ -19938,11 +20040,13 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:transfer.columns.ingredients.capacityUnit',
   'kitchen:transfer.columns.ingredients.category',
   'kitchen:transfer.columns.ingredients.composition',
+  'kitchen:transfer.columns.ingredients.diets',
   'kitchen:transfer.columns.ingredients.gramsPerUnit',
   'kitchen:transfer.columns.ingredients.itemsPerUnit',
   'kitchen:transfer.columns.ingredients.nameAr',
   'kitchen:transfer.columns.ingredients.nameEn',
   'kitchen:transfer.columns.ingredients.notes',
+  'kitchen:transfer.columns.ingredients.nutrition',
   'kitchen:transfer.columns.ingredients.priceCurrency',
   'kitchen:transfer.columns.ingredients.purchaseCurrency',
   'kitchen:transfer.columns.ingredients.purchasePrice',
@@ -20004,8 +20108,20 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:transfer.import.action',
   'kitchen:transfer.import.description',
   'kitchen:transfer.import.done',
+  'kitchen:transfer.import.review',
   'kitchen:transfer.ingredients.importTitle',
   'kitchen:transfer.ingredients.printTitle',
+  'kitchen:transfer.note.allergens_changed',
+  'kitchen:transfer.note.allergens_kept',
+  'kitchen:transfer.note.copied_from_library',
+  'kitchen:transfer.note.diets_changed',
+  'kitchen:transfer.note.food_columns_ignored',
+  'kitchen:transfer.note.missing_allergens',
+  'kitchen:transfer.note.missing_category',
+  'kitchen:transfer.note.missing_grams_per_unit',
+  'kitchen:transfer.note.missing_name_ar',
+  'kitchen:transfer.note.missing_nutrition',
+  'kitchen:transfer.note.missing_price',
   'kitchen:transfer.print.action',
   'kitchen:transfer.print.expiredBody',
   'kitchen:transfer.print.expiredTitle',
@@ -20014,11 +20130,17 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'kitchen:transfer.print.rowCount',
   'kitchen:transfer.recipes.importTitle',
   'kitchen:transfer.recipes.printTitle',
+  'kitchen:transfer.result.aiQueued',
   'kitchen:transfer.result.created',
   'kitchen:transfer.result.failed',
   'kitchen:transfer.result.ignoredColumns',
+  'kitchen:transfer.result.incomplete',
+  'kitchen:transfer.result.incompleteAi',
+  'kitchen:transfer.result.incompleteByHand',
   'kitchen:transfer.result.issuesHeading',
   'kitchen:transfer.result.noIssues',
+  'kitchen:transfer.result.noteDetail',
+  'kitchen:transfer.result.notesHeading',
   'kitchen:transfer.result.row',
   'kitchen:transfer.result.skipped',
   'kitchen:transfer.result.title',

@@ -34,6 +34,9 @@ import type {
     IngredientAdmin,
     IngredientAllergenMapping,
     ImportReport,
+    ImportRowNote,
+    IngredientSuggestionRef,
+    IngredientSuggestionResult,
     ImportRowOutcomeKind,
     ImportUpload,
     KitchenAdminRepository,
@@ -130,6 +133,8 @@ export type ApiKitchenAdminWrites = Pick<
     | 'updateIngredient'
     | 'setRecordPhoto'
     | 'importRecords'
+    | 'confirmIngredientSuggestions'
+    | 'fillIngredientGaps'
     | 'removeRecordPhoto'
     | 'archiveIngredient'
     | 'forkIngredient'
@@ -448,12 +453,15 @@ interface WireImportReport {
     readonly unchanged: number;
     readonly skipped: number;
     readonly failed: number;
+    readonly incomplete?: number;
+    readonly ai_queued?: number;
     readonly ignored_columns?: readonly string[] | null;
     readonly rows: ReadonlyArray<{
         readonly row: number;
         readonly outcome: ImportRowOutcomeKind;
         readonly reference?: string | null;
         readonly message?: string | null;
+        readonly notes?: readonly ImportRowNote[];
     }>;
 }
 
@@ -948,14 +956,47 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                 unchanged: wire.unchanged,
                 skipped: wire.skipped,
                 failed: wire.failed,
+                incomplete: wire.incomplete ?? 0,
+                aiQueued: wire.ai_queued ?? 0,
                 ignoredColumns: wire.ignored_columns ?? [],
                 rows: wire.rows.map((row) => ({
                     row: row.row,
                     outcome: row.outcome,
                     reference: row.reference ?? null,
                     message: row.message ?? null,
+                    notes: row.notes ?? [],
                 })),
             };
+        },
+
+        async confirmIngredientSuggestions(
+            rows: readonly IngredientSuggestionRef[],
+        ): Promise<readonly IngredientSuggestionResult[]> {
+            const wire = await transport.request<{
+                readonly results: ReadonlyArray<{
+                    readonly id: string;
+                    readonly outcome: IngredientSuggestionResult['outcome'];
+                    readonly message: string | null;
+                }>;
+            }>({
+                method: 'POST',
+                path: '/catalogue/ingredients/confirm-suggestions',
+                body: {
+                    ingredients: rows.map((row) => ({ id: row.id, lock_version: row.lockVersion })),
+                },
+            });
+            return wire.results.map((result) => ({
+                ...result,
+                id: IngredientId.unsafe(result.id),
+            }));
+        },
+
+        async fillIngredientGaps(): Promise<number> {
+            const wire = await transport.request<{ readonly queued: number }>({
+                method: 'POST',
+                path: '/catalogue/ingredients/fill-gaps',
+            });
+            return wire.queued;
         },
 
         async removeRecordPhoto(subject: RecordPhotoSubject, recordId: string): Promise<void> {

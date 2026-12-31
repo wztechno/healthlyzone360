@@ -74,6 +74,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $updated_at
  * @property array<string, mixed>|null $nutrition_source
  * @property array{suggestion: array<string, mixed>|null}|null $pending_nutrition
+ * @property array{suggestion: array{allergens: list<array{allergen_code: string, containment: string}>, reason: string|null}|null}|null $pending_allergens an allergen answer is owed; the suggestion is the assistant's
+ * @property array{status: 'queued'|'done'|'failed', fields: list<string>}|null $ai_fill the assistant's run over an imported row, and the fields it filled that nobody has edited since
  * @property bool $allergen_review_required
  * @property string|null $allergens_reviewed_by
  * @property CarbonImmutable|null $allergens_reviewed_at
@@ -101,6 +103,8 @@ class Ingredient extends BaseModel implements OrganisationScoped
         return [
             'nutrition_source' => 'array',
             'pending_nutrition' => 'array',
+            'pending_allergens' => 'array',
+            'ai_fill' => 'array',
             'allergen_review_required' => 'boolean',
             'allergens_reviewed_at' => 'immutable_datetime',
             'diets_assessed_at' => 'immutable_datetime',

@@ -156,6 +156,9 @@ final class IngredientPresenter
             'nutrition_source' => $ingredient->nutrition_source,
             // Non-null while a row added from the recipe editor still owes a confirmed reference.
             'pending_nutrition' => $ingredient->pending_nutrition,
+            // The same debt for allergens, on a row a workbook brought in without them.
+            'pending_allergens' => $ingredient->pending_allergens,
+            'ai_fill' => $ingredient->ai_fill,
             'allergen_review_required' => $ingredient->allergen_review_required,
             'allergens_reviewed_by' => $ingredient->allergens_reviewed_by,
             'allergens_reviewed_at' => $ingredient->allergens_reviewed_at?->toIso8601String(),

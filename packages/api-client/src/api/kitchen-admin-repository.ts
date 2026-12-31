@@ -478,6 +478,8 @@ function ingredientListSearch(
         search.set('diet', filter.diet);
     }
 
+    if (filter?.incomplete === true) search.set('incomplete', '1');
+
     /*
      * The order, for every page rather than the one in hand.
      *

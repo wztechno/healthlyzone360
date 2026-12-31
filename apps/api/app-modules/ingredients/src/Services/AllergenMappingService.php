@@ -244,6 +244,11 @@ final readonly class AllergenMappingService
                     'updated_at' => now(),
                 ]);
             }
+
+            // Somebody has answered, so nothing is owed.
+            if ($scope === AllergenMarketScope::All && $ingredient->pending_allergens !== null && $ingredient->organisation_id === $organisationId) {
+                Ingredient::withoutTenancy()->whereKey($ingredient->getKey())->update(['pending_allergens' => null, 'updated_at' => now()]);
+            }
         });
 
         // A frozen recipe label is only as good as the mappings it was computed
@@ -411,6 +416,7 @@ final readonly class AllergenMappingService
             }
             if ($owned) {
                 $ingredient->allergen_review_required = false;
+                $ingredient->pending_allergens = null;
                 $ingredient->allergens_reviewed_by = $this->context->userId();
                 $ingredient->allergens_reviewed_at = now();
                 $ingredient->allergens_review_evidence = $evidence;

@@ -39,7 +39,7 @@ const save = jest.mocked(saveDownload);
 type ExcelLoad = NonNullable<ExportMenuSpec['excel']>['load'];
 
 const ID = 'kitchen-ingredients-toolbar';
-const GUIDE = ingredientImportGuide(['VEG', 'MEAT']);
+const GUIDE = ingredientImportGuide(['VEG', 'MEAT'], ['milk', 'sesame']);
 const UNITS =
     'g, kg, mg, ml, l, tsp, tbsp, cup, gallon, piece, serving, bunch, can, bag, bottle, pack';
 
@@ -115,8 +115,14 @@ describe('CatalogueTransferActions', () => {
         for (const column of GUIDE.columns) {
             expect(screen.getByText(column.header)).toBeTruthy();
         }
-        // Name (EN), Category and Unit.
-        expect(screen.getAllByText('Required')).toHaveLength(3);
+        // Name (EN) and Unit: the server takes a food row without the rest, as incomplete.
+        expect(screen.getAllByText('Required')).toHaveLength(2);
+        expect(GUIDE.columns.slice(-3).map((column) => column.header)).toEqual([
+            'Sodium (mg/100 g)',
+            'Allergens',
+            'Diets',
+        ]);
+        expect(screen.getByText('Accepted: milk, sesame, none')).toBeTruthy();
         expect(
             within(screen.getByTestId(`${ID}-import-column-1`)).getByText('Required'),
         ).toBeTruthy();
@@ -128,6 +134,52 @@ describe('CatalogueTransferActions', () => {
         expect(screen.getAllByText(`Accepted: ${UNITS}`)).toHaveLength(3);
         expect(screen.getByText('Up to 2000 rows per file.')).toBeTruthy();
         expect(screen.getByTestId(`${ID}-import-submit`)).toBeDisabled();
+    });
+
+    it('says what landed incomplete or changed, and opens the page that finishes it', async () => {
+        const onReviewIncomplete = jest.fn();
+        const report: ImportReport = {
+            ...REPORT,
+            skipped: 0,
+            failed: 0,
+            incomplete: 1,
+            aiQueued: 1,
+            rows: [
+                {
+                    row: 3,
+                    outcome: 'created',
+                    reference: 'ING-3',
+                    message: null,
+                    notes: [
+                        { code: 'missing_nutrition', detail: 'Fat (g/100 g)' },
+                        { code: 'missing_price', detail: null },
+                    ],
+                },
+                { row: 4, outcome: 'created', reference: 'ING-4', message: null, notes: [] },
+            ],
+        };
+        await renderActions(
+            { importGuide: GUIDE, onReviewIncomplete },
+            { kitchenAdmin: { importRecords: async () => report } },
+        );
+        await openImport();
+        await pick('ingredients.xlsx', 1024);
+        await waitFor(() => {
+            expect(screen.getByTestId(`${ID}-import-submit`)).toBeEnabled();
+        });
+        await fireEvent.press(screen.getByTestId(`${ID}-import-submit`));
+        await untilVisible(`${ID}-import-result`);
+
+        expect(screen.getByTestId(`${ID}-import-result-incomplete`)).toHaveTextContent(
+            /1 ingredient is incomplete.*AI is looking up/,
+        );
+        expect(screen.getByTestId(`${ID}-import-result-note-3`)).toHaveTextContent(
+            'Row 3 · ING-3 · No nutrition (Fat (g/100 g)), No price',
+        );
+        expect(screen.queryByTestId(`${ID}-import-result-note-4`)).toBeNull();
+
+        await fireEvent.press(screen.getByTestId(`${ID}-import-review`));
+        expect(onReviewIncomplete).toHaveBeenCalledTimes(1);
     });
 
     it('downloads the template for its own resource', async () => {

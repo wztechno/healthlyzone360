@@ -1,4 +1,5 @@
 import type { TransferResource } from '@healthy360/api-client/contracts';
+import { INGREDIENT_DIETS } from '@healthy360/domain-types';
 
 /**
  * What each import expects, as the Import dialog spells it out before anything is uploaded.
@@ -55,7 +56,14 @@ function column(
     return { header, required, hintKey: `kitchen:transfer.columns.${resource}.${hint}`, values };
 }
 
-export function ingredientImportGuide(categoryCodes: readonly string[]): ImportGuide {
+/**
+ * `categoryCodes` is the whole tree, main and sub, the packaging branch included: every code here is
+ * one the importer files a row under. `allergenCodes` is the platform's list.
+ */
+export function ingredientImportGuide(
+    categoryCodes: readonly string[],
+    allergenCodes: readonly string[],
+): ImportGuide {
     const c = (header: string, hint: string, required = false, values?: readonly string[]) =>
         column('ingredients', header, hint, required, values);
 
@@ -68,7 +76,7 @@ export function ingredientImportGuide(categoryCodes: readonly string[]): ImportG
             c('Reference', 'reference'),
             c('Name (EN)', 'nameEn', true),
             c('Name (AR)', 'nameAr'),
-            c('Category', 'category', true, categoryCodes),
+            c('Category', 'category', false, categoryCodes),
             c('Unit', 'unit', true, UNITS),
             c('Purchase unit', 'purchaseUnit', false, UNITS),
             c('Items per unit', 'itemsPerUnit'),
@@ -87,6 +95,16 @@ export function ingredientImportGuide(categoryCodes: readonly string[]): ImportG
             c('Sellable', 'sellable', false, ['yes', 'no']),
             c('Composition', 'composition'),
             c('Notes', 'notes'),
+            c('Energy (kcal/100 g)', 'nutrition'),
+            c('Protein (g/100 g)', 'nutrition'),
+            c('Carbohydrate (g/100 g)', 'nutrition'),
+            c('Fat (g/100 g)', 'nutrition'),
+            c('Fibre (g/100 g)', 'nutrition'),
+            c('Sugars (g/100 g)', 'nutrition'),
+            c('Saturates (g/100 g)', 'nutrition'),
+            c('Sodium (mg/100 g)', 'nutrition'),
+            c('Allergens', 'allergens', false, [...allergenCodes, 'none']),
+            c('Diets', 'diets', false, [...INGREDIENT_DIETS, 'none']),
         ],
     };
 }

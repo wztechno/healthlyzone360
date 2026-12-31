@@ -136,6 +136,8 @@ import type {
     TechnicalSheetAdmin,
     DownloadedFile,
     ImportReport,
+    IngredientSuggestionRef,
+    IngredientSuggestionResult,
     ImportUpload,
     RecipeSheetBundle,
     TransferResource,
@@ -808,6 +810,14 @@ export const apiKitchenAdminRepository: KitchenAdminRepository = {
     },
     importRecords(_resource: TransferResource, _upload: ImportUpload): Promise<ImportReport> {
         return notImplemented(`POST ${BASE}/catalogue/{resource}/imports`);
+    },
+    confirmIngredientSuggestions(
+        _rows: readonly IngredientSuggestionRef[],
+    ): Promise<readonly IngredientSuggestionResult[]> {
+        return notImplemented(`POST ${BASE}/catalogue/ingredients/confirm-suggestions`);
+    },
+    fillIngredientGaps(): Promise<number> {
+        return notImplemented(`POST ${BASE}/catalogue/ingredients/fill-gaps`);
     },
     exportIngredients(_filter?: IngredientAdminFilter): Promise<DownloadedFile> {
         return notImplemented(`GET ${BASE}/catalogue/ingredients/export`);

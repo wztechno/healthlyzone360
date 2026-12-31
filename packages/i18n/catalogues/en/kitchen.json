@@ -3230,7 +3230,8 @@
         "columnCostPer100g": "Cost / 100 g",
         "columnB2bPrice": "B2B price",
         "columnB2cPrice": "B2C price",
-        "columnComposition": "Composition"
+        "columnComposition": "Composition",
+        "statIncomplete": "Incomplete"
     },
     "editor": {
         "draftRestoredToast": "Your unsaved changes are back.",
@@ -5295,7 +5296,8 @@
         "import": {
             "description": "Upload an Excel workbook laid out like the template.",
             "action": "Import file",
-            "done": "Done"
+            "done": "Done",
+            "review": "Finish incomplete"
         },
         "dropZone": {
             "title": "Drop an .xlsx file here",
@@ -5309,7 +5311,7 @@
             "columnsCaption": "Columns, in this order",
             "required": "Required",
             "acceptedValues": "Accepted: {{values}}",
-            "matchRule": "A row whose Reference or exact Name matches an existing record updates it; every other row is created. Blank cells leave the stored value unchanged.",
+            "matchRule": "A row whose Reference or exact Name matches an existing record updates it; every other row is created. Blank cells leave the stored value unchanged. A new food without nutrition or allergens is added as incomplete, to finish later.",
             "matchRuleRecipes": "Rows that share a Reference or Recipe name form one recipe, one row per ingredient line. A matched recipe is updated — the sheet is its whole formulation — and a new name is created as a draft. Blank cells leave the stored value unchanged.",
             "matchRuleStock": "Each row is matched to a shelf by its Code. Blank cells leave that value unchanged; rows with an unknown Code are skipped.",
             "rowCap": "Up to {{count}} rows per file.",
@@ -5321,7 +5323,7 @@
                 "reference": "ING-012 or PKG-004. Leave blank to create a new ingredient.",
                 "nameEn": "The English name.",
                 "nameAr": "The Arabic name.",
-                "category": "A category code; a packaging code files the row as packaging.",
+                "category": "A category code; a packaging code files the row as packaging. Left blank, AI suggests one.",
                 "unit": "The unit it is stocked and used in.",
                 "purchaseUnit": "The pack it is bought in.",
                 "itemsPerUnit": "How many pieces one purchase pack holds.",
@@ -5339,7 +5341,10 @@
                 "availability": "How readily it can be sourced.",
                 "sellable": "Whether it can be sold as it is.",
                 "composition": "What it is made of, as the label states it.",
-                "notes": "Free text."
+                "notes": "Free text.",
+                "nutrition": "Per 100 g. Write 0 where there is none; leave blank if you do not know.",
+                "allergens": "Codes separated by commas, with (may contain) after a trace: milk, sesame (may contain). Write none if it has none.",
+                "diets": "Codes separated by commas. Write none if none fits."
             },
             "recipes": {
                 "reference": "RC-004. Leave blank to create a new recipe.",
@@ -5376,7 +5381,15 @@
             "row": "Row {{row}}",
             "noIssues": "Every row was imported.",
             "truncated": "Showing the first {{shown}} of {{total}} rows.",
-            "ignoredColumns": "Ignored columns: {{columns}}"
+            "ignoredColumns": "Ignored columns: {{columns}}",
+            "notesHeading": "Worth a look",
+            "noteDetail": "{{note}} ({{detail}})",
+            "incomplete_one": "{{count}} ingredient is incomplete",
+            "incomplete_other": "{{count}} ingredients are incomplete",
+            "incompleteAi": "AI is looking up what is missing. You confirm its nutrition and allergens before a recipe using them can be published.",
+            "incompleteByHand": "Add their nutrition and allergens before a recipe using them can be published.",
+            "aiQueued_one": "AI is filling the blanks of {{count}} ingredient",
+            "aiQueued_other": "AI is filling the blanks of {{count}} ingredients"
         },
         "error": {
             "wrongType": "That file is not an Excel workbook. Choose a .xlsx file.",
@@ -5408,6 +5421,19 @@
             "title": "Technical sheets",
             "truncated": "Only the first {{max}} recipes are printed.",
             "missing": "Not loaded: {{names}}"
+        },
+        "note": {
+            "missing_nutrition": "No nutrition",
+            "missing_allergens": "No allergens",
+            "missing_category": "No category",
+            "missing_name_ar": "No Arabic name",
+            "missing_price": "No price",
+            "missing_grams_per_unit": "No grams per unit",
+            "food_columns_ignored": "Packaging: nutrition, allergens and diets not used",
+            "copied_from_library": "Now your own copy of a shared ingredient",
+            "allergens_changed": "Allergens changed",
+            "allergens_kept": "Allergens kept from the shared library",
+            "diets_changed": "Diets changed"
         }
     },
     "wholesale": {
@@ -5609,7 +5635,8 @@
         "allProducts": "All products",
         "reviewAction": "Show only records awaiting review",
         "requirementsMix": "{{short}} short, {{covered}} covered",
-        "deskMix": "{{placed}} placed, {{confirmed}} confirmed"
+        "deskMix": "{{placed}} placed, {{confirmed}} confirmed",
+        "incompleteAction": "Show only ingredients missing nutrition or allergens"
     },
     "tray": {
         "noChannel": "No sales channel",
@@ -6251,5 +6278,53 @@
         "row": "TVA ({{rate}} %)",
         "column": "TVA",
         "lineLabel": "TVA on {{item}}"
+    },
+    "incomplete": {
+        "title": "Incomplete ingredients",
+        "open_one": "Finish {{count}} incomplete",
+        "open_other": "Finish {{count}} incomplete",
+        "info": "These came in without nutrition or allergens. A recipe using one cannot be published until both are settled. Check what AI suggests and confirm it, or open the ingredient and fill it in.",
+        "aiName": "Arabic, by AI: {{name}}",
+        "statAll": "Incomplete",
+        "statReady": "Ready to confirm",
+        "statWaiting": "AI is looking",
+        "statManual": "Fill in by hand",
+        "caption": "Ingredients missing nutrition or allergens",
+        "columnSelect": "Select",
+        "columnName": "Ingredient",
+        "columnNutrition": "Suggested nutrition",
+        "columnAllergens": "Suggested allergens",
+        "columnFilled": "Filled by AI",
+        "columnStatus": "Status",
+        "selectAll": "Select all ready to confirm",
+        "selectRow": "Select {{name}}",
+        "confirmSelected_one": "Confirm {{count}} selected",
+        "confirmSelected_other": "Confirm {{count}} selected",
+        "confirmSelected_zero": "Confirm selected",
+        "confirm": "Confirm",
+        "edit": "Open and fill in",
+        "askAgain": "Ask AI again",
+        "nutritionPer100g": "{{kcal}} kcal · protein {{protein}} g · carbs {{carbohydrate}} g · fat {{fat}} g",
+        "settled": "Already filled in",
+        "noMatch": "No match found",
+        "lookingUp": "Looking it up…",
+        "none": "None",
+        "mayContain": "{{name}} (may contain)",
+        "field": {
+            "name_ar": "Arabic name",
+            "category": "Category",
+            "grams_per_unit": "Grams per unit",
+            "diets": "Diets"
+        },
+        "confirmedToast_one": "{{count}} ingredient confirmed",
+        "confirmedToast_other": "{{count}} ingredients confirmed",
+        "notConfirmedToast_one": "{{count}} could not be confirmed. Check it and try again.",
+        "notConfirmedToast_other": "{{count}} could not be confirmed. Check them and try again.",
+        "failedToast": "Could not confirm. Try again.",
+        "askedToast_one": "AI is looking up {{count}} ingredient",
+        "askedToast_other": "AI is looking up {{count}} ingredients",
+        "askedNoneToast": "AI has nothing to look up, or is not set up here.",
+        "emptyTitle": "Nothing incomplete",
+        "emptyBody": "Every ingredient has its nutrition and allergens."
     }
 }
