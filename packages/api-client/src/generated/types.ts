@@ -156,6 +156,17 @@ export type ActiveContext = null | {
      */
     permissions: Array<string>;
     /**
+     * Each role held today, with what it grants and the kitchen pages it
+     * hides. Empty while none of them hides one. A page stays shown while
+     * one role both grants its permission and does not hide it. Display
+     * only: `permissions` is what the server enforces.
+     *
+     */
+    role_pages?: Array<{
+        permissions: Array<string>;
+        hidden_pages: Array<string>;
+    }>;
+    /**
      * Feature codes the organisation is currently entitled to.
      */
     entitlements: Array<string>;
@@ -14981,6 +14992,14 @@ export type OrganisationRoleSummary = {
 
 export type OrganisationRole = OrganisationRoleSummary & {
     /**
+     * Kitchen pages this role does not show although its permissions
+     * would open them, by the client's page key. Display only: it never
+     * grants, and the data behind a hidden page stays readable through
+     * the permissions the role holds.
+     *
+     */
+    hidden_pages: Array<string>;
+    /**
      * Every code this role grants, in catalogue order rather than the
      * order they were submitted — so two saves that changed nothing
      * produce the same list.
@@ -15030,6 +15049,13 @@ export type WriteOrganisationRoleRequest = {
      *
      */
     permissions: Array<string>;
+    /**
+     * The kitchen pages this role should not show. A replacement, like
+     * `permissions`; absent leaves an existing role's as they are, and a new
+     * role's empty. `roles` is refused.
+     *
+     */
+    hidden_pages?: Array<string>;
 };
 
 export type TeamMemberRole = {

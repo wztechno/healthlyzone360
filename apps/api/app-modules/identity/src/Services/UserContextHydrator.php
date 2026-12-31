@@ -7,6 +7,7 @@ namespace Healthy360\Identity\Services;
 use App\Models\User;
 use Healthy360\AccessControl\Models\MembershipRole;
 use Healthy360\AccessControl\Models\Role;
+use Healthy360\AccessControl\Models\RolePermission;
 use Healthy360\AccessControl\Services\PermissionCache;
 use Healthy360\AccessControl\Services\PermissionChecker;
 use Healthy360\Consent\Services\ConsentLedger;
@@ -213,12 +214,61 @@ final class UserContextHydrator
             'branch' => $branch instanceof OrganisationBranch ? $this->organisations->branch($branch) : null,
             'membership_id' => (string) $membership->getKey(),
             'permissions' => $this->checker->calculatedPermissions($user, $membership, $this->tenant),
+            'role_pages' => $this->rolePages($user, $membership),
             'entitlements' => $this->entitlements->entitledCodes((string) $membership->organisation_id),
             // B2. Every membership of the organisation shares this list (B7:
             // org-shared server drafts) — there is no per-user grant to
             // filter by, so "membership" here means "this org is the buyer".
             'corporate_programmes' => $this->programmes->activeProgrammesFor((string) $membership->organisation_id),
         ];
+    }
+
+    /**
+     * Each role held today with what it grants and which kitchen pages it hides,
+     * or nothing at all while none of them hides one, which is nearly everybody.
+     *
+     * Per role rather than one merged list, because the merge is a question about
+     * pages and only the app knows what a page asks for: a page stays shown while
+     * one role both grants its permission and does not hide it, and a role that
+     * grants nothing of it (a driver's) must not bring it back.
+     *
+     * This decides what is drawn, never what is allowed. `permissions` above is the
+     * authority and hiding a page takes nothing out of it.
+     *
+     * @return list<array{permissions: list<string>, hidden_pages: list<string>}>
+     */
+    private function rolePages(User $user, OrganisationMembership $membership): array
+    {
+        $roleIds = $this->checker->effectiveRoleIds($membership);
+
+        return $this->database->during((string) $user->getKey(), (string) $membership->organisation_id, null, function () use ($roleIds): array {
+            /** @var array<string, list<string>> $hiddenByRole */
+            $hiddenByRole = Role::withoutTenancy()->whereIn('id', $roleIds)->pluck('hidden_pages', 'id')->all();
+
+            if (array_filter($hiddenByRole) === []) {
+                return [];
+            }
+
+            $codesByRole = [];
+            $grants = RolePermission::withoutTenancy()
+                ->whereIn('role_id', $roleIds)
+                ->join('permissions', 'permissions.id', '=', 'role_permissions.permission_id')
+                ->where('permissions.is_assignable', true)
+                ->orderBy('permissions.code')
+                ->toBase()
+                ->get(['role_permissions.role_id', 'permissions.code']);
+
+            foreach ($grants as $grant) {
+                $codesByRole[(string) $grant->role_id][] = (string) $grant->code;
+            }
+
+            $pages = [];
+            foreach ($hiddenByRole as $roleId => $hiddenPages) {
+                $pages[] = ['permissions' => $codesByRole[$roleId] ?? [], 'hidden_pages' => $hiddenPages];
+            }
+
+            return $pages;
+        });
     }
 
     /**

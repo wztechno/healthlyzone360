@@ -169,6 +169,10 @@ export const zActiveContext = z.object({
     branch: zBranch.nullable(),
     membership_id: zUuid,
     permissions: z.array(z.string()),
+    role_pages: z.array(z.object({
+        permissions: z.array(z.string()),
+        hidden_pages: z.array(z.string())
+    })).optional(),
     entitlements: z.array(z.string())
 }).nullable();
 
@@ -9809,6 +9813,7 @@ export const zOrganisationRoleSummary = z.object({
 });
 
 export const zOrganisationRole = zOrganisationRoleSummary.and(z.object({
+    hidden_pages: z.array(z.string()),
     permissions: z.array(z.string()),
     updated_by_name: z.string().nullable()
 }));
@@ -9828,7 +9833,8 @@ export const zWriteOrganisationRoleRequest = z.object({
     name_ar: z.string().max(120),
     description_en: z.string().max(500).nullish(),
     description_ar: z.string().max(500).nullish(),
-    permissions: z.array(z.string())
+    permissions: z.array(z.string()),
+    hidden_pages: z.array(z.string().max(64).regex(/^[A-Za-z][A-Za-z0-9-]*$/)).max(200).optional()
 });
 
 export const zTeamMemberRole = z.object({

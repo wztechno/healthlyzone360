@@ -29825,6 +29825,28 @@ components:
               examples:
                 - - organisation.view_current
                   - branch.view_current
+            role_pages:
+              type: array
+              description: |
+                Each role held today, with what it grants and the kitchen pages it
+                hides. Empty while none of them hides one. A page stays shown while
+                one role both grants its permission and does not hide it. Display
+                only: `permissions` is what the server enforces.
+              items:
+                type: object
+                required:
+                  - permissions
+                  - hidden_pages
+                additionalProperties: false
+                properties:
+                  permissions:
+                    type: array
+                    items:
+                      type: string
+                  hidden_pages:
+                    type: array
+                    items:
+                      type: string
             entitlements:
               type: array
               description: Feature codes the organisation is currently entitled to.
@@ -56351,8 +56373,18 @@ components:
         - type: object
           required:
             - permissions
+            - hidden_pages
             - updated_by_name
           properties:
+            hidden_pages:
+              type: array
+              description: |
+                Kitchen pages this role does not show although its permissions
+                would open them, by the client's page key. Display only: it never
+                grants, and the data behind a hidden page stays readable through
+                the permissions the role holds.
+              items:
+                type: string
             permissions:
               type: array
               description: |
@@ -56433,6 +56465,17 @@ components:
             thing to park.
           items:
             type: string
+        hidden_pages:
+          type: array
+          maxItems: 200
+          description: |
+            The kitchen pages this role should not show. A replacement, like
+            `permissions`; absent leaves an existing role's as they are, and a new
+            role's empty. `roles` is refused.
+          items:
+            type: string
+            maxLength: 64
+            pattern: ^[A-Za-z][A-Za-z0-9-]*$
     TeamMemberRole:
       type: object
       required:
