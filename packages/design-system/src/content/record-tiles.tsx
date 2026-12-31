@@ -145,7 +145,7 @@ export function TileFacts({
                             {fact.label}
                         </Text>
                     </View>
-                    { }
+                    {}
                     <View className="min-w-0 flex-1">
                         {typeof fact.value === 'string' ? (
                             <Text
