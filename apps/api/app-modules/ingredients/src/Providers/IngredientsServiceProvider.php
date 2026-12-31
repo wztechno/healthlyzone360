@@ -9,10 +9,12 @@ use Healthy360\Ingredients\Console\ImportIngredientNutritionCommand;
 use Healthy360\Ingredients\Console\MatchIngredientNutritionCommand;
 use Healthy360\Ingredients\Contracts\IngredientUsageRegistry;
 use Healthy360\Ingredients\Contracts\IngredientWeeklyPriceLookup;
+use Healthy360\Ingredients\Contracts\TypedIngredientPrices;
 use Healthy360\Ingredients\Nutrition\NutritionReferenceProvider;
 use Healthy360\Ingredients\Nutrition\UsdaFoodDataProvider;
 use Healthy360\Ingredients\Services\NullIngredientUsageRegistry;
 use Healthy360\Ingredients\Services\NullIngredientWeeklyPriceLookup;
+use Healthy360\Ingredients\Services\NullTypedIngredientPrices;
 use Healthy360\Ingredients\Services\PlatformLibraryAccess;
 use Illuminate\Support\ServiceProvider;
 
@@ -39,6 +41,7 @@ class IngredientsServiceProvider extends ServiceProvider
         // keeps `Recipes -> Procurement` out of the graph, where it would close a
         // cycle against `Procurement -> Inventory -> Recipes`.
         $this->app->bind(IngredientWeeklyPriceLookup::class, NullIngredientWeeklyPriceLookup::class);
+        $this->app->bind(TypedIngredientPrices::class, NullTypedIngredientPrices::class);
 
         // Scoped, not bound fresh: "is this caller the platform operator?" costs an organisation
         // lookup, the answer cannot change inside one request, and the presenter asks it once per

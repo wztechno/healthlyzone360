@@ -134,6 +134,7 @@ export type ApiKitchenAdminWrites = Pick<
     | 'setRecordPhoto'
     | 'importRecords'
     | 'confirmIngredientSuggestions'
+    | 'setIngredientPrice'
     | 'fillIngredientGaps'
     | 'removeRecordPhoto'
     | 'archiveIngredient'
@@ -989,6 +990,14 @@ export function createApiKitchenAdminWrites(transport: Transport): ApiKitchenAdm
                 ...result,
                 id: IngredientId.unsafe(result.id),
             }));
+        },
+
+        async setIngredientPrice(ingredientId: IngredientId, price: CostAmount): Promise<void> {
+            await transport.request<unknown>({
+                method: 'PUT',
+                path: `/catalogue/ingredients/${String(ingredientId)}/price`,
+                body: { amount: price.amount, currency_code: price.currency },
+            });
         },
 
         async fillIngredientGaps(): Promise<number> {

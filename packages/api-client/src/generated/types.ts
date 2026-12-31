@@ -633,6 +633,13 @@ export type AdminIngredient = {
      */
     price_currency_code?: string | null;
     /**
+     * What one stock unit costs this kitchen today: the standing weekly
+     * price, a price typed by hand, or the latest purchase. Null for an
+     * ingredient with no price, and for a caller who may not see costs.
+     *
+     */
+    current_price?: IngredientCurrentPrice | null;
+    /**
      * Offered for sale as-is, outside recipes. Distinct from
      * `availability_tier`, which describes how hard the ingredient is to
      * source rather than whether it is on sale. Defaults to false: an
@@ -690,6 +697,20 @@ export type AdminIngredient = {
      *
      */
     allergens?: Array<IngredientAllergenMapping>;
+};
+
+export type IngredientCurrentPrice = {
+    /**
+     * Major currency units, per `unit_code`.
+     */
+    amount: string;
+    currency_code: string;
+    /**
+     * The stock unit, or the unit it was bought in where the two do not convert.
+     */
+    unit_code: string | null;
+    source: 'computed' | 'carried_forward' | 'typed' | 'latest_purchase';
+    effective_from: string;
 };
 
 export type IngredientEnvelope = {
@@ -2228,9 +2249,8 @@ export type ComputedCost = {
     production: ComputedCostProduction;
     packaging: ComputedCostPackaging;
     /**
-     * Production-with-waste plus packaging-with-waste. Null unless both
-     * halves are complete — a total missing one of them reads exactly like
-     * a total that had nothing to add.
+     * Production-with-waste plus packaging-with-waste. A line with no price
+     * counts as zero, and the two `uncosted_line_numbers` lists name it.
      *
      */
     total_cost_per_yield_unit_amount: string | null;
@@ -2260,10 +2280,10 @@ export type ComputedCost = {
      * order; always empty on a saved technical sheet, which knows nothing
      * of packs.
      *
-     * A cost is complete or it is withheld. `contents_amount` is stated
-     * whenever the production half is complete; `packaging_amount` and
-     * `cost_amount` are null, with the reason, when the pack has no
-     * container yet or one of its items has no price.
+     * An ingredient or a packaging item with no price counts as zero, and
+     * `has_missing_prices` says so. `packaging_amount` and `cost_amount`
+     * are null, with the reason, when the pack has no container yet or one
+     * of its items is priced in another currency.
      *
      */
     packs?: Array<{
@@ -2272,6 +2292,7 @@ export type ComputedCost = {
         packaging_amount: string | null;
         cost_amount: string | null;
         withheld_reason: 'production_incomplete' | 'no_yield' | 'no_piece_count' | 'unit_unsupported' | 'packaging_unknown' | 'packaging_unpriced' | null;
+        has_missing_prices: boolean;
     }>;
 };
 
@@ -5259,7 +5280,7 @@ export type SpreadsheetImportRow = {
      *
      */
     notes: Array<{
-        code: 'missing_nutrition' | 'missing_allergens' | 'missing_category' | 'missing_name_ar' | 'missing_price' | 'missing_grams_per_unit' | 'food_columns_ignored' | 'copied_from_library' | 'allergens_changed' | 'allergens_kept' | 'diets_changed';
+        code: 'missing_nutrition' | 'missing_allergens' | 'missing_category' | 'missing_name_ar' | 'missing_price' | 'missing_grams_per_unit' | 'food_columns_ignored' | 'copied_from_library' | 'price_changed' | 'allergens_changed' | 'allergens_kept' | 'diets_changed';
         /**
          * The part a code cannot say: the blank figures, the library
          * reference, `milk → milk, sesame`.
@@ -8243,7 +8264,7 @@ export type WeeklyPrice = {
      * The average stands on part of the week only, so the estimate is visibly provisional.
      */
     has_unpriced_lines: boolean;
-    source: 'computed' | 'carried_forward' | 'unpriced';
+    source: 'computed' | 'carried_forward' | 'unpriced' | 'typed';
     /**
      * Why this row carries last week's price rather than computing one.
      */
@@ -8412,11 +8433,17 @@ export type MonthlyCostReportRow = {
     gross_margin_percent: string | null;
     /**
      * The month's cost is known to be incomplete, so no margin is published:
-     * `exception_count`, `uncosted_line_count` and `unvalued_batch_count`
-     * say why.
+     * stock could not be taken for a sale, or a sold line took none at all.
+     * `exception_count` and `uncosted_line_count` say how many.
      *
      */
     is_margin_withheld: boolean;
+    /**
+     * The margin is published and reads high: something sold or cooked used
+     * an ingredient with no price, which counts as zero.
+     *
+     */
+    is_margin_missing_prices: boolean;
     /**
      * Sold lines that drew no costed stock, such as a dish on sale with an empty recipe.
      */
@@ -8470,9 +8497,9 @@ export type MonthlyCostReportRow = {
      * What this month's sales were **expected** to cost, frozen line by
      * line when each order was confirmed (PROD1) — never recomputed, or a
      * recipe edited in October would move September's margin silently.
-     * Null whenever any line of the month could not be estimated: a total
-     * over the priced half reads exactly like a complete one and is too
-     * small.
+     * Null whenever any line of the month could not be estimated. An
+     * ingredient with no price counts as zero, and `is_estimate_complete`
+     * is then false.
      *
      */
     estimated_cogs_amount: string | null;
@@ -8970,7 +8997,7 @@ export type ProductionOrder = {
     actual_cost_amount?: string | null;
     actual_cost_currency_code?: string | null;
     /**
-     * `actual_cost_amount ÷ produced_quantity`. **Withheld unless `actual_cost_status` is `complete`.**
+     * `actual_cost_amount ÷ produced_quantity`. An input with no price counts as zero while `actual_cost_status` is `partial`; null when it is `unvalued`.
      */
     actual_unit_cost_amount?: string | null;
     actual_cost_status?: ProductionCostStatus | null;
@@ -11394,6 +11421,12 @@ export type DishMargin = {
     currency_code: string | null;
     margin_percent: string | null;
     withheld_reason: 'no_recipe' | 'no_pack' | 'no_price' | 'packaging_unknown' | 'cost_incomplete' | 'currency_mismatch' | null;
+    /**
+     * The cost counts an ingredient with no price as zero, so the margin reads
+     * high. A price set by margin waits until every ingredient has one.
+     *
+     */
+    has_missing_prices: boolean;
     is_below_target: boolean;
 };
 
@@ -18918,6 +18951,75 @@ export type FillIngredientGapsResponses = {
 };
 
 export type FillIngredientGapsResponse = FillIngredientGapsResponses[keyof FillIngredientGapsResponses];
+
+export type SetIngredientPriceData = {
+    body: {
+        /**
+         * Major currency units, at most six decimals. Zero is a price; a missing one is not zero.
+         */
+        amount: number;
+        currency_code: string;
+    };
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path: {
+        ingredient: Uuid;
+    };
+    query?: never;
+    url: '/catalogue/ingredients/{ingredient}/price';
+};
+
+export type SetIngredientPriceErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The resource does not exist, or is not the caller's to see.
+     */
+    404: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+};
+
+export type SetIngredientPriceError = SetIngredientPriceErrors[keyof SetIngredientPriceErrors];
+
+export type SetIngredientPriceResponses = {
+    /**
+     * What the ingredient costs now.
+     */
+    200: {
+        data: {
+            ingredient_id: Uuid;
+            current_price: IngredientCurrentPrice | null;
+        };
+        meta: Meta;
+    };
+};
+
+export type SetIngredientPriceResponse = SetIngredientPriceResponses[keyof SetIngredientPriceResponses];
 
 export type ConfirmIngredientSuggestionsData = {
     body: {

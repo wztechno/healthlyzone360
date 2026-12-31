@@ -28,6 +28,7 @@ use Healthy360\Tenancy\Contracts\OrganisationScoped;
  * @property numeric-string $estimated_cost_amount
  * @property string $currency_code
  * @property string|null $weekly_price_publication_id soft reference; the price basis the estimate stood on
+ * @property bool $has_missing_prices an ingredient with no price is counted as zero
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */

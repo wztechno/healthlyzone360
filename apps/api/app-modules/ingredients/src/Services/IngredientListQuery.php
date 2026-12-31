@@ -24,6 +24,7 @@ final class IngredientListQuery
 {
     public function __construct(
         private readonly TenantContext $context,
+        private readonly CurrentIngredientPrices $prices,
     ) {}
 
     /**
@@ -116,6 +117,10 @@ final class IngredientListQuery
             throw $this->unsortable();
         }
 
+        if ($sort === 'unit_price' && $this->prices->visible()) {
+            return $this->byCurrentPrice($request, $direction);
+        }
+
         $expression = self::SORT_COLUMNS[$sort] ?? self::SORT_SUBQUERIES[$sort] ?? null;
 
         if ($expression === null) {
@@ -124,6 +129,30 @@ final class IngredientListQuery
 
         return static function (Builder $query) use ($expression, $direction): void {
             $query->orderByRaw($expression.' '.$direction.' nulls last');
+        };
+    }
+
+    /**
+     * The price column shows what an ingredient costs today, which is kept beside the deliveries
+     * and not on this table, so the order is worked out here and handed to the query.
+     *
+     * ponytail: reads every price in the filtered set, a few hundred rows; store the figure if a
+     * kitchen's catalogue reaches the thousands.
+     *
+     * @param  'asc'|'desc'  $direction
+     *
+     * @throws ApiException
+     */
+    private function byCurrentPrice(Request $request, string $direction): Closure
+    {
+        $prices = $this->prices->for($this->filtered($request)->get(['id', 'default_unit_id', 'grams_per_unit']));
+        $amounts = array_map(static fn (array $price): float => (float) $price['amount'], $prices);
+
+        $direction === 'desc' ? arsort($amounts) : asort($amounts);
+        $ranked = '{'.implode(',', array_keys($amounts)).'}';
+
+        return static function (Builder $query) use ($ranked): void {
+            $query->orderByRaw('array_position(?::uuid[], ingredients.id) asc nulls last', [$ranked]);
         };
     }
 

@@ -1886,6 +1886,85 @@ paths:
           $ref: '#/components/responses/ResourceConflict'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /catalogue/ingredients/{ingredient}/price:
+    put:
+      operationId: setIngredientPrice
+      tags:
+        - Kitchen catalogue
+      summary: Type what an ingredient costs
+      description: |
+        The price of one stock unit, before TVA, for stock with no delivery
+        behind it. It stands as the ingredient's weekly price at once and values
+        what is on the shelf; the next delivery with a price replaces it, and
+        blends with the stock it valued.
+
+        It belongs to the kitchen: a shared-library ingredient takes one without
+        being copied, and nothing on the ingredient changes, so no `If-Match`.
+        A currency other than the one the shelf is already valued in is refused.
+
+        Requires `catalogue.manage_organisation`. `current_price` is null for a
+        caller without `inventory.view_costs_organisation`.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - $ref: '#/components/parameters/XClientRequestId'
+        - name: ingredient
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - amount
+                - currency_code
+              properties:
+                amount:
+                  type: number
+                  minimum: 0
+                  description: Major currency units, at most six decimals. Zero is a price; a missing one is not zero.
+                currency_code:
+                  type: string
+                  minLength: 3
+                  maxLength: 3
+              additionalProperties: false
+      responses:
+        '200':
+          description: What the ingredient costs now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: object
+                    required:
+                      - ingredient_id
+                      - current_price
+                    properties:
+                      ingredient_id:
+                        $ref: '#/components/schemas/Uuid'
+                      current_price:
+                        oneOf:
+                          - $ref: '#/components/schemas/IngredientCurrentPrice'
+                          - type: 'null'
+                    additionalProperties: false
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /catalogue/ingredients/confirm-suggestions:
     post:
       operationId: confirmIngredientSuggestions
@@ -14699,9 +14778,9 @@ paths:
 
         **Never blocked on cost arithmetic.** A kitchen that has physically cooked
         is not refused because nobody typed a price for the salt: the batch
-        carries `actual_cost_status` instead, the unit cost is withheld unless it
-        is `complete`, and the produced ingredient's average is left where it was
-        rather than blended with a partial figure.
+        carries `actual_cost_status` instead, an input with no price counts as
+        zero in the unit cost, and a produced ingredient that already has an
+        average keeps it rather than blending in a partial figure.
 
         Idempotent at two grains: a completed batch completes again as a no-op,
         and a movement that already exists for a `(batch, shelf, reason)` is not
@@ -30616,6 +30695,14 @@ components:
             ISO 4217 code all three amounts are quoted in. Never null while any
             of them is set — a monetary value without its currency is not a
             monetary value.
+        current_price:
+          description: |
+            What one stock unit costs this kitchen today: the standing weekly
+            price, a price typed by hand, or the latest purchase. Null for an
+            ingredient with no price, and for a caller who may not see costs.
+          oneOf:
+            - $ref: '#/components/schemas/IngredientCurrentPrice'
+            - type: 'null'
         is_sellable:
           type: boolean
           description: |
@@ -30699,6 +30786,40 @@ components:
             second as the first.
           items:
             $ref: '#/components/schemas/IngredientAllergenMapping'
+      additionalProperties: false
+    IngredientCurrentPrice:
+      type: object
+      required:
+        - amount
+        - currency_code
+        - unit_code
+        - source
+        - effective_from
+      properties:
+        amount:
+          type: string
+          description: Major currency units, per `unit_code`.
+          examples:
+            - '3.500000'
+        currency_code:
+          type: string
+          minLength: 3
+          maxLength: 3
+        unit_code:
+          type:
+            - string
+            - 'null'
+          description: The stock unit, or the unit it was bought in where the two do not convert.
+        source:
+          type: string
+          enum:
+            - computed
+            - carried_forward
+            - typed
+            - latest_purchase
+        effective_from:
+          type: string
+          format: date
       additionalProperties: false
     IngredientEnvelope:
       type: object
@@ -33662,9 +33783,8 @@ components:
             - string
             - 'null'
           description: |
-            Production-with-waste plus packaging-with-waste. Null unless both
-            halves are complete — a total missing one of them reads exactly like
-            a total that had nothing to add.
+            Production-with-waste plus packaging-with-waste. A line with no price
+            counts as zero, and the two `uncosted_line_numbers` lists name it.
         yield_unit_id:
           type:
             - string
@@ -33710,10 +33830,10 @@ components:
             order; always empty on a saved technical sheet, which knows nothing
             of packs.
 
-            A cost is complete or it is withheld. `contents_amount` is stated
-            whenever the production half is complete; `packaging_amount` and
-            `cost_amount` are null, with the reason, when the pack has no
-            container yet or one of its items has no price.
+            An ingredient or a packaging item with no price counts as zero, and
+            `has_missing_prices` says so. `packaging_amount` and `cost_amount`
+            are null, with the reason, when the pack has no container yet or one
+            of its items is priced in another currency.
           items:
             type: object
             required:
@@ -33722,6 +33842,7 @@ components:
               - packaging_amount
               - cost_amount
               - withheld_reason
+              - has_missing_prices
             properties:
               key:
                 type: string
@@ -33749,6 +33870,8 @@ components:
                   - packaging_unknown
                   - packaging_unpriced
                   - null
+              has_missing_prices:
+                type: boolean
             additionalProperties: false
       additionalProperties: false
     CreateRecipeRequest:
@@ -39263,6 +39386,7 @@ components:
                   - missing_grams_per_unit
                   - food_columns_ignored
                   - copied_from_library
+                  - price_changed
                   - allergens_changed
                   - allergens_kept
                   - diets_changed
@@ -44222,6 +44346,7 @@ components:
             - computed
             - carried_forward
             - unpriced
+            - typed
         carry_reason:
           type:
             - string
@@ -44405,6 +44530,7 @@ components:
         - gross_margin_amount
         - gross_margin_percent
         - is_margin_withheld
+        - is_margin_missing_prices
         - uncosted_line_count
         - meal_revenue_amount
         - product_revenue_amount
@@ -44506,8 +44632,13 @@ components:
           type: boolean
           description: |
             The month's cost is known to be incomplete, so no margin is published:
-            `exception_count`, `uncosted_line_count` and `unvalued_batch_count`
-            say why.
+            stock could not be taken for a sale, or a sold line took none at all.
+            `exception_count` and `uncosted_line_count` say how many.
+        is_margin_missing_prices:
+          type: boolean
+          description: |
+            The margin is published and reads high: something sold or cooked used
+            an ingredient with no price, which counts as zero.
         uncosted_line_count:
           type: integer
           description: Sold lines that drew no costed stock, such as a dish on sale with an empty recipe.
@@ -44555,9 +44686,9 @@ components:
             What this month's sales were **expected** to cost, frozen line by
             line when each order was confirmed (PROD1) — never recomputed, or a
             recipe edited in October would move September's margin silently.
-            Null whenever any line of the month could not be estimated: a total
-            over the priced half reads exactly like a complete one and is too
-            small.
+            Null whenever any line of the month could not be estimated. An
+            ingredient with no price counts as zero, and `is_estimate_complete`
+            is then false.
         estimated_margin_amount:
           type:
             - string
@@ -45457,7 +45588,7 @@ components:
           type:
             - string
             - 'null'
-          description: '`actual_cost_amount ÷ produced_quantity`. **Withheld unless `actual_cost_status` is `complete`.**'
+          description: '`actual_cost_amount ÷ produced_quantity`. An input with no price counts as zero while `actual_cost_status` is `partial`; null when it is `unvalued`.'
         actual_cost_status:
           oneOf:
             - $ref: '#/components/schemas/ProductionCostStatus'
@@ -49599,6 +49730,7 @@ components:
         - currency_code
         - margin_percent
         - withheld_reason
+        - has_missing_prices
         - is_below_target
       properties:
         id:
@@ -49666,6 +49798,11 @@ components:
             - cost_incomplete
             - currency_mismatch
             - null
+        has_missing_prices:
+          type: boolean
+          description: |
+            The cost counts an ingredient with no price as zero, so the margin reads
+            high. A price set by margin waits until every ingredient has one.
         is_below_target:
           type: boolean
     DishMarginPack:

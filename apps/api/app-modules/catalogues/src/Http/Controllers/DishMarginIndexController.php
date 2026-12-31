@@ -61,6 +61,7 @@ final class DishMarginIndexController
                 'currency_code' => $row->currency_code,
                 'margin_percent' => $row->margin_percent === null ? null : (string) $row->margin_percent,
                 'withheld_reason' => $row->withheld_reason,
+                'has_missing_prices' => $row->has_missing_prices,
                 'is_below_target' => $target !== null && $row->margin_percent !== null
                     && bccomp((string) $row->margin_percent, (string) $target, 2) < 0,
             ])->values()->all(),

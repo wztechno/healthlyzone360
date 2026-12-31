@@ -111,6 +111,27 @@ final class UnitConversionService
     }
 
     /**
+     * A price per `$from`, told per `$to`. A price moves the opposite way to a quantity: one
+     * `$to` costs what the `$from` in it cost.
+     *
+     * @param  numeric-string  $amount
+     * @return numeric-string
+     *
+     * @throws UnitConversionUnsupported on the terms of {@see convertByWeight()}
+     */
+    public function convertPrice(string $amount, MeasurementUnit $from, MeasurementUnit $to, ?string $gramsPerUnit = null, ?MeasurementUnit $defaultUnit = null): string
+    {
+        if ($from->getKey() === $to->getKey()) {
+            return $this->round($this->numeric($amount));
+        }
+
+        // A thousand rather than one, so six decimals still say how many kilograms a gram is.
+        $inAThousand = $this->convertByWeight('1000', $to, $from, $gramsPerUnit, $defaultUnit);
+
+        return $this->round(bcdiv(bcmul($this->numeric($amount), $inAThousand, self::WORKING_SCALE), '1000', self::WORKING_SCALE));
+    }
+
+    /**
      * Grams in one `$unit`: a mass's own factor, or through the ingredient's
      * default unit and what one of those weighs. Null when neither applies.
      *

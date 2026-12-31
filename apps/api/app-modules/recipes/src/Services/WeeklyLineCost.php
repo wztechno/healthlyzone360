@@ -69,6 +69,8 @@ final readonly class WeeklyLineCost
          * rather than the nearest publication that happened to exist.
          */
         public ?string $publicationId = null,
+        /** The recipe that makes it uses something with no price, which its cost counts as zero. */
+        public bool $isPartial = false,
     ) {}
 
     public static function none(int $lineNumber, string $ingredientId): self
@@ -84,6 +86,6 @@ final readonly class WeeklyLineCost
     /** Whether this line is one the initial-price-entry list should name. */
     public function needsInitialPrice(): bool
     {
-        return $this->source === self::SOURCE_NONE || $this->source === self::SOURCE_FALLBACK;
+        return $this->isPartial || $this->source === self::SOURCE_NONE || $this->source === self::SOURCE_FALLBACK;
     }
 }

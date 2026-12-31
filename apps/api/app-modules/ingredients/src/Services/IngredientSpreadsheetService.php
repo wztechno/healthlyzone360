@@ -9,6 +9,7 @@ use Healthy360\Allergens\Models\Allergen;
 use Healthy360\Audit\Services\AuditRecorder;
 use Healthy360\Ingredients\Assistant\IngredientAssistService;
 use Healthy360\Ingredients\Assistant\IngredientGapFiller;
+use Healthy360\Ingredients\Contracts\TypedIngredientPrices;
 use Healthy360\Ingredients\Enums\AllergenContainment;
 use Healthy360\Ingredients\Enums\AllergenMarketScope;
 use Healthy360\Ingredients\Enums\AllergenVerificationStatus;
@@ -182,6 +183,8 @@ final readonly class IngredientSpreadsheetService
         private TenantContext $context,
         private IngredientDietService $diets,
         private IngredientGapFiller $gaps,
+        private CurrentIngredientPrices $prices,
+        private TypedIngredientPrices $typedPrices,
     ) {}
 
     /**
@@ -284,8 +287,13 @@ final readonly class IngredientSpreadsheetService
         );
 
         $packagingIds = $this->packaging->categoryIds();
+        $prices = $this->prices->for($ingredients);
 
         foreach ($ingredients as $ingredient) {
+            // One currency column serves the three prices, so a cost held in another is left out.
+            $price = $prices[(string) $ingredient->getKey()] ?? null;
+            $price = $price !== null && ($ingredient->price_currency_code ?? $price['currency_code']) === $price['currency_code'] ? $price : null;
+
             yield [
                 $ingredient->source_ref,
                 $ingredient->name_en,
@@ -296,10 +304,10 @@ final readonly class IngredientSpreadsheetService
                 $this->number($ingredient->items_per_unit),
                 $this->number($ingredient->grams_per_unit),
                 $this->number($ingredient->yield_factor),
-                $this->number($ingredient->unit_price_amount),
+                $this->number($price['amount'] ?? null),
                 $this->number($ingredient->b2b_price_amount),
                 $this->number($ingredient->b2c_price_amount),
-                $ingredient->price_currency_code,
+                $ingredient->price_currency_code ?? $price['currency_code'] ?? null,
                 $this->number($ingredient->purchase_price_amount),
                 $ingredient->purchase_price_currency,
                 $this->number($ingredient->waste_percent),
@@ -350,16 +358,32 @@ final readonly class IngredientSpreadsheetService
         $diets = $isPackaging ? [] : $this->changedDiets($existing, $values['diets'] ?? null);
         $allergens = $isPackaging ? null : $this->changedAllergens($existing, $values['allergens'] ?? null);
 
+        // A price with no currency beside it is in the one the ingredient already costs in.
+        if (isset($attributes['unit_price_amount']) && ! isset($attributes['price_currency_code']) && $existing->price_currency_code === null) {
+            $attributes['price_currency_code'] = $this->prices->for([$existing])[(string) $existing->getKey()]['currency_code'] ?? null;
+        }
+
         Validator::make($this->withStoredPartners($attributes, $existing) + $nutrition, (new UpdateIngredientRequest)->rules(), [], $this->labels())->validate();
 
-        if ($this->diff($existing, $attributes) + $nutrition + $diets === [] && $allergens === null) {
+        // The unit price is the kitchen's own figure and lives beside its deliveries, so it is
+        // compared with what the ingredient costs today and never copies a library row.
+        $price = $this->changedPrice($existing, $attributes);
+        unset($attributes['unit_price_amount']);
+
+        if ($existing->price_currency_code === null && ! isset($attributes['b2b_price_amount']) && ! isset($attributes['b2c_price_amount'])) {
+            unset($attributes['price_currency_code']);
+        }
+
+        $rowChanged = $this->diff($existing, $attributes) + $nutrition + $diets !== [] || $allergens !== null;
+
+        if (! $rowChanged && $price === null) {
             return ['outcome' => 'unchanged', 'ingredient' => $existing, 'notes' => []];
         }
 
         $notes = [];
 
         // A shared-library row is nobody's to write: the change lands on the kitchen's own copy.
-        if (! $this->catalogue->isWritable($existing)) {
+        if ($rowChanged && ! $this->catalogue->isWritable($existing)) {
             $libraryReference = $existing->source_ref;
             $existing = $this->catalogue->fork($existing);
             $notes[] = $this->note('copied_from_library', $libraryReference);
@@ -386,6 +410,11 @@ final readonly class IngredientSpreadsheetService
         if ($allergens !== null) {
             $notes = [...$notes, ...$this->writeAllergens($existing, $allergens)];
             $existing->refresh();
+        }
+
+        if ($price !== null) {
+            $this->typedPrices->record((string) $this->context->organisationId(), $existing, $price['amount'], $price['currency']);
+            $notes[] = $this->note('price_changed', $price['detail']);
         }
 
         return ['outcome' => 'updated', 'ingredient' => $existing, 'notes' => $notes];
@@ -454,6 +483,30 @@ final readonly class IngredientSpreadsheetService
     private function change(?string $before, ?string $after): string
     {
         return (blank($before) ? '–' : $before).' → '.(blank($after) ? '–' : $after);
+    }
+
+    /**
+     * The unit price a row states when it is not what the ingredient costs today.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array{amount: numeric-string, currency: string, detail: string|null}|null
+     */
+    private function changedPrice(Ingredient $ingredient, array $attributes): ?array
+    {
+        $amount = $attributes['unit_price_amount'] ?? null;
+        $current = $this->prices->for([$ingredient])[(string) $ingredient->getKey()] ?? null;
+        $currency = $attributes['price_currency_code'] ?? $ingredient->price_currency_code ?? $current['currency_code'] ?? null;
+
+        if (! is_string($amount) || ! is_numeric($amount) || ! is_string($currency)
+            || ($current !== null && $current['currency_code'] === $currency && $this->sameDecimal($amount, $current['amount']))) {
+            return null;
+        }
+
+        return [
+            'amount' => $amount,
+            'currency' => $currency,
+            'detail' => $this->prices->visible() ? $this->change($current === null ? null : (string) $this->number($current['amount']), (string) $this->number($amount)) : null,
+        ];
     }
 
     /**

@@ -64,6 +64,7 @@ final class MonthlyCostReportPresenter
      *     gross_margin_amount: string|null,
      *     gross_margin_percent: string|null,
      *     is_margin_withheld: bool,
+     *     is_margin_missing_prices: bool,
      *     meal_revenue_amount: string,
      *     product_revenue_amount: string,
      *     other_revenue_amount: string,
@@ -107,6 +108,8 @@ final class MonthlyCostReportPresenter
             'gross_margin_amount' => $row['gross_margin_amount'],
             'gross_margin_percent' => $row['gross_margin_percent'],
             'is_margin_withheld' => $row['is_margin_withheld'],
+            // Published all the same: an ingredient with no price is in the cost as zero.
+            'is_margin_missing_prices' => $row['is_margin_missing_prices'],
             'meal_revenue_amount' => $row['meal_revenue_amount'],
             'product_revenue_amount' => $row['product_revenue_amount'],
             'other_revenue_amount' => $row['other_revenue_amount'],

@@ -37,10 +37,11 @@ use Illuminate\Support\Facades\DB;
  *
  * ## A missing estimate is an absence, never a zero
  *
- * Any ingredient the costing layer cannot price, or two currencies across one
- * line, and **no row is written**. The report counts the absences and flags the
- * month rather than summing what happened to be priceable: an estimated margin
- * over the priced half reads exactly like a complete one and is too high.
+ * Two currencies across one line, and **no row is written**. The report counts the
+ * absences and flags the month.
+ *
+ * An ingredient with no price is not an absence: it counts as zero (owner ruling,
+ * 31 Dec 2026) and the row says `has_missing_prices`, which flags the month too.
  *
  * ## Writing is best-effort by construction
  *
@@ -93,16 +94,18 @@ final readonly class OrderLineEstimator
         $total = '0';
         $currency = null;
         $publicationId = null;
+        $missing = false;
 
         foreach ($rows as $row) {
             $cost = $costs[$row['ingredient_id']] ?? null;
 
-            if (! $cost instanceof WeeklyLineCost || ! $cost->isCosted() || $cost->currencyCode === null) {
-                // One unpriceable ingredient withholds the whole line. Summing
-                // the rest would publish a figure that is real, smaller and
-                // indistinguishable from a complete one.
-                return;
+            if (! $cost instanceof WeeklyLineCost || $cost->unitCostAmount === null || $cost->currencyCode === null) {
+                $missing = true;
+
+                continue;
             }
+
+            $missing = $missing || $cost->isPartial;
 
             $lineCurrency = $cost->currencyCode;
 
@@ -119,10 +122,6 @@ final readonly class OrderLineEstimator
 
             $unitCost = $cost->unitCostAmount;
 
-            if ($unitCost === null) {
-                return;
-            }
-
             $total = bcadd(
                 $total,
                 bcmul($row['quantity'], $unitCost, self::WORKING_SCALE),
@@ -133,13 +132,14 @@ final readonly class OrderLineEstimator
         try {
             // Wrapped even though it is a single statement: the SAVEPOINT is the
             // only reason the catch below can be a swallow rather than a wound.
-            DB::transaction(function () use ($order, $line, $total, $currency, $publicationId): void {
+            DB::transaction(function () use ($order, $line, $total, $currency, $publicationId, $missing): void {
                 $estimate = new OrderLineEstimatedCost;
                 $estimate->organisation_id = (string) $order->organisation_id;
                 $estimate->order_id = (string) $order->getKey();
                 $estimate->order_line_id = (string) $line->getKey();
                 $estimate->estimated_cost_amount = $this->round($total);
-                $estimate->currency_code = $currency;
+                $estimate->currency_code = $currency ?? $order->currency_code;
+                $estimate->has_missing_prices = $missing;
                 $estimate->weekly_price_publication_id = $publicationId;
                 $estimate->save();
             });

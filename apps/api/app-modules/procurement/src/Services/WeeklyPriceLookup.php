@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Healthy360\Procurement\Services;
 
+use Carbon\CarbonImmutable;
 use Healthy360\Ingredients\Contracts\IngredientWeeklyPriceLookup;
 use Healthy360\Ingredients\Contracts\WeeklyIngredientPrice;
 use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Inventory\Models\StockItem;
 use Healthy360\Procurement\Enums\WeeklyPriceSource;
 use Healthy360\Procurement\Models\IngredientWeeklyPrice;
+use Healthy360\Procurement\Models\WeeklyPricePublication;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -19,14 +21,16 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * `ingredient_weekly_prices` is append-only, so there is no `is_standing` column
  * to keep true — clearing one would need an UPDATE the runtime role does not have.
- * The standing price is the newest row an ingredient has, and "newest" is three
- * keys deep on purpose:
+ * The standing price is the newest row an ingredient has, and "newest" is four
+ * keys deep on purpose ({@see WeeklyPricePublication::NEWEST_FIRST}):
  *
  * 1. `effective_from_date` — so a week published late cannot displace a newer one
  *    that was published on time;
- * 2. the publication's `published_at` — so a recompute wins over the publication
+ * 2. a price typed this week over the publication that opened it, which averages
+ *    last week's deliveries;
+ * 3. the publication's `published_at` — so a recompute wins over the publication
  *    it superseded;
- * 3. `id` — so the answer is deterministic when two rows share both.
+ * 4. `id` — so the answer is deterministic when two rows share all three.
  *
  * `DISTINCT ON` does the per-ingredient pick in one pass, the same shape
  * {@see LastPurchasePriceQuery} uses for the last purchase price and for the same
@@ -54,6 +58,11 @@ use Illuminate\Database\Eloquent\Builder;
  * kitchen still buys the original. A copy with no price of its own therefore
  * reads its original's, so a recipe that moved to the copy is not left unpriced
  * by a soy sauce somebody really did pay for. A copy's own price always wins.
+ *
+ * ## A typed price stands until something is paid
+ *
+ * The first delivery priced after it answers in its place at once, and Monday's
+ * average takes over from there. A bought average keeps its week, as it always did.
  */
 final readonly class WeeklyPriceLookup implements IngredientWeeklyPriceLookup
 {
@@ -120,13 +129,31 @@ final readonly class WeeklyPriceLookup implements IngredientWeeklyPriceLookup
             ))
             ->selectRaw('DISTINCT ON (ingredient_weekly_prices.ingredient_id) ingredient_weekly_prices.*')
             ->orderBy('ingredient_weekly_prices.ingredient_id')
-            ->orderByDesc('ingredient_weekly_prices.effective_from_date')
-            ->orderByDesc('weekly_price_publications.published_at')
-            ->orderByDesc('ingredient_weekly_prices.id')
+            ->orderByRaw(WeeklyPricePublication::NEWEST_FIRST)
+            ->addSelect('weekly_price_publications.published_at as published_at')
             ->get()
             ->all();
 
-        return $this->map($rows);
+        return $beforeNewest ? $this->map($rows) : $this->paidSince($organisationId, $rows) + $this->map($rows);
+    }
+
+    /**
+     * What was paid for the typed prices among `$rows` after they were typed.
+     *
+     * @param  list<IngredientWeeklyPrice>  $rows
+     * @return array<string, WeeklyIngredientPrice>
+     */
+    private function paidSince(string $organisationId, array $rows): array
+    {
+        $typedAt = [];
+
+        foreach ($rows as $row) {
+            if ($row->source === WeeklyPriceSource::Typed) {
+                $typedAt[(string) $row->ingredient_id] = CarbonImmutable::parse((string) $row->getAttribute('published_at'));
+            }
+        }
+
+        return $typedAt === [] ? [] : $this->ownLatestPurchase($organisationId, array_map(strval(...), array_keys($typedAt)), $typedAt);
     }
 
     /**
@@ -154,15 +181,40 @@ final readonly class WeeklyPriceLookup implements IngredientWeeklyPriceLookup
             return [];
         }
 
+        $pin = WeeklyPricePublication::withoutTenancy()->where('organisation_id', $organisationId)->find($publicationId);
+
+        if (! $pin instanceof WeeklyPricePublication) {
+            return [];
+        }
+
+        // Each ingredient as it stood when that publication was the newest: a publication names only
+        // what its own week bought, or the one price somebody typed.
         /** @var list<IngredientWeeklyPrice> $rows */
         $rows = $this->base($organisationId)
-            ->where('ingredient_weekly_prices.weekly_price_publication_id', $publicationId)
             ->whereIn('ingredient_weekly_prices.ingredient_id', $ingredientIds)
-            ->select('ingredient_weekly_prices.*')
+            ->whereRaw(
+                "(weekly_price_publications.effective_from_date, weekly_price_publications.kind = 'typed', weekly_price_publications.published_at, weekly_price_publications.id)"
+                .' <= (?::date, ?::boolean, ?::timestamp, ?::uuid)',
+                [$pin->effective_from_date->toDateString(), $pin->kind === WeeklyPricePublication::KIND_TYPED ? 'true' : 'false', $pin->getRawOriginal('published_at'), $publicationId],
+            )
+            ->selectRaw('DISTINCT ON (ingredient_weekly_prices.ingredient_id) ingredient_weekly_prices.*')
+            ->orderBy('ingredient_weekly_prices.ingredient_id')
+            ->orderByRaw(WeeklyPricePublication::NEWEST_FIRST)
             ->get()
             ->all();
 
         return $this->map($rows);
+    }
+
+    /**
+     * @param  list<string>  $ingredientIds
+     * @return array<string, WeeklyIngredientPrice>
+     */
+    public function currentFor(string $organisationId, array $ingredientIds): array
+    {
+        $prices = $this->standingFor($organisationId, $ingredientIds);
+
+        return $prices + $this->latestPurchaseFor($organisationId, array_values(array_diff($ingredientIds, array_keys($prices))));
     }
 
     /**
@@ -187,9 +239,10 @@ final readonly class WeeklyPriceLookup implements IngredientWeeklyPriceLookup
 
     /**
      * @param  list<string>  $ingredientIds
+     * @param  array<string, CarbonImmutable>  $pricedAfter  ingredient id => only a price learned after this counts
      * @return array<string, WeeklyIngredientPrice>
      */
-    private function ownLatestPurchase(string $organisationId, array $ingredientIds): array
+    private function ownLatestPurchase(string $organisationId, array $ingredientIds, array $pricedAfter = []): array
     {
         if ($ingredientIds === []) {
             return [];
@@ -222,6 +275,10 @@ final readonly class WeeklyPriceLookup implements IngredientWeeklyPriceLookup
         $prices = [];
 
         foreach ($newest as $ingredientId => $line) {
+            if (isset($pricedAfter[$ingredientId]) && ($line['priced_at'] === null || ! $pricedAfter[$ingredientId]->lessThan($line['priced_at']))) {
+                continue;
+            }
+
             $day = substr((string) $line['received_at'], 0, 10);
 
             $prices[$ingredientId] = new WeeklyIngredientPrice(
@@ -344,7 +401,11 @@ final readonly class WeeklyPriceLookup implements IngredientWeeklyPriceLookup
                 $unitId,
                 $row->effective_from_date->toDateString(),
                 $row->purchase_week_start_date->toDateString(),
-                $row->source === WeeklyPriceSource::CarriedForward ? 'carried_forward' : 'computed',
+                match ($row->source) {
+                    WeeklyPriceSource::CarriedForward => 'carried_forward',
+                    WeeklyPriceSource::Typed => 'typed',
+                    default => 'computed',
+                },
                 (string) $row->weekly_price_publication_id,
             );
         }

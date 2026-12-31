@@ -502,7 +502,7 @@ it('divides a pack price by the pieces in the pack', function (): void {
         ->and((string) $row->line_cost_amount)->toBe('0.800000');
 });
 
-it('leaves an unpriced box uncosted rather than totalling it as free', function (): void {
+it('counts an unpriced box as zero, and names its line', function (): void {
     [$recipeId, $lock] = thousandIslands($this->kitchen, $this->headers, $this->kilograms);
 
     $priced = RecipeWorld::packagingItem($this->kitchen->organisation, 'Bottle', '0.25');
@@ -522,16 +522,14 @@ it('leaves an unpriced box uncosted rather than totalling it as free', function 
         ->assertOk();
 
     /*
-     * The partial total is still reported — a kitchen pricing a sheet over a
-     * week wants to see where it has got to — but the *combined* figure is
-     * withheld, because a total short by whatever nobody has priced reads
-     * exactly like a complete one. The uncosted list beside it says which line
-     * to go and look at.
+     * Both totals are stated with the box at zero (owner ruling, 31 Dec 2026).
+     * The uncosted list beside them is what keeps a figure short of a price from
+     * reading as a whole one, and says which line to go and look at.
      */
     expect($sheet->json('data.computed.packaging.uncosted_line_numbers'))->toBe([2])
         ->and($sheet->json('data.computed.packaging.is_complete'))->toBeFalse()
         ->and($sheet->json('data.computed.packaging.total_packaging_cost_amount'))->toBe('0.250000')
-        ->and($sheet->json('data.computed.total_cost_per_yield_unit_amount'))->toBeNull();
+        ->and($sheet->json('data.computed.total_cost_per_yield_unit_amount'))->toBe('4.508283');
 });
 
 it('carries the packaging over when a new draft is opened from a published version', function (): void {

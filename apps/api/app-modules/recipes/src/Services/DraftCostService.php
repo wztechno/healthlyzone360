@@ -68,7 +68,7 @@ final readonly class DraftCostService
      * @param  list<array{ingredient_id: string, quantity?: float|string|null, unit_id?: string|null}>  $lines
      * @param  list<array{ingredient_id: string, basis: string, quantity?: float|string|null}>  $packaging
      * @param  list<array{key: string, fill_quantity: float|int|string, fill_unit: string, components: list<array{ingredient_id: string, quantity: float|int|string, is_container: bool}>}>  $packs  costed by {@see PackCost} over this draft's production half
-     * @return array{production: CostComputation, packaging: PackagingCostComputation, total: numeric-string|null, packages: list<array{line_number: int, ingredient_id: string, cost_per_package_amount: numeric-string|null}>, packs: list<array{key: string, contents_amount: numeric-string|null, packaging_amount: numeric-string|null, cost_amount: numeric-string|null, withheld_reason: string|null}>, production_lines: list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null, previous_unit_cost_amount: numeric-string|null, cost_source: string|null, source_recipe: array{id: string, name_en: string, name_ar: string}|null}>, packaging_lines: list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null}>}|null
+     * @return array{production: CostComputation, packaging: PackagingCostComputation, total: numeric-string|null, packages: list<array{line_number: int, ingredient_id: string, cost_per_package_amount: numeric-string|null}>, packs: list<array{key: string, contents_amount: numeric-string|null, packaging_amount: numeric-string|null, cost_amount: numeric-string|null, withheld_reason: string|null, has_missing_prices: bool}>, production_lines: list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null, previous_unit_cost_amount: numeric-string|null, cost_source: string|null, source_recipe: array{id: string, name_en: string, name_ar: string}|null}>, packaging_lines: list<array{line_number: int, ingredient_id: string, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null}>}|null
      *
      * @throws ApiException
      */
@@ -254,7 +254,7 @@ final readonly class DraftCostService
     }
 
     /**
-     * @param  list<array{line_number: int, ingredient_id: string, quantity: numeric-string|null, unit_id: string|null, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null, cost_currency_code: string|null, source_designation: string|null, comment: string|null, cost_source: string|null, source_recipe_version_id: string|null}>  $prepared
+     * @param  list<array{line_number: int, ingredient_id: string, quantity: numeric-string|null, unit_id: string|null, unit_cost_amount: numeric-string|null, line_cost_amount: numeric-string|null, cost_currency_code: string|null, source_designation: string|null, comment: string|null, cost_source: string|null, cost_is_partial: bool, source_recipe_version_id: string|null}>  $prepared
      * @return Collection<int, RecipeVersionLine>
      */
     private function lineRows(array $prepared): Collection
@@ -271,6 +271,7 @@ final readonly class DraftCostService
             $row->unit_cost_amount = $attributes['unit_cost_amount'];
             $row->line_cost_amount = $attributes['line_cost_amount'];
             $row->cost_currency_code = $attributes['cost_currency_code'];
+            $row->cost_is_partial = $attributes['cost_is_partial'];
 
             $rows->push($row);
         }

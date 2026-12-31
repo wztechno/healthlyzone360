@@ -16,13 +16,11 @@ use Healthy360\Production\Models\ProductionOrder;
  * planning screen render it, the confirm path reserve against it and a test
  * assert it, without any of the three learning the others' job.
  *
- * ## The cost is withheld rather than partial
+ * ## A missing price counts as zero, and is listed
  *
- * `estimatedCostAmount` is null whenever any line is uncosted, and
- * `uncostedLines` says which. A total computed over the lines that happened to
- * have prices reads exactly like a complete one and is smaller — which is the
- * direction that gets a kitchen into trouble. The same rule
- * `CostComputation::isComplete()` exists to enforce, applied to a batch.
+ * `estimatedCostAmount` is always the sum of what has a price, and
+ * `uncostedLines` says what it leaves out (owner ruling, 31 Dec 2026). It is null
+ * only when nothing has a price, so there is no currency to state a total in.
  *
  * Mixed currencies withhold it too, and for the house reason rather than a new
  * one: this system has no exchange-rate source and must not add unlike money.
@@ -35,7 +33,7 @@ final readonly class BatchPlan
      * @param  list<BatchPlanLine>  $ingredients
      * @param  list<BatchPlanLine>  $packaging
      * @param  list<array{catalogue_item_id: string|null, reason_code: string, detail: string}>  $failures  ingredients the explosion could not turn into a quantity at all — never folded into the lines as a zero
-     * @param  numeric-string|null  $estimatedCostAmount  withheld unless every line is costed in one currency
+     * @param  numeric-string|null  $estimatedCostAmount  an uncosted line counts as zero; null when none has a price, or two currencies
      * @param  list<string>  $uncostedLines  stock item ids with no usable price
      * @param  numeric-string  $batchFactor
      */

@@ -37,8 +37,8 @@ use Illuminate\Database\Eloquent\Collection;
  *
  * ## Four sources, tried in this order
  *
- * 1. **The published weekly price.** What was really paid, averaged over the last
- *    completed week. Converted into the line's own unit — a price per unit moves
+ * 1. **The standing weekly price.** What was really paid, averaged over the last
+ *    completed week, or what somebody typed for stock with no delivery behind it. Converted into the line's own unit — a price per unit moves
  *    the *opposite* way to a quantity, and only after `canConvert()` says the
  *    pair is convertible at all.
  * 2. **The recipe that makes it.** A line naming something the kitchen produces
@@ -47,11 +47,11 @@ use Illuminate\Database\Eloquent\Collection;
  *    dressing and a second time inside the salad — the same double count
  *    `OrderConsumptionService` avoids at sale time by drawing a sauce off its own
  *    shelf instead of exploding it.
- * 3. **The ingredient's typed purchase price.** Somebody's estimate of what they
+ * 3. **The ingredient's own pack price.** Somebody's estimate of what they
  *    expect to pay. Real, weaker, and reported as such so the initial-price-entry
  *    list can name it.
- * 4. **Nothing.** The line stays uncosted and the total is withheld. Never zero:
- *    a free ingredient and an unpriced one must not cost a recipe the same.
+ * 4. **Nothing.** The line counts as zero in the total and stays on the uncosted
+ *    list, so a free ingredient and an unpriced one never read the same.
  *
  * A purchase beats a derivation deliberately. An item the kitchen both makes and
  * buys (`production_mode = both`, which exists precisely because several articles
@@ -268,10 +268,11 @@ final readonly class WeeklyRecipeCostingService
             }
         }
 
-        // 2. What it costs to make.
+        // 2. What it costs to make. One that is itself short of a price gives way to a typed one.
         $component = $this->componentCost($organisationId, $ingredient, $lineUnitId, $units, $publicationId, $visitedVersionIds);
+        $typed = $component === null || $component['partial'] ? $this->typedPrice($ingredient, $lineUnitId, $units) : null;
 
-        if ($component !== null) {
+        if ($component !== null && $typed === null) {
             return new WeeklyLineCost(
                 $lineNumber,
                 $ingredientId,
@@ -280,12 +281,11 @@ final readonly class WeeklyRecipeCostingService
                 $component['currency'],
                 null,
                 $component['version_id'],
+                isPartial: $component['partial'],
             );
         }
 
         // 3. What somebody typed.
-        $typed = $this->typedPrice($ingredient, $lineUnitId, $units);
-
         if ($typed !== null) {
             return new WeeklyLineCost(
                 $lineNumber,
@@ -362,7 +362,7 @@ final readonly class WeeklyRecipeCostingService
      *
      * @param  array<string, MeasurementUnit>  $units
      * @param  list<string>  $visitedVersionIds
-     * @return array{amount: numeric-string, currency: string, version_id: string}|null
+     * @return array{amount: numeric-string, currency: string, version_id: string, partial: bool}|null
      */
     private function componentCost(
         string $organisationId,
@@ -414,10 +414,9 @@ final readonly class WeeklyRecipeCostingService
             [...$visitedVersionIds, $versionId],
         );
 
-        // Withheld rather than approximated. A component whose own formulation is
-        // part-priced would otherwise contribute a total that silently omits
-        // whatever it could not cost, and the parent would read as complete.
-        if (! $inner->production->isComplete() || $inner->production->currencyCode === null) {
+        // Nothing inside it has a price, so there is nothing to say it costs. With only some
+        // of it priced the known part counts, and `partial` keeps the parent from reading as whole.
+        if ($inner->production->lineCosts === [] || $inner->production->currencyCode === null) {
             return null;
         }
 
@@ -443,6 +442,7 @@ final readonly class WeeklyRecipeCostingService
             'amount' => $restated,
             'currency' => $inner->production->currencyCode,
             'version_id' => (string) $version->getKey(),
+            'partial' => ! $inner->production->isComplete(),
         ];
     }
 
@@ -600,6 +600,7 @@ final readonly class WeeklyRecipeCostingService
             $clone = $line->replicate();
             $clone->unit_cost_amount = $source?->isCosted() === true ? $source->unitCostAmount : null;
             $clone->cost_currency_code = $source?->isCosted() === true ? $source->currencyCode : null;
+            $clone->cost_is_partial = $source !== null && $source->isPartial;
             $clone->line_number = $line->line_number;
             $clone->quantity = $line->quantity;
             $clone->unit_id = $line->unit_id;
@@ -688,15 +689,11 @@ final readonly class WeeklyRecipeCostingService
             return $this->weeklyPrices->atPublication($organisationId, $publicationId, $ingredientIds);
         }
 
-        $prices = $this->weeklyPrices->standingFor($organisationId, $ingredientIds);
-
         // Live estimates only: an ingredient with no weekly price yet is costed from
         // what was last paid for it (owner decision, 13 Oct 2026), so a recipe
         // using something bought today is costed today rather than next Monday.
         // A pinned publication never takes it — it stands on that week alone.
-        $unpriced = array_values(array_diff($ingredientIds, array_keys($prices)));
-
-        return $prices + $this->weeklyPrices->latestPurchaseFor($organisationId, $unpriced);
+        return $this->weeklyPrices->currentFor($organisationId, $ingredientIds);
     }
 
     /**

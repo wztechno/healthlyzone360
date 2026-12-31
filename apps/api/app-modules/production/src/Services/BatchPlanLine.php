@@ -23,8 +23,8 @@ use InvalidArgumentException;
  * The cost half is an **estimate with its provenance attached**, never a bare
  * amount: `weekly` stands on what was actually paid, `component` on the recipe
  * that makes the thing, `fallback` on a price somebody typed, and `none` means
- * the line is uncosted. Uncosted is never zero — a zero reads as free, and a
- * kitchen would price against it.
+ * the line is uncosted. Its own figures stay empty rather than zero, so it never
+ * reads as free; the batch total counts it as zero and lists it.
  */
 final readonly class BatchPlanLine
 {
@@ -73,6 +73,8 @@ final readonly class BatchPlanLine
         public string $costSource,
         public ?string $sourceRecipeVersionId = null,
         public ?string $effectiveFrom = null,
+        /** The recipe that makes it is itself short of a price. */
+        public bool $isCostPartial = false,
     ) {
         $this->required = self::numeric($required, 'required');
         $this->onHand = self::numeric($onHand, 'on hand');

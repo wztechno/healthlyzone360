@@ -663,8 +663,9 @@ final readonly class ProductionOrderService
      * and made 38 divides the same money over 38, which is precisely how the loss
      * raises the unit cost of what was produced.
      *
-     * Withheld unless the cost is `complete`, because a partial total reads
-     * exactly like a complete one and is smaller.
+     * An input nobody has priced counts as zero (owner ruling, 31 Dec 2026), and
+     * the `partial` status beside the figure says so. Null when nothing was
+     * valued, or the inputs disagree about currency.
      *
      * @return numeric-string|null
      */
@@ -674,7 +675,7 @@ final readonly class ProductionOrderService
             return null;
         }
 
-        if ($settlement->status() !== ProductionOrder::COST_COMPLETE) {
+        if ($settlement->status() === ProductionOrder::COST_UNVALUED) {
             return null;
         }
 
@@ -763,13 +764,12 @@ final readonly class ProductionOrderService
     }
 
     /**
-     * Blend the batch into the produced ingredient's moving average — but only
-     * when the cost is complete.
+     * Blend the batch into the produced ingredient's moving average.
      *
-     * Blending a partial total would corrupt the basis every later sale values
-     * against, and raising `quantity_on_hand` at zero cost would silently dilute
-     * the average. So the shelf rises, the valuation basis does not, and the
-     * divergence is said out loud rather than absorbed.
+     * A cost short of a price is blended only where the ingredient has no average
+     * yet, because a low figure is then better than none. Against an average made of
+     * real prices it would pull down what every later sale is valued at, so the shelf
+     * rises, the basis does not, and the divergence is said out loud.
      */
     private function blendFinishedCost(
         ProductionOrder $order,
@@ -780,7 +780,8 @@ final readonly class ProductionOrderService
     ): void {
         $unitCost = $unitCost === null ? null : $this->numeric($unitCost);
 
-        if ($unitCost === null || $currency === null) {
+        if ($unitCost === null || $currency === null
+            || ($settlement->status() !== ProductionOrder::COST_COMPLETE && $this->hasAverage($order))) {
             $settlement->note('The batch cost is not complete, so the produced ingredient\'s average cost was left where it was.');
 
             return;
@@ -812,6 +813,15 @@ final readonly class ProductionOrderService
             $settlement->degrade(ProductionOrder::COST_PARTIAL);
             $settlement->note('The yield could not be blended into the produced ingredient\'s cost: '.$exception->getMessage());
         }
+    }
+
+    private function hasAverage(ProductionOrder $order): bool
+    {
+        return IngredientStockCost::withoutTenancy()
+            ->where('organisation_id', $order->organisation_id)
+            ->where('ingredient_id', $order->production_item_ingredient_id)
+            ->whereNotNull('moving_average_cost_amount')
+            ->exists();
     }
 
     /**
@@ -945,7 +955,7 @@ final readonly class ProductionOrderService
         $order->actual_cost_amount = $settlement->currencyCode === null ? null : $this->roundMoney($settlement->consumedCost);
         $order->actual_cost_currency_code = $settlement->currencyCode === null ? null : $settlement->currencyCode;
         $order->actual_cost_status = $status;
-        $order->actual_unit_cost_amount = $status === ProductionOrder::COST_COMPLETE ? $unitCost : null;
+        $order->actual_unit_cost_amount = $status === ProductionOrder::COST_UNVALUED ? null : $unitCost;
         $order->valuation_note = $settlement->noteText();
 
         $order->status = $ending;
@@ -1048,9 +1058,7 @@ final readonly class ProductionOrderService
         $publication = WeeklyPricePublication::query()
             ->withoutGlobalScopes()
             ->where('organisation_id', $organisationId)
-            ->orderByDesc('effective_from_date')
-            ->orderByDesc('published_at')
-            ->orderByDesc('id')
+            ->orderByRaw(WeeklyPricePublication::NEWEST_FIRST)
             ->first();
 
         return $publication === null ? null : (string) $publication->getKey();

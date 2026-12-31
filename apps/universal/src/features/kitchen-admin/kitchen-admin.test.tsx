@@ -15,6 +15,7 @@ import type {
     AllergenClass,
     BranchOperating,
     CursorPage,
+    CostAmount,
     IngredientAdmin,
     IngredientAdminFilter,
     IngredientAllergenMapping,
@@ -1987,65 +1988,140 @@ describe('the ingredient editor', () => {
         }
     });
 
-    it('shows the unit price as what was last paid, and offers nothing to type into', async () => {
-        const id = ingredientId(3);
-        const stored = ingredient(3);
-
-        await renderStubScreen(<IngredientEditScreen ingredient={String(id)} />, {
+    /** A row priced as the server serves it, and the calls its save makes. */
+    const priceDesk = async (row: IngredientAdmin) => {
+        let stored = row;
+        const setIngredientPrice = jest.fn(async (_id: unknown, price: CostAmount) => {
+            stored = {
+                ...stored,
+                unitPrice: price,
+                unitPriceSource: {
+                    kind: 'typed',
+                    unitCode: 'kg',
+                    perStockUnit: true,
+                    effectiveFrom: '2026-10-12',
+                },
+            };
+        });
+        const updateIngredient = jest.fn(async () => stored);
+        await renderStubScreen(<IngredientEditScreen ingredient={String(row.id)} />, {
             session: kitchenManagerSession(),
             repositories: {
-                kitchenAdmin: { ...editorReads(() => [stored]), getIngredient: async () => stored },
-                kitchenOps: {
-                    listStockItems: async () => [
-                        {
-                            id: 'stock-item-3' as never,
-                            code: 'ITEM-3',
-                            nameEn: 'Shelf',
-                            unitCode: 'kg',
-                            ingredientId: id,
-                            catalogueItemId: null,
-                            backing: 'ingredient',
-                            isStocked: true,
-                            hasHistory: true,
-                            tvaApplies: false,
-                        },
-                    ],
-                    listItemLatestPurchases: async () => [
-                        {
-                            stockItemId: 'stock-item-3' as never,
-                            goodsReceiptId: 'receipt-1' as never,
-                            documentRef: null,
-                            receivedAt: '2026-10-14T09:00:00Z' as never,
-                            quantity: '15',
-                            unitId: null,
-                            unitCode: 'kg',
-                            unitPriceAmount: '2.300000',
-                            costCurrencyCode: 'USD',
-                            supplier: {
-                                id: 'supplier-1' as never,
-                                code: 'S-1',
-                                nameEn: 'Legume Co',
-                            },
-                        },
-                    ],
+                kitchenAdmin: {
+                    ...editorReads(() => [stored]),
+                    getIngredient: async () => stored,
+                    setIngredientPrice,
+                    updateIngredient,
                 },
             },
         });
+        await untilVisible('kitchen-ingredient-unit-price-input');
+        const field = () => screen.getByTestId('kitchen-ingredient-unit-price-input');
+        const type = async (text: string) => {
+            await act(async () => {
+                fireEvent.changeText(field(), text);
+            });
+        };
+        const save = async () => {
+            await act(async () => {
+                fireEvent.press(screen.getByTestId('kitchen-ingredient-editor-screen-save'));
+            });
+        };
+        return { setIngredientPrice, updateIngredient, field, type, save };
+    };
+    const BOUGHT = {
+        kind: 'computed',
+        unitCode: 'kg',
+        perStockUnit: true,
+        effectiveFrom: '2026-10-12',
+    } as const;
 
-        await waitFor(() => {
-            expect(screen.getByTestId('kitchen-ingredient-unit-price-input').props.value).toBe(
-                '2.30',
-            );
-        });
-        expect(screen.getByTestId('kitchen-ingredient-unit-price-input').props.editable).toBe(
-            false,
+    it('shows what a stock unit costs today, and saves a typed price without writing the record', async () => {
+        const desk = await priceDesk(
+            ingredient(3, {
+                measurementUnit: 'kg',
+                unitPrice: { amount: 2.3, currency: 'USD' },
+                unitPriceSource: BOUGHT,
+            }),
         );
+
+        expect(desk.field().props.value).toBe('2.30');
         // The suffix is aria-hidden (the label carries the unit for assistive technology).
         expect(
             screen.getByTestId('kitchen-ingredient-unit-price-unit', {
                 includeHiddenElements: true,
             }),
         ).toHaveTextContent('USD / Kg');
+        expect(screen.getAllByText(/Weekly average of what you paid/)).not.toHaveLength(0);
+
+        await desk.type('4.5');
+        await desk.save();
+
+        await waitFor(() => {
+            expect(desk.setIngredientPrice).toHaveBeenCalledWith(ingredientId(3), {
+                amount: 4.5,
+                currency: 'USD',
+            });
+        });
+        expect(desk.updateIngredient).not.toHaveBeenCalled();
+        await waitFor(() => {
+            expect(desk.field().props.value).toBe('4.50');
+        });
+        expect(screen.getAllByText(/Typed by hand/)).not.toHaveLength(0);
+    });
+
+    it('prices a shared library ingredient without a copy, and keeps the rest of it closed', async () => {
+        const desk = await priceDesk(
+            ingredient(3, {
+                organisationId: null,
+                isEditable: false,
+                measurementUnit: 'kg',
+                unitPrice: { amount: 2.3, currency: 'USD' },
+                unitPriceSource: BOUGHT,
+            }),
+        );
+
+        expect(screen.queryByTestId('kitchen-ingredient-editor-screen-save')).toBeNull();
+        await desk.type('3');
+        await desk.save();
+
+        await waitFor(() => {
+            expect(desk.setIngredientPrice).toHaveBeenCalledWith(ingredientId(3), {
+                amount: 3,
+                currency: 'USD',
+            });
+        });
+        expect(desk.updateIngredient).not.toHaveBeenCalled();
+    });
+
+    it('never sends the price with the record, and refuses one that is not a number', async () => {
+        const desk = await priceDesk(
+            ingredient(3, {
+                measurementUnit: 'kg',
+                unitPrice: { amount: 2.3, currency: 'USD' },
+                unitPriceSource: BOUGHT,
+            }),
+        );
+
+        await desk.type('abc');
+        await desk.save();
+        expect(desk.setIngredientPrice).not.toHaveBeenCalled();
+
+        await desk.type('');
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('kitchen-ingredient-name-en-input'), 'Renamed');
+        });
+        await desk.save();
+        await waitFor(() => {
+            expect(desk.updateIngredient).toHaveBeenCalledTimes(1);
+        });
+        const [, request] = desk.updateIngredient.mock.calls[0] as unknown as [unknown, object];
+        expect(request).not.toHaveProperty('unitPrice');
+        // Emptied is not a price: the one it has comes back.
+        expect(desk.setIngredientPrice).not.toHaveBeenCalled();
+        await waitFor(() => {
+            expect(desk.field().props.value).toBe('2.30');
+        });
     });
 
     it('asks before discarding unsaved changes, and leaves when told to', async () => {

@@ -36,7 +36,11 @@ import { Gate, useCan } from '../../../access/gate.tsx';
 import { pathnameOf } from '../../../navigation/return-to.ts';
 import { useReturnTo } from '../../../navigation/use-return-to.ts';
 import { PageBackPill } from '../../../shell/area-trail.tsx';
-import { CATALOGUE_MANAGE_PERMISSION, CATALOGUE_VIEW_PERMISSION } from '../entity-registry.ts';
+import {
+    CATALOGUE_MANAGE_PERMISSION,
+    CATALOGUE_VIEW_PERMISSION,
+    INVENTORY_VIEW_COSTS_PERMISSION,
+} from '../entity-registry.ts';
 import { IngredientDetail } from '../catalogue/ingredient-detail.tsx';
 import { CatalogueTransferActions } from '../catalogue/catalogue-transfer-actions.tsx';
 import { ingredientImportGuide } from '../catalogue/import-guides.ts';
@@ -138,6 +142,7 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
     const { locale } = useLocale();
     const toast = useToast();
     const canManage = useCan(CATALOGUE_MANAGE_PERMISSION);
+    const canViewCosts = useCan(INVENTORY_VIEW_COSTS_PERMISSION);
     const list = useIngredientList(view);
     const [layout, setLayout] = useListLayout('kitchen.ingredients');
     const print = useListPrint();
@@ -250,7 +255,7 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                     testID="kitchen-ingredients-toolbar"
                     joined={joined}
                     label={t('kitchen:lens.label')}
-                    figures={lensFigures(list, t)}
+                    figures={lensFigures(list, canViewCosts, t)}
                     {...statusLensMix(list, t)}
                     scope={
                         <Select<string>
@@ -554,24 +559,33 @@ const ALL_SCOPE = '*';
  * the client (`useIngredientList`), and pressing it again lets go; it counts the rows the list
  * shows — the status included — like the cards did.
  */
-function lensFigures(list: IngredientListState, t: TFunction): readonly LensFigure[] {
+function lensFigures(
+    list: IngredientListState,
+    canViewCosts: boolean,
+    t: TFunction,
+): readonly LensFigure[] {
     const counted = (count: number) => (list.countsPending ? null : count);
     return [
         ...statusLensFigures(list, t, {
             allLabel: t('kitchen:lens.allIngredients'),
         }),
-        {
-            key: 'uncosted',
-            separated: true,
-            label: t('kitchen:list.statUnpriced'),
-            value: counted(list.uncostedCount),
-            tone: 'warning',
-            active: list.uncosted,
-            onPress: () => {
-                list.setUncosted(!list.uncosted);
-            },
-            accessibilityLabel: t('kitchen:lens.uncostedAction'),
-        },
+        // A member who may not see costs is served no price at all, which is not "none has one".
+        ...(canViewCosts
+            ? [
+                  {
+                      key: 'uncosted',
+                      separated: true,
+                      label: t('kitchen:list.statUnpriced'),
+                      value: counted(list.uncostedCount),
+                      tone: 'warning' as const,
+                      active: list.uncosted,
+                      onPress: () => {
+                          list.setUncosted(!list.uncosted);
+                      },
+                      accessibilityLabel: t('kitchen:lens.uncostedAction'),
+                  },
+              ]
+            : []),
         // Only while there is one: a chip that reads 0 on most days costs the actions their line.
         ...(list.incomplete || list.incompleteCount > 0
             ? [

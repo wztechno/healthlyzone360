@@ -332,6 +332,25 @@ describe('dish margins', () => {
         expect(screen.getByTestId('kitchen-dish-margin-margin-2')).toHaveTextContent('—');
     });
 
+    it('states a margin short of a price, and says an ingredient has none', async () => {
+        const [first, ...others] = margins.dishes;
+        await renderStubScreen(<DishMarginsScreen />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                kitchenOps: {
+                    getDishMargins: async () => ({
+                        ...margins,
+                        dishes: [{ ...first!, hasMissingPrices: true }, ...others],
+                    }),
+                },
+            },
+        });
+
+        expect(await screen.findByText('An ingredient has no price')).toBeTruthy();
+        expect(screen.getByTestId('kitchen-dish-margin-margin-1')).toHaveTextContent('20.00%');
+        expect(screen.getAllByText('Below target').length).toBeGreaterThan(1);
+    });
+
     it('names each row’s pack and place, and costs only the contents while the packaging is unknown', async () => {
         await renderStubScreen(<DishMarginsScreen />, {
             session: kitchenManagerSession(),

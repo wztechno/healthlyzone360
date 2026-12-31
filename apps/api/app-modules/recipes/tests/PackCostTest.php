@@ -98,6 +98,7 @@ it('costs a kilogram pack: the fill at the production cost, plus each item', fun
         'packaging_amount' => '0.500000',
         'cost_amount' => '3.250000',
         'withheld_reason' => null,
+        'has_missing_prices' => false,
     ]]);
 });
 
@@ -165,7 +166,7 @@ it('withholds the packaging and the cost, with the reason, and keeps the content
     expect(array_column($packs, 'withheld_reason', 'key'))->toBe([
         'none' => 'packaging_unknown',
         'no-container' => 'packaging_unknown',
-        'unpriced' => 'packaging_unpriced',
+        'unpriced' => null,
         'bag' => 'unit_unsupported',
     ])
         ->and(array_column($packs, 'contents_amount', 'key'))->toBe([
@@ -174,11 +175,12 @@ it('withholds the packaging and the cost, with the reason, and keeps the content
             'unpriced' => '2.750000',
             'bag' => null,
         ])
-        ->and(array_unique(array_column($packs, 'packaging_amount')))->toBe([null])
-        ->and(array_unique(array_column($packs, 'cost_amount')))->toBe([null]);
+        // The tub nobody priced counts as zero beside the one that is, and the pack says so.
+        ->and(array_column($packs, 'cost_amount', 'key'))->toBe(['none' => null, 'no-container' => null, 'unpriced' => '3.150000', 'bag' => null])
+        ->and(array_keys(array_filter(array_column($packs, 'has_missing_prices', 'key'))))->toBe(['unpriced']);
 });
 
-it('withholds a pack whose production is incomplete, and a piece pack with no piece count', function (): void {
+it('counts an ingredient with no price as zero and says so, and withholds a piece pack with no piece count', function (): void {
     $tub = RecipeWorld::packagingItem($this->organisation, 'Tub', '0.40', '0.5');
 
     $priced = previewPackCosts($this, [
@@ -196,8 +198,10 @@ it('withholds a pack whose production is incomplete, and a piece pack with no pi
 
     expect($priced[0]['withheld_reason'])->toBe('no_piece_count')
         ->and($priced[0]['contents_amount'])->toBeNull()
-        ->and($unpriced[0]['withheld_reason'])->toBe('production_incomplete')
-        ->and($unpriced[0]['contents_amount'])->toBeNull();
+        ->and($unpriced[0]['withheld_reason'])->toBeNull()
+        ->and($unpriced[0]['contents_amount'])->toBe('0.000000')
+        ->and($unpriced[0]['cost_amount'])->toBe('0.400000')
+        ->and($unpriced[0]['has_missing_prices'])->toBeTrue();
 });
 
 it('refuses a weight fill against a yield counted in pieces', function (): void {
@@ -363,6 +367,7 @@ it('costs packs over a saved published version at the live production cost', fun
         'packaging_amount' => '0.400000',
         'cost_amount' => '3.150000',
         'withheld_reason' => null,
+        'has_missing_prices' => false,
     ]]);
 });
 

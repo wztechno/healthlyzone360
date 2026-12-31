@@ -198,6 +198,13 @@ function CostReport() {
                             label={t('kitchen:ops.costReport.marginWithheld')}
                         />
                     ) : null}
+                    {row.isMarginMissingPrices === true ? (
+                        <Badge
+                            testID={`kitchen-cost-report-${row.month}-missing-prices`}
+                            tone="warning"
+                            label={t('kitchen:ops.costReport.missingPrices')}
+                        />
+                    ) : null}
                 </View>
             ),
         },
@@ -363,18 +370,25 @@ function CostReport() {
                           note: t('kitchen:ops.costReport.window.withheldNote', {
                               lines: viewing.uncostedLineCount,
                               exceptions: viewing.exceptionCount,
-                              batches: viewing.unvaluedBatchCount,
                           }),
                       }
-                    : viewing.hasDataQualityFlag
+                    : viewing.isMarginMissingPrices === true
                       ? {
                             status: {
-                                label: t('kitchen:ops.costReport.flagged'),
+                                label: t('kitchen:ops.costReport.missingPrices'),
                                 tone: 'warning' as const,
                             },
-                            note: t('kitchen:ops.costReport.window.flaggedNote'),
+                            note: t('kitchen:ops.costReport.window.missingPricesNote'),
                         }
-                      : {})}
+                      : viewing.hasDataQualityFlag
+                        ? {
+                              status: {
+                                  label: t('kitchen:ops.costReport.flagged'),
+                                  tone: 'warning' as const,
+                              },
+                              note: t('kitchen:ops.costReport.window.flaggedNote'),
+                          }
+                        : {})}
                 fields={[
                     {
                         key: 'spend',

@@ -362,7 +362,20 @@ export function mapIngredientAdmin(
                   },
         b2bPrice: mapCostAmount(wire.b2b_price_amount, wire.price_currency_code),
         b2cPrice: mapCostAmount(wire.b2c_price_amount, wire.price_currency_code),
-        unitPrice: mapCostAmount(wire.unit_price_amount, wire.price_currency_code),
+        // What it costs today, never `unit_price_amount`: that is only what was typed on the row.
+        unitPrice: mapCostAmount(
+            wire.current_price?.amount ?? null,
+            wire.current_price?.currency_code ?? null,
+        ),
+        unitPriceSource:
+            wire.current_price == null
+                ? null
+                : {
+                      kind: wire.current_price.source,
+                      unitCode: wire.current_price.unit_code,
+                      perStockUnit: wire.current_price.unit_code === wire.default_unit_code,
+                      effectiveFrom: wire.current_price.effective_from,
+                  },
         // The column defaults to false and the presenter always sends it; `undefined` here means an
         // older payload, and "not on sale" is the safe reading of one.
         isSellable: wire.is_sellable ?? false,
@@ -1343,6 +1356,7 @@ function mapComputedCost(
             packaging: amount(pack.packaging_amount),
             cost: amount(pack.cost_amount),
             withheldReason: pack.withheld_reason,
+            hasMissingPrices: pack.has_missing_prices,
         })),
     };
 }

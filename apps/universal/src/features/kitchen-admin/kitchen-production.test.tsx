@@ -390,7 +390,13 @@ describe('one batch', () => {
         expect(screen.queryByTestId('kitchen-production-batch-plan')).toBeNull();
     });
 
-    it('withholds the unit cost of a batch whose valuation could not complete', async () => {
+    it.each([
+        // Nothing could be valued, or it finished before a missing price counted as zero.
+        ['unvalued', null, 'Withheld'],
+        ['partial', null, 'Withheld'],
+        // An input with no price counts as zero: the figure stands, marked, with the reason.
+        ['partial', '1.400000', 'AED 1.40'],
+    ] as const)('marks a %s batch with unit cost %s', async (status, unitCost, shown) => {
         await withDeskWidth(async () => {
             await renderStubScreen(<ProductionBatchScreen order={BATCH_ID} />, {
                 session: kitchenManagerSession(),
@@ -405,8 +411,8 @@ describe('one batch', () => {
                                     usableYieldQuantity: '37.0000',
                                     actualCostAmount: '52.000000',
                                     actualCostCurrencyCode: 'AED',
-                                    actualUnitCostAmount: null,
-                                    actualCostStatus: 'partial',
+                                    actualUnitCostAmount: unitCost,
+                                    actualCostStatus: status,
                                     valuationNote: 'Salt carried no moving average.',
                                 }),
                                 lines: [line()],
@@ -419,11 +425,9 @@ describe('one batch', () => {
             await waitFor(() => {
                 expect(screen.getByTestId('kitchen-production-batch-cost-unit')).toBeTruthy();
             });
-            // A partial total reads exactly like a whole one and is smaller. "Withheld" is the
-            // only honest thing to print, and the valuation's reason is behind its (i).
             expect(
                 screen.getByTestId('kitchen-production-batch-cost-unit-value'),
-            ).toHaveTextContent('Withheld');
+            ).toHaveTextContent(shown);
             expect(screen.getByTestId('kitchen-production-batch-cost-unit-info')).toBeTruthy();
         });
     });
