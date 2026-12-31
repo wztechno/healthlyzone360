@@ -343,6 +343,32 @@ describe('Packs & prices', () => {
         expect(reports.at(-1)?.dirty).toBe(true);
     });
 
+    it('offers Add packs only once the saved packs are read, so a save never leaves them out', async () => {
+        let release: (packs: ItemPacks) => void = () => undefined;
+        const read = new Promise<ItemPacks>((resolve) => {
+            release = resolve;
+        });
+        await renderSection({ getItemPacks: () => read });
+
+        await untilVisible('kitchen-packs-packs');
+        expect(screen.queryByTestId('kitchen-packs-add')).toBeNull();
+
+        await act(async () => {
+            release(itemPacks());
+        });
+        await untilVisible('kitchen-packs-add');
+        expect(screen.getByTestId(`${PACK}-fill-input`)).toBeTruthy();
+    });
+
+    it('says so when the saved packs cannot be read, and offers no pack to add', async () => {
+        await renderSection({
+            getItemPacks: async () => throwFailure(conflictFailure({ currentLockVersion: 6 })),
+        });
+
+        await untilVisible('kitchen-packs-error');
+        expect(screen.queryByTestId('kitchen-packs-add')).toBeNull();
+    });
+
     it('adds a pack for each container ticked, all at once', async () => {
         const { reports } = await renderSection({});
 
