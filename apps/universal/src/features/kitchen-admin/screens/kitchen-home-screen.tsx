@@ -52,6 +52,7 @@ import {
     useKitchenDisplayQuery,
 } from '../../../data/kitchen-orders-hooks.ts';
 import { useOrderDeskShortfallCountQuery } from '../../../data/order-desk-hooks.ts';
+import { ForbiddenScreen } from '../../../screens/forbidden-screen.tsx';
 import { useAccessState, useSession } from '../../../session/session-provider.tsx';
 import { operatingDraftsFrom, summariseOperating } from '../delivery-model.ts';
 import {
@@ -61,7 +62,7 @@ import {
     ORDER_MANAGE_PERMISSION,
     ORDER_PREPARE_PERMISSION,
     ORDER_VIEW_PERMISSION,
-    WORKSPACE_PERMISSIONS,
+    canOpenKitchen,
     permittedFamilies,
 } from '../entity-registry.ts';
 import type { EntityFamily } from '../entity-registry.ts';
@@ -774,8 +775,17 @@ export function KitchenHomeScreen() {
             ? todayDate
             : t('kitchen:hub.dateLine', { date: todayDate, branch: branchName });
 
+    // Nothing here opens for this person: one refusal, not a list of every code the workspace has.
+    if (!canOpenKitchen(state)) {
+        return (
+            <Gate area="kitchen" testID="kitchen-home">
+                <ForbiddenScreen testID="kitchen-home-forbidden" reason="permission_missing" />
+            </Gate>
+        );
+    }
+
     return (
-        <Gate area="kitchen" requirement={{ anyOf: WORKSPACE_PERMISSIONS }} testID="kitchen-home">
+        <Gate area="kitchen" testID="kitchen-home">
             <Cascade space="md" testID="kitchen-home-screen">
                 {setup.data?.isLive === false ? (
                     <Callout

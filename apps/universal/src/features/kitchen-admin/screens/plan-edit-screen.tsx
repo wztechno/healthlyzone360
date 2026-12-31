@@ -55,7 +55,13 @@ import {
 import { withReturnTo } from '../../../navigation/return-to.ts';
 import { useCurrentHref, useReturnTo } from '../../../navigation/use-return-to.ts';
 import { PlanMatrixGrid } from '../commercial/plan-matrix-grid.tsx';
-import { CATALOGUE_MANAGE_PERMISSION, CATALOGUE_VIEW_PERMISSION } from '../entity-registry.ts';
+import {
+    CATALOGUE_MANAGE_PERMISSION,
+    CATALOGUE_PUBLISH_PERMISSION,
+    PLAN_MANAGE_PERMISSION,
+    PLAN_PUBLISH_PERMISSION,
+    pageRequirement,
+} from '../entity-registry.ts';
 import { focusField, focusSection } from '../field-focus.ts';
 import {
     dietClassificationKey,
@@ -341,11 +347,7 @@ export interface PlanEditScreenProps {
 
 export function PlanEditScreen({ plan, returnTo }: PlanEditScreenProps) {
     return (
-        <Gate
-            area="kitchen"
-            requirement={{ allOf: [CATALOGUE_VIEW_PERMISSION] }}
-            testID="kitchen-plan-editor"
-        >
+        <Gate area="kitchen" requirement={pageRequirement('plans')} testID="kitchen-plan-editor">
             <PlanEditor plan={plan} returnTo={returnTo} />
         </Gate>
     );
@@ -358,7 +360,11 @@ function PlanEditor({ plan, returnTo }: PlanEditScreenProps) {
     const { locale } = useLocale();
     const formatter = useFormatter();
     const toast = useToast();
-    const canManage = useCan(CATALOGUE_MANAGE_PERMISSION);
+    // Saving a plan writes its catalogue item as well as its plan, so it asks for both codes.
+    const canManage = useCan([CATALOGUE_MANAGE_PERMISSION, PLAN_MANAGE_PERMISSION]);
+    // Going on sale asks for both publish codes; coming off it, the catalogue's alone.
+    const canRetire = useCan(CATALOGUE_PUBLISH_PERMISSION);
+    const canPublish = useCan([CATALOGUE_PUBLISH_PERMISSION, PLAN_PUBLISH_PERMISSION]);
     // Cancel and the not-found link step back to wherever the reader came from — the plan list as
     // they left it — and only open a fresh list when there is no history to return to.
     const back = useReturnTo(returnTo, '/kitchen/plans');
@@ -1324,7 +1330,8 @@ function PlanEditor({ plan, returnTo }: PlanEditScreenProps) {
                                     }}
                                 />
                                 {/* Publication is never offered before the plan exists. */}
-                                {isCreating || !canManage ? null : isPublished ? (
+                                {isCreating ||
+                                !(isPublished ? canRetire : canPublish) ? null : isPublished ? (
                                     <Button
                                         testID="kitchen-plan-retire"
                                         variant="secondary"

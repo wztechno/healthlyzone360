@@ -13,8 +13,7 @@ import { TrailLeafProvider, useTrailLeaf, useTrailLeafState } from '../../shell/
 import { returnCrumbLabel } from './came-from.ts';
 import { AdminTrail } from '../../ui/admin-trail.tsx';
 import type { AdminCrumb } from '../../ui/admin-trail.tsx';
-import { ENTITY_FAMILIES } from './entity-registry.ts';
-import type { EntityFamily } from './entity-registry.ts';
+import { familyForPath } from './entity-registry.ts';
 import {
     OVERVIEW_HREF,
     activeKitchenNavHref,
@@ -140,14 +139,6 @@ export const KitchenTrailProvider = TrailLeafProvider;
 /** One crumb of the kitchen trail — the admin trail's (`ui/admin-trail.tsx`). */
 export type KitchenCrumb = AdminCrumb;
 
-/** The deepest registry family an href sits under — `/kitchen/order-desk/cash` is Cash's. */
-function familyOf(href: string): EntityFamily | undefined {
-    const path = pathnameOf(href);
-    return ENTITY_FAMILIES.filter(
-        (candidate) => path === candidate.href || path.startsWith(`${candidate.href}/`),
-    ).sort((a, b) => b.href.length - a.href.length)[0];
-}
-
 /**
  * The crumbs for the current kitchen route. Empty on the hub, where a trail naming the page you
  * are on is furniture — which is the caller's signal to draw the area title instead.
@@ -229,7 +220,7 @@ export function useKitchenTrail(navigation?: readonly NavigationItem[]): readonl
         const family = items.find((item) => item.href === activeHref);
 
         // Opened from another page than this family: that page is the way back, on every page.
-        const returnFamily = returnTo === null ? undefined : familyOf(returnTo);
+        const returnFamily = returnTo === null ? undefined : familyForPath(pathnameOf(returnTo));
         // Only once this page's own family is known: until the access state lands every family
         // reads as "elsewhere", and the trail would flash a return for the page's own list.
         if (

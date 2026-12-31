@@ -63,7 +63,11 @@ import {
     zoneAreaIds,
 } from '../delivery-model.ts';
 import { ServiceAreaPicker } from '../delivery-row-editors.tsx';
-import { CATALOGUE_MANAGE_PERMISSION, CATALOGUE_VIEW_PERMISSION } from '../entity-registry.ts';
+import {
+    DELIVERY_ZONE_MANAGE_PERMISSION,
+    PRICE_LIST_VIEW_PERMISSION,
+    pageRequirement,
+} from '../entity-registry.ts';
 import { focusField, focusSection } from '../field-focus.ts';
 import { ISO_WEEKDAYS, displayName, minorAmountToInput, statusKey, statusTone } from '../format.ts';
 import { returnCrumbLabel } from '../came-from.ts';
@@ -173,7 +177,7 @@ export function DeliveryZoneEditScreen({ zone, returnTo }: DeliveryZoneEditScree
     return (
         <Gate
             area="kitchen"
-            requirement={{ allOf: [CATALOGUE_VIEW_PERMISSION] }}
+            requirement={pageRequirement('delivery-zones')}
             testID="kitchen-zone-editor"
         >
             <DeliveryZoneEditor zone={zone} returnTo={returnTo} />
@@ -250,7 +254,7 @@ function DeliveryZoneEditor({ zone, returnTo }: DeliveryZoneEditScreenProps) {
     const here = useCurrentHref();
     const { locale } = useLocale();
     const toast = useToast();
-    const canManage = useCan(CATALOGUE_MANAGE_PERMISSION);
+    const canManage = useCan(DELIVERY_ZONE_MANAGE_PERMISSION);
     const organisationCountry = useOrganisationCountry();
     // Cancel, the not-found link and a finished save all step back to wherever the reader came
     // from — the list as they left it — and only open a fresh list when there is no history.
@@ -261,7 +265,8 @@ function DeliveryZoneEditor({ zone, returnTo }: DeliveryZoneEditScreenProps) {
 
     const record = useAdminZoneQuery(parsed);
     const allZones = useAdminZonesQuery({ limit: 100 });
-    const priceLists = usePriceListsQuery({ limit: 100 });
+    // Only to suggest a currency, so a reader who may not see prices does without.
+    const priceLists = usePriceListsQuery({ limit: 100 }, useCan(PRICE_LIST_VIEW_PERMISSION));
     const gazetteer = useServiceAreasQuery(organisationCountry);
     const kitchenWindows = useDeliveryWindowsQuery();
 

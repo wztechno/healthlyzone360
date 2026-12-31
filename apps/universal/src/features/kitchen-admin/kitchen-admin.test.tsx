@@ -54,7 +54,7 @@ import type { RepositoryOverrides } from '../../testing/stub-repositories.ts';
 import { withDeskWidth } from '../../testing/desk-width.ts';
 import { renderStubScreen } from '../../testing/stub-screen.tsx';
 import { displayName, isTranslationIncomplete, statusTone, unitDimension } from './format.ts';
-import { ENTITY_FAMILIES, WORKSPACE_PERMISSIONS, permittedFamilies } from './entity-registry.ts';
+import { ENTITY_FAMILIES, permittedFamilies } from './entity-registry.ts';
 import { AllergenClassesScreen } from './screens/allergen-classes-screen.tsx';
 import { canSaveFiles } from './save-download.ts';
 import { IngredientEditScreen } from './screens/ingredient-edit-screen.tsx';
@@ -574,12 +574,6 @@ describe('entity registry', () => {
             entitlements: new Set<string>(),
         };
         expect(permittedFamilies(state)).toEqual([]);
-    });
-
-    it('gates every family on a permission that the hub route also demands', () => {
-        for (const family of ENTITY_FAMILIES) {
-            expect(WORKSPACE_PERMISSIONS).toContain(family.permission);
-        }
     });
 
     it('assigns every family to a known ops group', () => {

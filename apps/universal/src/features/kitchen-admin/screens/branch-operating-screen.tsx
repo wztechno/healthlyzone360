@@ -47,7 +47,11 @@ import {
 } from '../delivery-model.ts';
 import type { OperatingDayDraft } from '../delivery-model.ts';
 import { OperatingWeekRows } from '../delivery-row-editors.tsx';
-import { CATALOGUE_MANAGE_PERMISSION, CATALOGUE_VIEW_PERMISSION } from '../entity-registry.ts';
+import {
+    BRANCH_MANAGE_PERMISSION,
+    CATALOGUE_MANAGE_PERMISSION,
+    pageRequirement,
+} from '../entity-registry.ts';
 import { useKitchenTrailLeaf } from '../kitchen-ops-shell.tsx';
 import { EditorGuardDialogs, RecordFormOpening } from '../record-form-opening.tsx';
 import { serverFieldErrors } from '../server-field-errors.ts';
@@ -141,7 +145,7 @@ export function BranchOperatingScreen() {
     return (
         <Gate
             area="kitchen"
-            requirement={{ allOf: [CATALOGUE_VIEW_PERMISSION] }}
+            requirement={pageRequirement('branch-operating')}
             testID="kitchen-branch-hours"
         >
             <BranchOperatingEditor />
@@ -158,7 +162,9 @@ function BranchOperatingEditor() {
     );
     const finishDetour = useFinishDetour(back);
     const { t } = useTranslation();
-    const canManage = useCan(CATALOGUE_MANAGE_PERMISSION);
+    const canManage = useCan(BRANCH_MANAGE_PERMISSION);
+    // The timings are the catalogue's: the server asks its code for them, not the branch's.
+    const canManageTimings = useCan(CATALOGUE_MANAGE_PERMISSION);
     const access = useAccessState();
 
     const branchId = access.branch === undefined ? null : kitchenBranchOf(String(access.branch.id));
@@ -437,7 +443,9 @@ function BranchOperatingEditor() {
 
                     <BranchClosuresSection canManage={canManage} />
 
-                    {canManage ? <ServiceTimingsSection onDirtyChange={setTimingsDirty} /> : null}
+                    {canManageTimings ? (
+                        <ServiceTimingsSection onDirtyChange={setTimingsDirty} />
+                    ) : null}
                 </View>
             </View>
 

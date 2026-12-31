@@ -4,6 +4,7 @@ import {
     PAGE_EXTRAS,
     extrasForFamily,
     familiesInGroup,
+    familyAccess,
 } from './entity-registry.ts';
 import type { EntityFamily, EntityGroup, PageExtra } from './entity-registry.ts';
 
@@ -17,9 +18,9 @@ import type { EntityFamily, EntityGroup, PageExtra } from './entity-registry.ts'
  *
  * ## It is a projection, not a set of switches
  *
- * `catalogue.view_organisation` is the `permission` of ten families, so Ingredients → View also
- * lights Products, Sauces, Meals, Packaging, Plans and more. There is no way around that: the
- * backend gates all ten on one code, and inventing a per-page code would be inventing an
+ * `catalogue.view_organisation` is the `permission` of several families, so Ingredients → View also
+ * lights Resale, Packaging and more. There is no way around that: the backend gates them all on
+ * one code, and inventing a per-page code would be inventing an
  * authority the server does not have.
  *
  * So the grid is **recomputed from the code set after every change** rather than holding per-row
@@ -61,15 +62,9 @@ export function levelsFor(family: EntityFamily): readonly PageLevel[] {
     return PAGE_LEVELS;
 }
 
-/** The level a code set puts a family at. */
+/** The level a code set puts a family at — the same answer the menu and the address guard get. */
 export function pageLevelFor(family: EntityFamily, codes: ReadonlySet<string>): PageLevel {
-    const manages = family.managePermission !== null && codes.has(family.managePermission);
-
-    // A family whose two codes are the same reads Manage from the one code, because that is what
-    // holding it means — see `levelsFor`.
-    if (manages && family.managePermission === family.permission) return 'manage';
-    if (!codes.has(family.permission)) return 'none';
-    return manages ? 'manage' : 'view';
+    return familyAccess(codes, family);
 }
 
 /** Whether a sub-row's code is present. Sub-rows are a checkbox, not a level. */
@@ -168,11 +163,11 @@ export function unmappedCodes(
  * Set one family to a level, and return the new code set.
  *
  * Manage implies View, because the registry's pairs are cumulative — `catalogue.manage_organisation`
- * without its partner is a state no screen can reach and no backend role holds. Setting None
- * removes both.
+ * without its partner is a state no screen can reach. Setting None
+ * removes both, unless another page still edits with the second.
  *
  * What it does **not** do is reason about the siblings. Removing `catalogue.view_organisation` takes
- * it away from all ten families at once, which is exactly what the server would do, and
+ * it away from every family that names it, which is exactly what the server would do, and
  * {@link pageSections} recomputed afterwards is what shows the person that it happened.
  */
 export function applyPageLevel(
@@ -184,11 +179,23 @@ export function applyPageLevel(
 
     if (level === 'none') {
         next.delete(family.permission);
-        if (family.managePermission !== null) next.delete(family.managePermission);
+        // Plans is edited with the catalogue's code but opened with its own, so None there must not
+        // take Edit away from Ingredients. A code goes with the last page that is edited by it.
+        const manage = family.managePermission;
+        const stillEdits = ENTITY_FAMILIES.some(
+            (other) =>
+                other.managePermission === manage &&
+                other.permission !== manage &&
+                familyAccess(next, other) === 'manage',
+        );
+        if (manage !== null && !stillEdits) next.delete(manage);
         return next;
     }
 
     next.add(family.permission);
+    // A page that reads through several codes needs them all, or the level just picked would not
+    // open it. None leaves them: they are other pages' codes.
+    for (const code of family.alsoRequires ?? []) next.add(code);
 
     if (family.managePermission !== null) {
         if (level === 'manage') next.add(family.managePermission);

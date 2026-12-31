@@ -23,7 +23,7 @@ import { View } from 'react-native';
 import { Gate } from '../../../access/gate.tsx';
 import { toFailure } from '../../../data/hooks.ts';
 import { useReviewQueueQuery } from '../../../data/kitchen-admin-hooks.ts';
-import { CATALOGUE_VIEW_PERMISSION } from '../entity-registry.ts';
+import { pageRequirement } from '../entity-registry.ts';
 import { displayName, statusKey } from '../format.ts';
 import { ReviewTable, useReviewColumns } from '../review/review-table.tsx';
 import { buildReviewQueue, isBlocked, reviewFamilyKey, reviewReasonKey } from '../review-queue.ts';
@@ -78,11 +78,7 @@ import { withQuery, withReturnTo } from '../../../navigation/return-to.ts';
  */
 export function ReviewScreen({ view }: { readonly view?: string | undefined }) {
     return (
-        <Gate
-            area="kitchen"
-            requirement={{ allOf: [CATALOGUE_VIEW_PERMISSION] }}
-            testID="kitchen-review"
-        >
+        <Gate area="kitchen" requirement={pageRequirement('review')} testID="kitchen-review">
             <ReviewQueueBody view={view} />
         </Gate>
     );

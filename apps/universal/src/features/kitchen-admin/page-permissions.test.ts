@@ -92,14 +92,18 @@ describe('reading a level off a code set', () => {
 
 describe('the grid', () => {
     it('names the siblings a shared code moves with it', () => {
-        // `catalogue.view_organisation` gates ten families. The row has to say so, because
-        // setting one and watching nine others move is otherwise indistinguishable from a bug.
+        // `catalogue.view_organisation` gates several families. The row has to say so, because
+        // setting one and watching the others move is otherwise indistinguishable from a bug.
         const sections = pageSections(new Set());
         const rows = sections.flatMap((section) => section.rows);
         const ingredients = rows.find((row) => row.family.key === 'ingredients');
 
         expect(ingredients).toBeDefined();
-        expect(ingredients?.alsoOpens.length).toBeGreaterThan(5);
+        expect(ingredients?.alsoOpens.map((sibling) => sibling.key)).toEqual([
+            'packaging',
+            'products',
+            'allergen-classes',
+        ]);
         for (const sibling of ingredients?.alsoOpens ?? []) {
             expect(sibling.permission).toBe('catalogue.view_organisation');
             expect(sibling.key).not.toBe('ingredients');
@@ -113,7 +117,7 @@ describe('the grid', () => {
     });
 
     it('moves the siblings when one of them is set', () => {
-        // The projection, stated. Setting Ingredients to View is setting nine pages to View,
+        // The projection, stated. Setting Ingredients to View sets its siblings to View,
         // because that is what the one code the backend checks actually does.
         const next = applyPageLevel(new Set(), family('ingredients'), 'view');
         const rows = pageSections(next).flatMap((row) => row.rows);
@@ -185,6 +189,46 @@ describe('writing back', () => {
                 expect(pageLevelFor(f, applyPageLevel(new Set(), f, level))).toBe(level);
             }
         }
+    });
+
+    it('adds every code a page reads through, so the level picked is a page that opens', () => {
+        const next = applyPageLevel(new Set(), family('review'), 'view');
+
+        expect([...next].sort()).toEqual([
+            'catalogue.view_organisation',
+            'price_list.view_organisation',
+            'recipe.view_organisation',
+        ]);
+        expect(pageLevelFor(family('review'), new Set(['price_list.view_organisation']))).toBe(
+            'none',
+        );
+    });
+
+    it('reads a commercial manager as a reader of plans, not an editor', () => {
+        const commercial = new Set([
+            'plan.manage_organisation',
+            'catalogue.view_organisation',
+            'price_list.view_organisation',
+        ]);
+        expect(pageLevelFor(family('plans'), commercial)).toBe('view');
+        expect(
+            pageLevelFor(
+                family('plans'),
+                new Set([...commercial, 'catalogue.manage_organisation']),
+            ),
+        ).toBe('manage');
+    });
+
+    it('leaves Ingredients editable when Plans falls to None', () => {
+        const manager = applyPageLevel(
+            applyPageLevel(new Set(), family('ingredients'), 'manage'),
+            family('plans'),
+            'manage',
+        );
+        const next = applyPageLevel(manager, family('plans'), 'none');
+
+        expect(pageLevelFor(family('plans'), next)).toBe('none');
+        expect(pageLevelFor(family('ingredients'), next)).toBe('manage');
     });
 
     it('toggles an extra without touching its parent', () => {
