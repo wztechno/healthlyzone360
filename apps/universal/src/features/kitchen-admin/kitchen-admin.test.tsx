@@ -48,6 +48,7 @@ import {
     testMeResponse,
     testMembership,
     testOrganisation,
+    kitchenManagerSessionWithout,
 } from '../../testing/session-fixtures.ts';
 import { page } from '../../testing/stub-repositories.ts';
 import type { RepositoryOverrides } from '../../testing/stub-repositories.ts';
@@ -913,6 +914,20 @@ describe('the ingredient list', () => {
         expect(
             screen.getByTestId(`kitchen-ingredient-${String(unset.id)}-diets-none`),
         ).toBeTruthy();
+    });
+
+    it('offers View and no Edit to a reader', async () => {
+        const row = ingredient(1);
+        await renderStubScreen(<IngredientsScreen />, {
+            session: kitchenManagerSessionWithout('catalogue.manage_organisation'),
+            repositories: {
+                kitchenAdmin: { listIngredients: ingredientListing(() => [row]) },
+            },
+        });
+        await untilVisible('kitchen-ingredients-table');
+
+        expect(screen.getByTestId(`kitchen-ingredient-${String(row.id)}-view`)).toBeTruthy();
+        expect(screen.queryByTestId(`kitchen-ingredient-${String(row.id)}-open`)).toBeNull();
     });
 
     it('lets the reader choose up to seven columns, keeping Item', async () => {

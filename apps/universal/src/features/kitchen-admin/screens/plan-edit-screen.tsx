@@ -72,6 +72,7 @@ import {
     summarisePlanDurations,
     summarisePlanPrices,
 } from '../format.ts';
+import { useCanOpen } from '../kitchen-page-guard.tsx';
 import { returnCrumbLabel } from '../came-from.ts';
 import { useFinishDetour } from '../finish-detour.ts';
 import { useKitchenTrailLeaf } from '../kitchen-ops-shell.tsx';
@@ -363,6 +364,7 @@ function PlanEditor({ plan, returnTo }: PlanEditScreenProps) {
     // Saving a plan writes its catalogue item as well as its plan, so it asks for both codes.
     const canManage = useCan([CATALOGUE_MANAGE_PERMISSION, PLAN_MANAGE_PERMISSION]);
     // Going on sale asks for both publish codes; coming off it, the catalogue's alone.
+    const canOpen = useCanOpen();
     const canRetire = useCan(CATALOGUE_PUBLISH_PERMISSION);
     const canPublish = useCan([CATALOGUE_PUBLISH_PERMISSION, PLAN_PUBLISH_PERMISSION]);
     // Cancel and the not-found link step back to wherever the reader came from — the plan list as
@@ -1760,19 +1762,24 @@ function PlanEditor({ plan, returnTo }: PlanEditScreenProps) {
                             testID="kitchen-plan-prices"
                             title={t('kitchen:plans.sectionPrices')}
                             actions={
-                                <Button
-                                    testID="kitchen-plan-prices-open"
-                                    size="sm"
-                                    variant="ghost"
-                                    label={t('kitchen:plans.openPriceLists')}
-                                    onPress={() => {
-                                        guard.intercept(() => {
-                                            router.push(
-                                                withReturnTo('/kitchen/price-lists', here) as never,
-                                            );
-                                        });
-                                    }}
-                                />
+                                !canOpen('/kitchen/price-lists') ? undefined : (
+                                    <Button
+                                        testID="kitchen-plan-prices-open"
+                                        size="sm"
+                                        variant="ghost"
+                                        label={t('kitchen:plans.openPriceLists')}
+                                        onPress={() => {
+                                            guard.intercept(() => {
+                                                router.push(
+                                                    withReturnTo(
+                                                        '/kitchen/price-lists',
+                                                        here,
+                                                    ) as never,
+                                                );
+                                            });
+                                        }}
+                                    />
+                                )
                             }
                         >
                             <Stack space="sm">

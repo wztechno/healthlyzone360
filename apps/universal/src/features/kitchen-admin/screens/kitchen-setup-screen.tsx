@@ -22,6 +22,7 @@ import { toFailure } from '../../../data/hooks.ts';
 import { useGoLiveMutation, useKitchenSetupQuery } from '../../../data/kitchen-ops-hooks.ts';
 import { GO_LIVE_PERMISSION, KITCHEN_SETUP_PERMISSION } from '../entity-registry.ts';
 import { SETUP_STEP_ICONS, SetupRoad, canDrawRoad } from '../setup/setup-road.tsx';
+import { useCanOpen } from '../kitchen-page-guard.tsx';
 import { SetupStep } from './wholesale-setup-screen.tsx';
 
 import { withReturnTo } from '../../../navigation/return-to.ts';
@@ -57,6 +58,8 @@ function KitchenSetup() {
     const { t } = useTranslation();
     const router = useRouter();
     const here = useCurrentHref();
+    // A step is finished on another page, and Finance or a storekeeper cannot open them all.
+    const canOpenPage = useCanOpen();
     const toast = useToast();
     const formatter = useFormatter();
     const { atLeast } = useBreakpoint();
@@ -91,6 +94,7 @@ function KitchenSetup() {
     const ready = !isLive && next === undefined;
     const showRoad = Platform.OS === 'web' && atLeast('lg') && canDrawRoad(required);
 
+    const canOpen = (step: KitchenSetupStep) => canOpenPage(STEP_HREF[step.key]);
     const open = (step: KitchenSetupStep) => {
         router.push(withReturnTo(STEP_HREF[step.key], here) as never);
     };
@@ -162,7 +166,13 @@ function KitchenSetup() {
             </View>
 
             {showRoad ? (
-                <SetupRoad steps={required} isLive={isLive} onOpen={open} testID={`${PAGE}-road`} />
+                <SetupRoad
+                    steps={required}
+                    isLive={isLive}
+                    canOpen={canOpen}
+                    onOpen={open}
+                    testID={`${PAGE}-road`}
+                />
             ) : (
                 required.map((step, index) => (
                     <SetupStep
@@ -173,15 +183,17 @@ function KitchenSetup() {
                         done={step.done}
                         body={t(`kitchen:setup.step.${step.key}.body`)}
                         action={
-                            <Button
-                                testID={`${PAGE}-${step.key}-open`}
-                                variant="secondary"
-                                size="sm"
-                                label={t('kitchen:setup.open')}
-                                onPress={() => {
-                                    open(step);
-                                }}
-                            />
+                            !canOpen(step) ? undefined : (
+                                <Button
+                                    testID={`${PAGE}-${step.key}-open`}
+                                    variant="secondary"
+                                    size="sm"
+                                    label={t('kitchen:setup.open')}
+                                    onPress={() => {
+                                        open(step);
+                                    }}
+                                />
+                            )
                         }
                     />
                 ))
@@ -231,7 +243,7 @@ function KitchenSetup() {
                             )}
                         </View>
                     </View>
-                    {next === undefined ? null : (
+                    {next === undefined || !canOpen(next) ? null : (
                         <Button
                             testID={`${PAGE}-focus-open`}
                             label={t('kitchen:setup.open')}
@@ -272,15 +284,17 @@ function KitchenSetup() {
                                 {t(`kitchen:setup.step.${step.key}.title`)}
                             </Text>
                         </View>
-                        <Button
-                            testID={`${PAGE}-${step.key}-open`}
-                            variant="secondary"
-                            size="sm"
-                            label={t('kitchen:setup.open')}
-                            onPress={() => {
-                                open(step);
-                            }}
-                        />
+                        {!canOpen(step) ? null : (
+                            <Button
+                                testID={`${PAGE}-${step.key}-open`}
+                                variant="secondary"
+                                size="sm"
+                                label={t('kitchen:setup.open')}
+                                onPress={() => {
+                                    open(step);
+                                }}
+                            />
+                        )}
                     </View>
                 ))}
             </View>

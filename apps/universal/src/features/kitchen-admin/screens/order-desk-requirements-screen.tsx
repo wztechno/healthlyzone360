@@ -44,6 +44,7 @@ import {
     PRODUCTION_VIEW_PERMISSION,
 } from '../entity-registry.ts';
 import { unitCodeLabel } from '../format.ts';
+import { useCanEditPage, useCanOpen } from '../kitchen-page-guard.tsx';
 import { pathnameOf } from '../../../navigation/return-to.ts';
 import { useReturnTo } from '../../../navigation/use-return-to.ts';
 import { PageBackPill, useAreaTrailDrawn } from '../../../shell/area-trail.tsx';
@@ -151,6 +152,8 @@ function OrderDeskRequirements() {
     const router = useRouter();
     const canOrder = useCan(INVENTORY_ORDER_SUPPLIES_PERMISSION);
     const canSeeBatches = useCan(PRODUCTION_VIEW_PERMISSION);
+    const canOpenIngredients = useCanOpen()('/kitchen/ingredients');
+    const canEditIngredients = useCanEditPage()('/kitchen/ingredients');
 
     const branchId = access.branch?.id ?? null;
     const today = todayIso();
@@ -430,6 +433,7 @@ function OrderDeskRequirements() {
     /** View and Edit for the ingredient behind a row, coming back here. */
     const rowActions = (row: OrderDeskRequirement): readonly MenuItem[] => {
         const here = back.carry(hereHref());
+        if (!canOpenIngredients) return [];
         return [
             {
                 key: 'view',
@@ -445,16 +449,23 @@ function OrderDeskRequirements() {
                     );
                 },
             },
-            {
-                key: 'edit',
-                label: t('kitchen:ops.requirements.editIngredient'),
-                icon: 'pen',
-                onSelect: () => {
-                    router.push(
-                        withReturnTo(`/kitchen/ingredients/${row.ingredientId}`, here) as never,
-                    );
-                },
-            },
+            ...(canEditIngredients
+                ? [
+                      {
+                          key: 'edit',
+                          label: t('kitchen:ops.requirements.editIngredient'),
+                          icon: 'pen' as const,
+                          onSelect: () => {
+                              router.push(
+                                  withReturnTo(
+                                      `/kitchen/ingredients/${row.ingredientId}`,
+                                      here,
+                                  ) as never,
+                              );
+                          },
+                      },
+                  ]
+                : []),
         ];
     };
     /*

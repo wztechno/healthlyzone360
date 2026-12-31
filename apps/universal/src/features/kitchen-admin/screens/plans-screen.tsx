@@ -427,12 +427,16 @@ function PlansList({ view }: { readonly view?: string | undefined }) {
                         value: formatter.formatRelativeTime(viewing.meta.updatedAt),
                     },
                 ]}
-                primaryAction={{
-                    label: t('kitchen:catalogue.edit'),
-                    onPress: () => {
-                        openEditor(viewing);
-                    },
-                }}
+                {...(canManage
+                    ? {
+                          primaryAction: {
+                              label: t('kitchen:catalogue.edit'),
+                              onPress: () => {
+                                  openEditor(viewing);
+                              },
+                          },
+                      }
+                    : {})}
             />
         );
 
@@ -540,15 +544,19 @@ function PlansList({ view }: { readonly view?: string | undefined }) {
                                         setViewing(row);
                                     },
                                 },
-                                {
-                                    key: 'edit',
-                                    label: t('kitchen:catalogue.edit'),
-                                    icon: DATA_TABLE_ROW_ICONS.edit,
-                                    testID: `${planRowTestId(String(row.id))}-open`,
-                                    onSelect: () => {
-                                        openEditor(row);
-                                    },
-                                },
+                                ...(canManage
+                                    ? [
+                                          {
+                                              key: 'edit',
+                                              label: t('kitchen:catalogue.edit'),
+                                              icon: DATA_TABLE_ROW_ICONS.edit,
+                                              testID: `${planRowTestId(String(row.id))}-open`,
+                                              onSelect: () => {
+                                                  openEditor(row);
+                                              },
+                                          },
+                                      ]
+                                    : []),
                             ]}
                         />
                         <TablePager

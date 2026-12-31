@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { pathnameOf } from '../../navigation/return-to.ts';
 import { ForbiddenScreen } from '../../screens/forbidden-screen.tsx';
 import { useAccessState } from '../../session/session-provider.tsx';
-import { canOpenPath, familyForPath, pageRequirement } from './entity-registry.ts';
+import { canOpenPath, familyForPath, pageAccess, pageRequirement } from './entity-registry.ts';
 
 /**
  * The address guard: one check in the kitchen layout, over every page under it.
@@ -42,4 +42,16 @@ export function KitchenPageGuard({ children }: { readonly children: ReactNode })
 export function useCanOpen(): (href: string) => boolean {
     const state = useAccessState();
     return useCallback((href: string) => canOpenPath(state, pathnameOf(href)), [state]);
+}
+
+/** For an Edit into another page: whether this person may change anything on it. */
+export function useCanEditPage(): (href: string) => boolean {
+    const state = useAccessState();
+    return useCallback(
+        (href: string) => {
+            const family = familyForPath(pathnameOf(href));
+            return family !== undefined && pageAccess(state, family) === 'manage';
+        },
+        [state],
+    );
 }

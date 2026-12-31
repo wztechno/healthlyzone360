@@ -460,3 +460,12 @@ export function kitchenManagerSession(overrides: TestMeResponseOverrides = {}): 
         ...overrides,
     });
 }
+
+/** A manager short of some codes: one session per boundary, without listing what they keep. */
+export function kitchenManagerSessionWithout(...codes: readonly string[]): MeResponse {
+    return kitchenManagerSession({
+        activeContext: testActiveContext({
+            permissions: KITCHEN_MANAGER_PERMISSIONS.filter((code) => !codes.includes(code)),
+        }),
+    });
+}

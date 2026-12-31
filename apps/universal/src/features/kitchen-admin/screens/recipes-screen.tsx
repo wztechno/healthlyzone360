@@ -356,14 +356,18 @@ function RecipesList({ view }: { readonly view?: string | undefined }) {
                 }}
                 fields={viewFields(viewed, t, formatter, locale, kitchenName)}
                 onBack={list.closeView}
-                primaryAction={{
-                    label: t('kitchen:catalogue.edit'),
-                    testID: 'kitchen-recipes-view-edit',
-                    // The page stays open underneath: the editor's way back is this view.
-                    onPress: () => {
-                        list.openEditor(String(viewed.id));
-                    },
-                }}
+                {...(canManage
+                    ? {
+                          primaryAction: {
+                              label: t('kitchen:catalogue.edit'),
+                              testID: 'kitchen-recipes-view-edit',
+                              // The page stays open underneath: the editor's way back is this view.
+                              onPress: () => {
+                                  list.openEditor(String(viewed.id));
+                              },
+                          },
+                      }
+                    : {})}
                 rail={
                     (viewed.soldAs ?? []).length === 0
                         ? undefined
@@ -843,15 +847,19 @@ function rowActions(
                 list.openView(row);
             },
         },
-        {
-            key: 'edit',
-            label: t('kitchen:catalogue.edit'),
-            icon: DATA_TABLE_ROW_ICONS.edit,
-            testID: `${testID}-open`,
-            onSelect: () => {
-                list.openEditor(String(row.id));
-            },
-        },
+        ...(canManage
+            ? [
+                  {
+                      key: 'edit',
+                      label: t('kitchen:catalogue.edit'),
+                      icon: DATA_TABLE_ROW_ICONS.edit,
+                      testID: `${testID}-open`,
+                      onSelect: () => {
+                          list.openEditor(String(row.id));
+                      },
+                  },
+              ]
+            : []),
         ...(canManage && live && list.isImmutable(row)
             ? [
                   {

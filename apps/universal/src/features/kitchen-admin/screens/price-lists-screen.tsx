@@ -414,12 +414,16 @@ function PriceListsList({ view }: { readonly view?: string | undefined }) {
                     ? { note: t('kitchen:priceLists.confidentialBody') }
                     : {})}
                 fields={viewFields(viewing, t, formatter)}
-                primaryAction={{
-                    label: t('kitchen:catalogue.edit'),
-                    onPress: () => {
-                        openEditor(viewing);
-                    },
-                }}
+                {...(canManage
+                    ? {
+                          primaryAction: {
+                              label: t('kitchen:catalogue.edit'),
+                              onPress: () => {
+                                  openEditor(viewing);
+                              },
+                          },
+                      }
+                    : {})}
             />
         );
 
@@ -548,15 +552,19 @@ function PriceListsList({ view }: { readonly view?: string | undefined }) {
                                         setViewing(row);
                                     },
                                 },
-                                {
-                                    key: 'edit',
-                                    label: t('kitchen:catalogue.edit'),
-                                    icon: DATA_TABLE_ROW_ICONS.edit,
-                                    testID: `${priceListRowTestId(String(row.id))}-open`,
-                                    onSelect: () => {
-                                        openEditor(row);
-                                    },
-                                },
+                                ...(canManage
+                                    ? [
+                                          {
+                                              key: 'edit',
+                                              label: t('kitchen:catalogue.edit'),
+                                              icon: DATA_TABLE_ROW_ICONS.edit,
+                                              testID: `${priceListRowTestId(String(row.id))}-open`,
+                                              onSelect: () => {
+                                                  openEditor(row);
+                                              },
+                                          },
+                                      ]
+                                    : []),
                             ]}
                         />
 

@@ -35,6 +35,7 @@ import {
     testMeResponse,
     testMembership,
     testOrganisation,
+    kitchenManagerSessionWithout,
 } from '../../testing/session-fixtures.ts';
 import { page } from '../../testing/stub-repositories.ts';
 import type { RepositoryOverrides } from '../../testing/stub-repositories.ts';
@@ -1021,6 +1022,18 @@ describe('the plan list', () => {
             },
         };
     }
+
+    it('offers a commercial manager View and no Edit: saving writes the catalogue too', async () => {
+        await renderStubScreen(<PlansScreen />, {
+            session: kitchenManagerSessionWithout('catalogue.manage_organisation'),
+            repositories: listRepositories([spreadPlan()]),
+        });
+        await untilVisible('kitchen-plans-table');
+
+        const row = `kitchen-plan-${String(spreadPlan().id)}`;
+        expect(screen.getByTestId(`${row}-view`)).toBeTruthy();
+        expect(screen.queryByTestId(`${row}-open`)).toBeNull();
+    });
 
     it('renders skeletons, then the authored rows with their matrix, durations and prices', async () => {
         const spread = spreadPlan();

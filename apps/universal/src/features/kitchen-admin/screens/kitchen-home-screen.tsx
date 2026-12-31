@@ -36,7 +36,6 @@ import {
     useProductSummaryQuery,
     useRecipeOnSaleByKindQuery,
     useRecipeSummaryQuery,
-    useReviewQueueQuery,
 } from '../../../data/kitchen-admin-hooks.ts';
 import {
     useConsumptionExceptionCountQuery,
@@ -68,7 +67,7 @@ import {
 import type { EntityFamily } from '../entity-registry.ts';
 import { formatMoney } from '../format.ts';
 import { GROUP_LABEL_KEYS } from '../kitchen-nav.ts';
-import { buildReviewQueue } from '../review-queue.ts';
+import { useReviewQueue } from '../review/use-review-queue.ts';
 import { ordersHref } from '../orders/orders-url.ts';
 
 import { COUNT_CLASS, LENS_TONE, Panel } from '../hub-parts.tsx';
@@ -363,7 +362,7 @@ export function KitchenHomeScreen() {
     const mealDrafts = useCatalogueDraftCountQuery('meal', canViewCatalogue);
     const planSummary = usePlanSummaryQuery(permitted.has('plans'));
     const ingredientSummary = useIngredientSummaryQuery(permitted.has('ingredients'));
-    const reviewSources = useReviewQueueQuery(permitted.has('review'));
+    const { sources: reviewSources, queue: reviewQueue } = useReviewQueue(permitted.has('review'));
     const lowStock = useLowStockCountQuery(permitted.has('stock'));
     const setup = useKitchenSetupQuery(permitted.has('setup'));
     const exceptionsCount = useConsumptionExceptionCountQuery(
@@ -392,20 +391,6 @@ export function KitchenHomeScreen() {
         operating.data === undefined
             ? null
             : summariseOperating(operatingDraftsFrom(operating.data));
-
-    const reviewQueue = useMemo(() => {
-        const data = reviewSources.data;
-        if (data === undefined) return null;
-        return buildReviewQueue({
-            ingredients: data.ingredients,
-            quarantinedRecipes: data.quarantinedRecipes,
-            staleRecipes: data.staleRecipes,
-            products: data.products,
-            meals: data.meals,
-            plans: data.plans,
-            priceLists: data.priceLists,
-        });
-    }, [reviewSources.data]);
 
     const draftParts: Array<number | null | undefined> = [];
     if (permitted.has('ingredients')) draftParts.push(ingredientSummary.data?.drafts);

@@ -441,15 +441,19 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                                     list.openView(row);
                                 },
                             },
-                            {
-                                key: 'edit',
-                                label: t('kitchen:catalogue.edit'),
-                                icon: DATA_TABLE_ROW_ICONS.edit,
-                                testID: `${ingredientRowTestId(row.id)}-open`,
-                                onSelect: () => {
-                                    list.openEditor(String(row.id));
-                                },
-                            },
+                            ...(canManage
+                                ? [
+                                      {
+                                          key: 'edit',
+                                          label: t('kitchen:catalogue.edit'),
+                                          icon: DATA_TABLE_ROW_ICONS.edit,
+                                          testID: `${ingredientRowTestId(row.id)}-open`,
+                                          onSelect: () => {
+                                              list.openEditor(String(row.id));
+                                          },
+                                      },
+                                  ]
+                                : []),
                             // The label page says for itself when there is no kitchen code to print.
                             {
                                 key: 'print-label',

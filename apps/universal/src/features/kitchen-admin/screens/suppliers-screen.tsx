@@ -552,15 +552,19 @@ function SuppliersList({ view }: { readonly view?: string | undefined }) {
                                     setViewing(row);
                                 },
                             },
-                            {
-                                key: 'open',
-                                label: t('kitchen:catalogue.edit'),
-                                icon: DATA_TABLE_ROW_ICONS.edit,
-                                testID: `${supplierRowTestId(String(row.id))}-open`,
-                                onSelect: () => {
-                                    openRecord(row);
-                                },
-                            },
+                            ...(canManage
+                                ? [
+                                      {
+                                          key: 'open',
+                                          label: t('kitchen:catalogue.edit'),
+                                          icon: DATA_TABLE_ROW_ICONS.edit,
+                                          testID: `${supplierRowTestId(String(row.id))}-open`,
+                                          onSelect: () => {
+                                              openRecord(row);
+                                          },
+                                      },
+                                  ]
+                                : []),
                         ]}
                     />
                 )}

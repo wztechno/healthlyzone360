@@ -4,9 +4,8 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, View } from 'react-native';
 
-import { useCan } from '../../access/gate.tsx';
 import type { RecordAction } from './catalogue/record-popup.tsx';
-import { INVENTORY_ORDER_SUPPLIES_PERMISSION } from './entity-registry.ts';
+import { useCanOpen } from './kitchen-page-guard.tsx';
 
 /**
  * The order a receipt row was delivered against: its number, or a dash for a market purchase.
@@ -25,7 +24,7 @@ export function ReceiptOrderRef({
     readonly testID: string;
 }) {
     const router = useRouter();
-    const canOpenOrder = useCan(INVENTORY_ORDER_SUPPLIES_PERMISSION);
+    const canOpenOrder = useCanOpen()('/kitchen/supply-orders');
 
     if (orderId === null || orderNumber === null || !canOpenOrder) {
         return (
@@ -71,7 +70,7 @@ export function ReceiptOpenOrder({
 }) {
     const { t } = useTranslation();
     const router = useRouter();
-    const canOpenOrder = useCan(INVENTORY_ORDER_SUPPLIES_PERMISSION);
+    const canOpenOrder = useCanOpen()('/kitchen/supply-orders');
 
     if (orderId === null || !canOpenOrder) return null;
 
@@ -98,7 +97,7 @@ export function useReceiptOpenOrderActions(
 ): RecordAction[] {
     const { t } = useTranslation();
     const router = useRouter();
-    const canOpenOrder = useCan(INVENTORY_ORDER_SUPPLIES_PERMISSION);
+    const canOpenOrder = useCanOpen()('/kitchen/supply-orders');
 
     if (orderId === null || !canOpenOrder) return [];
     return [
