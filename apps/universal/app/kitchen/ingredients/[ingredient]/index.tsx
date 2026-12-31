@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/ingredients/{ingredient}` — the record editor.
@@ -13,7 +13,7 @@ import { lazyScreen } from '../../../../src/shell/lazy-screen.tsx';
  * `?needs=` and `?returnTo=` are what a recipe sends when one of its raw materials has something
  * to fix here: what to fix, and the recipe to go back to once it is saved (`ingredient-fix.ts`).
  */
-const IngredientEditScreen = lazyScreen(
+const IngredientEditScreen = kitchenScreen(
     'kitchen-ingredient-editor-loading',
     async () =>
         (await import('../../../../src/features/kitchen-admin/screens/index.ts'))

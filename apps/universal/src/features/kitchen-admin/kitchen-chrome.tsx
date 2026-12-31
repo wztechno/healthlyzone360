@@ -4,7 +4,6 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCan } from '../../access/gate.tsx';
-import { useReviewQueueQuery } from '../../data/kitchen-admin-hooks.ts';
 import { useCashWaiting } from '../../data/order-desk-hooks.ts';
 import {
     useConsumptionExceptionCountQuery,
@@ -20,7 +19,7 @@ import {
 } from './kitchen-nav.ts';
 import { ENTITY_FAMILIES, ORDER_SETTLE_CASH_PERMISSION } from './entity-registry.ts';
 import type { EntityGroup } from './entity-registry.ts';
-import { buildReviewQueue } from './review-queue.ts';
+import { useReviewQueue } from './review/use-review-queue.ts';
 
 /** The families kept off the rail and the page search; their routes still open them. */
 const RAIL_HIDDEN: ReadonlySet<string> = new Set(
@@ -98,22 +97,10 @@ export function useKitchenNavigation(): readonly NavigationItem[] {
         [allSections, isLive, pathname],
     );
 
-    const reviewSources = useReviewQueueQuery(permitted.has('review'));
+    const review = useReviewQueue(permitted.has('review'));
     const exceptions = useConsumptionExceptionCountQuery(permitted.has('consumption-exceptions'));
 
-    const reviewTotal = useMemo(() => {
-        const data = reviewSources.data;
-        if (data === undefined) return null;
-        return buildReviewQueue({
-            ingredients: data.ingredients,
-            quarantinedRecipes: data.quarantinedRecipes,
-            staleRecipes: data.staleRecipes,
-            products: data.products,
-            meals: data.meals,
-            plans: data.plans,
-            priceLists: data.priceLists,
-        }).total;
-    }, [reviewSources.data]);
+    const reviewTotal = review.queue?.total ?? null;
     const exceptionTotal = exceptions.data ?? null;
     // The Cash row adds up what its tabs say is waiting. Only for whoever may settle.
     const cashWaiting = useCashWaiting(useCan(ORDER_SETTLE_CASH_PERMISSION));

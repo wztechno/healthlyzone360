@@ -71,11 +71,14 @@ export function useReviewColumns({
     items,
     onView,
     onOpen,
+    canEdit,
     testID,
 }: {
     readonly items: readonly ReviewItem[];
     readonly onView: (item: ReviewItem) => void;
     readonly onOpen: (item: ReviewItem) => void;
+    /** Whether the reader may change this record: Edit is offered only then. */
+    readonly canEdit: (item: ReviewItem) => boolean;
     readonly testID: string;
 }): ReviewColumnControls {
     const { t } = useTranslation();
@@ -226,15 +229,19 @@ export function useReviewColumns({
                                     onView(item);
                                 },
                             },
-                            {
-                                key: 'open',
-                                label: t('kitchen:catalogue.edit'),
-                                icon: 'pen',
-                                testID: `${id}-open`,
-                                onSelect: () => {
-                                    onOpen(item);
-                                },
-                            },
+                            ...(canEdit(item)
+                                ? [
+                                      {
+                                          key: 'open',
+                                          label: t('kitchen:catalogue.edit'),
+                                          icon: 'pen' as const,
+                                          testID: `${id}-open`,
+                                          onSelect: () => {
+                                              onOpen(item);
+                                          },
+                                      },
+                                  ]
+                                : []),
                         ]}
                     />
                 );

@@ -4557,7 +4557,7 @@ function RecipeEditor({
                              * Packs & prices, worked out off the draft.
                              */}
                             {!canViewCosts ||
-                            packs === undefined ||
+                            packs?.report.rollup === undefined ||
                             details.onlyInRecipes ? null : (
                                 <FormSection
                                     variant="panel"

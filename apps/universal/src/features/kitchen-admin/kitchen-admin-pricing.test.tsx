@@ -27,6 +27,7 @@ import {
     testMeResponse,
     testMembership,
     testOrganisation,
+    kitchenManagerSessionWithout,
 } from '../../testing/session-fixtures.ts';
 import { withDeskWidth } from '../../testing/desk-width.ts';
 import { page } from '../../testing/stub-repositories.ts';
@@ -733,6 +734,21 @@ describe('the price-list list', () => {
         const base = `kitchen-price-list-${String(CONFIRMED_LIST.id)}`;
         expect(screen.getByTestId(`${base}-open`)).toBeTruthy();
         expect(screen.queryByTestId(`${base}-publish`)).toBeNull();
+    });
+
+    it('offers Finance View and no Edit', async () => {
+        await renderStubScreen(<PriceListsScreen />, {
+            session: kitchenManagerSessionWithout('price_list.manage_organisation'),
+            repositories: {
+                kitchenAdmin: { listPriceLists: priceListListing(() => [CONFIRMED_LIST]) },
+            },
+        });
+        await untilVisible('kitchen-price-lists-table');
+
+        const row = `kitchen-price-list-${String(CONFIRMED_LIST.id)}`;
+        expect(screen.getByTestId(`${row}-view`)).toBeTruthy();
+        expect(screen.queryByTestId(`${row}-open`)).toBeNull();
+        expect(screen.queryByTestId('kitchen-price-lists-toolbar-create')).toBeNull();
     });
 
     it('marks the agreement-priced list and explains what that means', async () => {

@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/suppliers/{supplier}` — the supplier record and its named contacts.
@@ -9,7 +9,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * state rather than a repository failure. Creating is `new.tsx` beside this file, which Expo Router
  * matches first.
  */
-const SupplierDetailScreen = lazyScreen(
+const SupplierDetailScreen = kitchenScreen(
     'kitchen-supplier-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).SupplierDetailScreen,

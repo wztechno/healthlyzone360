@@ -58,6 +58,7 @@ import {
     testMeResponse,
     testMembership,
     testOrganisation,
+    kitchenManagerSessionWithout,
 } from '../../testing/session-fixtures.ts';
 import { page } from '../../testing/stub-repositories.ts';
 import { withDeskWidth } from '../../testing/desk-width.ts';
@@ -1062,6 +1063,23 @@ describe('the recipe list', () => {
         // book's defaults. The old table's key too, which one test below writes on purpose.
         forgetColumnChoice('kitchen-recipes.v2');
         forgetColumnChoice('kitchen-recipes');
+    });
+
+    it('offers a cook View and no Edit', async () => {
+        const own = recipe({ ordinal: 1, name: 'Tabbouleh' });
+        await renderStubScreen(<RecipesScreen />, {
+            session: kitchenManagerSessionWithout('recipe.manage_organisation'),
+            repositories: {
+                kitchenAdmin: {
+                    listRecipes: recipeListing(() => [own]),
+                    getRecipe: async () => own,
+                },
+            },
+        });
+        await untilVisible('kitchen-recipes-table');
+
+        expect(screen.getByTestId(`kitchen-recipe-${String(own.id)}-view`)).toBeTruthy();
+        expect(screen.queryByTestId(`kitchen-recipe-${String(own.id)}-open`)).toBeNull();
     });
 
     it('names the kitchen a recipe belongs to, off the session, instead of printing its id', async () => {

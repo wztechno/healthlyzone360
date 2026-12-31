@@ -39,12 +39,7 @@ import {
     useSetPriceListChannelsMutation,
 } from '../../../data/kitchen-wholesale-hooks.ts';
 import { withReturnTo } from '../../../navigation/return-to.ts';
-import {
-    CATALOGUE_MANAGE_PERMISSION,
-    CATALOGUE_VIEW_PERMISSION,
-    PRICE_LIST_MANAGE_PERMISSION,
-    PRICE_LIST_VIEW_PERMISSION,
-} from '../entity-registry.ts';
+import { CATALOGUE_MANAGE_PERMISSION, pageRequirement } from '../entity-registry.ts';
 import { displayName, statusShortKey, statusTone } from '../format.ts';
 import { NewPriceListDialog } from '../new-price-list-dialog.tsx';
 
@@ -98,17 +93,10 @@ export function WholesaleSetupScreen() {
     return (
         <Gate
             area="kitchen"
-            requirement={{
-                // Reading the lists and the channel rows needs the two view codes; the page is a
-                // setup page, so it opens for whoever may write prices. The channel and item rows
-                // ask for `catalogue.manage_organisation` on their own buttons — a commercial
-                // manager prices but does not run the catalogue.
-                allOf: [
-                    CATALOGUE_VIEW_PERMISSION,
-                    PRICE_LIST_VIEW_PERMISSION,
-                    PRICE_LIST_MANAGE_PERMISSION,
-                ],
-            }}
+            // A setup page, so it opens for whoever may write prices. The channel and item rows ask
+            // for `catalogue.manage_organisation` on their own buttons — a commercial manager
+            // prices but does not run the catalogue.
+            requirement={pageRequirement('wholesale')}
             testID={PAGE}
         >
             <WholesaleSetup />

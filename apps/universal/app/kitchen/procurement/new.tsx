@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/procurement/new` — post a goods receipt: a market purchase, with no order behind it.
@@ -11,7 +11,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * `?ingredient=` or `?item=` opens the first line on that shelf, and `?returnTo=` is where the
  * posted receipt and Cancel go — a stock gap's Add stock sends all of them.
  */
-const PostReceiptScreen = lazyScreen(
+const PostReceiptScreen = kitchenScreen(
     'kitchen-post-receipt-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).PostReceiptScreen,

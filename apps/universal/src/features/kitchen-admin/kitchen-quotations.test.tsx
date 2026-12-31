@@ -7,7 +7,10 @@ import type {
 import type { QuotationId } from '@healthy360/domain-types';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
-import { kitchenManagerSession } from '../../testing/session-fixtures.ts';
+import {
+    kitchenManagerSession,
+    kitchenManagerSessionWithout,
+} from '../../testing/session-fixtures.ts';
 import { renderStubScreen } from '../../testing/stub-screen.tsx';
 import { focusField } from './field-focus.ts';
 import { QuotationsScreen } from './screens/quotations-screen.tsx';
@@ -251,9 +254,9 @@ async function waitForDetail() {
     );
 }
 
-async function renderQuotations(book: QuotationBook) {
+async function renderQuotations(book: QuotationBook, session = kitchenManagerSession()) {
     return renderStubScreen(<QuotationsScreen />, {
-        session: kitchenManagerSession(),
+        session,
         repositories: {
             kitchenQuotations: {
                 listQuotations: async () => book.listQuotations(),
@@ -291,6 +294,18 @@ describe('kitchen quotations', () => {
         expect(
             screen.getByTestId(`kitchen-quotation-${String(quotationIdAt(1))}-currency`),
         ).toHaveTextContent('USD');
+    });
+
+    it('offers View and no Edit to somebody who may read quotations but not price them', async () => {
+        await renderQuotations(
+            createQuotationBook(),
+            kitchenManagerSessionWithout('b2b_quotation.quote_organisation'),
+        );
+        await waitForTable();
+
+        const row = `kitchen-quotation-${String(quotationIdAt(1))}`;
+        expect(screen.getByTestId(`${row}-view`)).toBeTruthy();
+        expect(screen.queryByTestId(`${row}-open`)).toBeNull();
     });
 
     it('narrows the list without asking the endpoint for a view it does not offer', async () => {

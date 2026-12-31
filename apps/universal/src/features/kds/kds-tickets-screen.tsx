@@ -27,7 +27,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
 
-import { Gate, useCan } from '../../access/gate.tsx';
+import { useCan } from '../../access/gate.tsx';
 import { toFailure } from '../../data/hooks.ts';
 import {
     useFulfilOrderMutation,
@@ -42,8 +42,8 @@ import { useAccessState } from '../../session/session-provider.tsx';
 import {
     ORDER_MANAGE_PERMISSION,
     ORDER_PREPARE_PERMISSION,
-    ORDER_VIEW_PERMISSION,
 } from '../kitchen-admin/entity-registry.ts';
+import { DisplayGate } from './display-gate.tsx';
 import { displayName } from '../kitchen-admin/format.ts';
 import {
     allergenLabel,
@@ -160,13 +160,9 @@ type KdsAction = 'accept' | 'start' | 'ready' | 'handOver';
 
 export function KdsTicketsScreen() {
     return (
-        <Gate
-            area="kds"
-            requirement={{ anyOf: [ORDER_VIEW_PERMISSION, ORDER_PREPARE_PERMISSION] }}
-            testID="kds-tickets"
-        >
+        <DisplayGate testID="kds-tickets">
             <KdsTickets />
-        </Gate>
+        </DisplayGate>
     );
 }
 

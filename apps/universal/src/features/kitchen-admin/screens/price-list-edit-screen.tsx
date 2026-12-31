@@ -40,7 +40,11 @@ import {
 import { useReturnTo } from '../../../navigation/use-return-to.ts';
 import { useOnlineStatus } from '../../../online/online-status.tsx';
 import { useSession } from '../../../session/session-provider.tsx';
-import { CATALOGUE_MANAGE_PERMISSION, CATALOGUE_VIEW_PERMISSION } from '../entity-registry.ts';
+import {
+    CATALOGUE_PUBLISH_PERMISSION,
+    PRICE_LIST_MANAGE_PERMISSION,
+    pageRequirement,
+} from '../entity-registry.ts';
 import { focusField } from '../field-focus.ts';
 import { PriceListChannelsCard } from '../price-list-channels-card.tsx';
 import { useNudgeOnRefusal } from '../tray-nudge.ts';
@@ -154,7 +158,7 @@ export function PriceListEditScreen({ priceList, returnTo }: PriceListEditScreen
     return (
         <Gate
             area="kitchen"
-            requirement={{ allOf: [CATALOGUE_VIEW_PERMISSION] }}
+            requirement={pageRequirement('price-lists')}
             testID="kitchen-price-list-editor"
         >
             <FormIssueScope>
@@ -171,7 +175,8 @@ function PriceListEditor({ priceList, returnTo }: PriceListEditScreenProps) {
     const toast = useToast();
     const { me } = useSession();
     const { online } = useOnlineStatus();
-    const canManage = useCan(CATALOGUE_MANAGE_PERMISSION);
+    const canManage = useCan(PRICE_LIST_MANAGE_PERMISSION);
+    const canPublish = useCan(CATALOGUE_PUBLISH_PERMISSION);
 
     const parsed = priceList === undefined ? null : PriceListId.safeParse(priceList);
 
@@ -906,7 +911,7 @@ function PriceListEditor({ priceList, returnTo }: PriceListEditScreenProps) {
                                         guard.intercept(backToBook);
                                     }}
                                 />
-                                {isPublished || !canManage ? null : (
+                                {isPublished || !canPublish ? null : (
                                     <Button
                                         testID={`${PAGE_ID}-publish`}
                                         label={t('kitchen:priceLists.publish')}

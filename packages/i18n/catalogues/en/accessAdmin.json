@@ -284,6 +284,9 @@
         "customer.create_on_behalf_organisation": {
             "name": "Open a customer account"
         },
+        "delivery.take_unassigned_organisation": {
+            "name": "See and take unassigned deliveries"
+        },
         "delivery_zone.manage_organisation": {
             "name": "Manage delivery areas and slots"
         },

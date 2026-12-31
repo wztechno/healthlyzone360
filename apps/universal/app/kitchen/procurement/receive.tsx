@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/procurement/receive?order=…` — booking in a delivery (SUP5).
@@ -14,7 +14,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * by route prefix — so a receiver who cannot open the order book still lands under a family they
  * can see.
  */
-const ReceiveDeliveryScreen = lazyScreen(
+const ReceiveDeliveryScreen = kitchenScreen(
     'kitchen-receive-delivery-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts'))

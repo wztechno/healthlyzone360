@@ -59,6 +59,8 @@ export const RECIPE_VIEW_COSTS_PERMISSION = 'recipe.view_costs_organisation';
 export const PRICE_LIST_VIEW_PERMISSION = 'price_list.view_organisation';
 export const PRICE_LIST_MANAGE_PERMISSION = 'price_list.manage_organisation';
 export const PLAN_MANAGE_PERMISSION = 'plan.manage_organisation';
+/** Putting a plan on sale, which the server asks for beside `catalogue.publish_organisation`. */
+export const PLAN_PUBLISH_PERMISSION = 'plan.publish_organisation';
 export const DELIVERY_ZONE_MANAGE_PERMISSION = 'delivery_zone.manage_organisation';
 /**
  * The order book's own pair (O6). Deliberately *not* the catalogue codes the other operations
@@ -118,8 +120,13 @@ export const ORDER_APPROVE_REFUND_PERMISSION = 'order.approve_refund_organisatio
  */
 export const ORDER_PREPARE_PERMISSION = 'order.prepare_organisation';
 
+/** Seeing deliveries nobody has been given yet, and taking one: the driver's own code. */
+export const DELIVERY_TAKE_UNASSIGNED_PERMISSION = 'delivery.take_unassigned_organisation';
+
 /** Reading the setup checklist, and the owner's call to open the kitchen. */
 export const KITCHEN_SETUP_PERMISSION = 'branch.view_current';
+/** Stating when a branch trades and the days it is shut. */
+export const BRANCH_MANAGE_PERMISSION = 'branch.manage_current';
 export const GO_LIVE_PERMISSION = 'organisation.update_current';
 
 /**
@@ -282,8 +289,15 @@ export interface EntityFamily {
     readonly keywordsKey?: string | undefined;
     /** Permission required to see the card *and* to open the screen behind it. */
     readonly permission: string;
+    /**
+     * The other codes the page's own reads ask for. All of them: a page that would open with a part
+     * refused is a page that does not open.
+     */
+    readonly alsoRequires?: readonly string[] | undefined;
     /** Permission required to write. `null` for a family nobody can write from this workspace. */
     readonly managePermission: string | null;
+    /** Who may open the family's `/new` page, where that is not `managePermission`. Any one of them. */
+    readonly createAnyOf?: readonly string[] | undefined;
     /**
      * Left out of the module rail and the page search (Ctrl K), while the page itself, its gate
      * and its trail stay — reached only by its link. For a page the kitchen should not wander into.
@@ -355,7 +369,7 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
         // **The manage code**, which the Cash taken tab asks for. The other two tabs ask for
         // `order.settle_cash_organisation`, which every seeded role holding it also holds this one
         // alongside; a custom role holding settle-cash alone still reaches the page through the
-        // `cash-settle` extra below, the page's `anyOf` gate, and `WORKSPACE_PERMISSIONS`.
+        // `cash-settle` extra below, the page's `anyOf` gate, and `canOpenKitchen`.
         permission: ORDER_MANAGE_PERMISSION,
         // Writes are the settle-cash code, checked per tab on the page.
         managePermission: null,
@@ -374,10 +388,12 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
         // "these records are blocked", would be worse than a magnifier.
         icon: 'clipboardCheck',
         href: '/kitchen/review',
-        // Deliberately the *view* permission and not the manage one: a person who may read the
-        // catalogue may see what is blocking it, and resolving a blocker is gated by the editor the
-        // row links into rather than by the queue that names it (plan §4.7, K1.8).
-        permission: CATALOGUE_VIEW_PERMISSION,
+        // View codes, not manage ones: whoever may read these records may see what is blocking them.
+        // All three, because the queue reads seven lists at once and one refusal fails the whole
+        // page. The price-list code is the page's own, so None on this row in the role editor does
+        // not take the catalogue away with it.
+        permission: PRICE_LIST_VIEW_PERMISSION,
+        alsoRequires: [CATALOGUE_VIEW_PERMISSION, RECIPE_VIEW_PERMISSION],
         // Nothing is written from the queue. Every fix happens in the family's own editor, which is
         // where the lock version, the unsaved guard and the publish confirmation already live.
         managePermission: null,
@@ -508,6 +524,8 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
         icon: 'tag',
         href: '/kitchen/price-lists',
         permission: PRICE_LIST_VIEW_PERMISSION,
+        // The lists read their sales channels and the names of what they price.
+        alsoRequires: [CATALOGUE_VIEW_PERMISSION],
         managePermission: PRICE_LIST_MANAGE_PERMISSION,
         // Off the rail at the user's request (2026-11-18); the route still opens it.
         hiddenFromRail: true,
@@ -524,6 +542,7 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
         icon: 'store',
         href: '/kitchen/wholesale',
         permission: PRICE_LIST_MANAGE_PERMISSION,
+        alsoRequires: [CATALOGUE_VIEW_PERMISSION, PRICE_LIST_VIEW_PERMISSION],
         managePermission: PRICE_LIST_MANAGE_PERMISSION,
     },
     {
@@ -559,8 +578,12 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
         // book, and a real icon set retires the compromise for both.
         icon: 'calendarRange',
         href: '/kitchen/plans',
-        permission: CATALOGUE_VIEW_PERMISSION,
-        managePermission: PLAN_MANAGE_PERMISSION,
+        // The server asks the plan code even to read a plan's configurations and durations, and a
+        // refused read used to draw as an empty plan. Editing also writes the plan's catalogue item,
+        // so the edit code is the catalogue's: a commercial manager reads and publishes plans.
+        permission: PLAN_MANAGE_PERMISSION,
+        alsoRequires: [CATALOGUE_VIEW_PERMISSION, PRICE_LIST_VIEW_PERMISSION],
+        managePermission: CATALOGUE_MANAGE_PERMISSION,
     },
     {
         key: 'delivery-zones',
@@ -576,7 +599,8 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
         // the card is what carries the meaning until a real icon set retires the compromise.
         icon: 'mapPin',
         href: '/kitchen/delivery-zones',
-        permission: CATALOGUE_VIEW_PERMISSION,
+        // The server asks this code even to read.
+        permission: DELIVERY_ZONE_MANAGE_PERMISSION,
         managePermission: DELIVERY_ZONE_MANAGE_PERMISSION,
     },
     {
@@ -589,7 +613,8 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
         // the zones: the backend gates windows and zones on one permission.
         icon: 'clock',
         href: '/kitchen/delivery-windows',
-        permission: CATALOGUE_VIEW_PERMISSION,
+        // The server asks this code even to read.
+        permission: DELIVERY_ZONE_MANAGE_PERMISSION,
         managePermission: DELIVERY_ZONE_MANAGE_PERMISSION,
     },
     {
@@ -603,8 +628,10 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
         // plans are the others) and the compromise those two record applies unchanged.
         icon: 'clock',
         href: '/kitchen/branch-operating',
-        permission: CATALOGUE_VIEW_PERMISSION,
-        managePermission: CATALOGUE_MANAGE_PERMISSION,
+        // A fact about the branch, so the branch's own pair. The timings section on the page is
+        // the catalogue's and asks its own code.
+        permission: KITCHEN_SETUP_PERMISSION,
+        managePermission: BRANCH_MANAGE_PERMISSION,
     },
     {
         // The tagline, description and cuisines a customer reads on the kitchen's marketplace page.
@@ -692,10 +719,10 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
         // Top-level, not nested under `/kitchen/recipes`: `isKitchenNavActive` matches on
         // `startsWith(href + '/')`, so a nested path would light the recipe book's nav row.
         href: '/kitchen/batch',
-        // The recipe code, because a batch sheet is a reading of a recipe. The screen's own `<Gate>`
-        // asks for `catalogue.view_organisation` as well — the ingredient endpoint behind every name
-        // on the page demands it — and a slot holds one code.
+        // The recipe code, because a batch sheet is a reading of a recipe, and the catalogue's for
+        // the ingredient endpoint behind every name on the page.
         permission: RECIPE_VIEW_PERMISSION,
+        alsoRequires: [CATALOGUE_VIEW_PERMISSION],
         // A plan, not an order. Everything this page suggests is committed on the production screen.
         managePermission: null,
     },
@@ -879,8 +906,8 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
     // Two families, last in the registry, for the reason `ENTITY_GROUPS` puts their group last:
     // everything above answers "what do I do now" or "where do I go", and these answer "who may".
     //
-    // They grow `WORKSPACE_PERMISSIONS` by two, which is what makes a permissions administrator's
-    // workspace a workspace rather than a forbidden page — that constant's own docblock promises
+    // They count towards `canOpenKitchen`, which is what makes a permissions administrator's
+    // workspace a workspace rather than a forbidden page — that function's own docblock promises
     // exactly this, and until now there was no family it could keep the promise with.
     {
         key: 'team',
@@ -897,6 +924,7 @@ export const ENTITY_FAMILIES: readonly EntityFamily[] = [
         // what the card's edit affordance asks for, and the ordinary edit here is changing where
         // somebody works — ending them is a separate control behind its own `useCan()`.
         managePermission: MEMBERSHIP_UPDATE_PERMISSION,
+        createAnyOf: [MEMBERSHIP_INVITE_PERMISSION, USER_MANAGE_PERMISSION],
     },
     {
         key: 'roles',
@@ -1008,30 +1036,92 @@ export function familiesInGroup(
     return families.filter((family) => family.group === group);
 }
 
+/* ── who may open what ────────────────────────────────────────────────────────────────────────── */
+
+export type FamilyAccess = 'none' | 'view' | 'manage';
+
 /**
- * Every distinct permission the workspace's families and extras are gated on.
- *
- * Extras count: a custom role holding only `order.settle_cash_organisation` reaches the Cash page
- * through its `anyOf` gate, so it must reach the workspace that holds it too.
- *
- * The hub route requires *one* of these rather than all of them, so a role that can only read the
- * allergen reference still gets a workspace rather than a refusal — and the card grid then shows it
- * exactly one card. Holding none of them is what produces the forbidden page.
+ * What a set of codes lets somebody do with a family. The one rule: the menu, the page search, the
+ * address guard, the tiles, the links between pages and the role editor all come through here.
  */
-export const WORKSPACE_PERMISSIONS: readonly string[] = [
-    ...new Set([...ENTITY_FAMILIES, ...PAGE_EXTRAS].map((page) => page.permission)),
-];
+export function familyAccess(codes: ReadonlySet<string>, family: EntityFamily): FamilyAccess {
+    if (!codes.has(family.permission)) return 'none';
+    if (family.alsoRequires?.some((code) => !codes.has(code)) === true) return 'none';
+    return family.managePermission !== null && codes.has(family.managePermission)
+        ? 'manage'
+        : 'view';
+}
+
+/**
+ * {@link familyAccess} for a person. A family is also open to whoever holds an extra on its own
+ * address: the Cash page serves settle-cash holders under the cash report's code.
+ */
+export function pageAccess(state: AccessState, family: EntityFamily): FamilyAccess {
+    const access = familyAccess(state.permissions, family);
+    if (access !== 'none') return access;
+    return PAGE_EXTRAS.some((extra) => extra.href === family.href && can(state, extra.permission))
+        ? 'view'
+        : 'none';
+}
+
+/** The deepest family an address is under: `/kitchen/order-desk/cash` is Cash's. */
+export function familyForPath(path: string): EntityFamily | undefined {
+    return ENTITY_FAMILIES.filter(
+        (family) => path === family.href || path.startsWith(`${family.href}/`),
+    ).sort((a, b) => b.href.length - a.href.length)[0];
+}
+
+/**
+ * Whether an address in this workspace opens for this person. The address guard's question and
+ * every link's, so a link is never offered to a page that would refuse.
+ *
+ * `/new` asks for the edit code: a form nobody may save is not a page. An address under no family
+ * (the sale wizard, a redirect) answers yes and is left to its own gate.
+ */
+export function canOpenPath(state: AccessState, path: string): boolean {
+    const family = familyForPath(path);
+    if (family === undefined) return true;
+    if (!path.endsWith('/new')) return pageAccess(state, family) !== 'none';
+    return family.createAnyOf === undefined
+        ? pageAccess(state, family) === 'manage'
+        : can(state, family.createAnyOf, 'any');
+}
+
+/** The family's codes as a `<Gate>` requirement, so a screen's own gate cannot drift from its row. */
+export function pageRequirement(key: string): { readonly allOf: readonly string[] } {
+    const family = ENTITY_FAMILIES.find((candidate) => candidate.key === key);
+    if (family === undefined) throw new Error(`No kitchen page "${key}"`);
+    return { allOf: [family.permission, ...(family.alsoRequires ?? [])] };
+}
+
+/**
+ * Who the kitchen display is for: whoever works the wall, and the counter, which reads the order
+ * book and moves orders on it. The tile and the display's own gate both ask this, so somebody who
+ * may only read orders is offered neither.
+ */
+export function canOpenDisplay(state: AccessState): boolean {
+    return (
+        can(state, ORDER_PREPARE_PERMISSION) ||
+        can(state, [ORDER_VIEW_PERMISSION, ORDER_MANAGE_PERMISSION])
+    );
+}
 
 /** The families this state may actually reach, in display order. */
 export function permittedFamilies(
     state: AccessState,
     families: readonly EntityFamily[] = ENTITY_FAMILIES,
 ): readonly EntityFamily[] {
-    // A family is also open to whoever holds an extra on its own page: the Cash page serves
-    // settle-cash holders under the cash report's code.
-    return families.filter(
-        (family) =>
-            can(state, family.permission) ||
-            PAGE_EXTRAS.some((extra) => extra.href === family.href && can(state, extra.permission)),
+    return families.filter((family) => pageAccess(state, family) !== 'none');
+}
+
+/**
+ * Whether the kitchen workspace holds anything for this person: one page they can open, or one
+ * extra (the sale wizard has an address of its own). Holding one code of a page that needs three
+ * opens nothing.
+ */
+export function canOpenKitchen(state: AccessState): boolean {
+    return (
+        permittedFamilies(state).length > 0 ||
+        PAGE_EXTRAS.some((extra) => can(state, extra.permission))
     );
 }

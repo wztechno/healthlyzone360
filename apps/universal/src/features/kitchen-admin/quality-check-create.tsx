@@ -33,7 +33,9 @@ import {
     useQualityChecksQuery,
     useStockItemsQuery,
 } from '../../data/kitchen-ops-hooks.ts';
+import { useCan } from '../../access/gate.tsx';
 import { useAccessState } from '../../session/session-provider.tsx';
+import { PRODUCTION_VIEW_PERMISSION } from './entity-registry.ts';
 import { ChoiceTiles, RadioMark } from './choice-tiles.tsx';
 import { EditorFrame } from './editor-frame.tsx';
 import { focusSection } from './field-focus.ts';
@@ -141,6 +143,8 @@ export function QualityCheckCreate({ onDone, onOpenCheck }: QualityCheckCreatePr
     const { nudge: nudgeTray } = issueTray;
     useNudgeOnRefusal(createCheck.error, nudgeTray);
 
+    // The batches to pick from are the production book's, which a storekeeper does not read.
+    const canSeeBatches = useCan(PRODUCTION_VIEW_PERMISSION);
     const [kind, setKind] = useState<QualityCheckSubjectType>('goods_receipt');
     const [query, setQuery] = useState('');
     const [pickedId, setPickedId] = useState<string | null>(null);
@@ -570,11 +574,15 @@ export function QualityCheckCreate({ onDone, onOpenCheck }: QualityCheckCreatePr
                                         title: t('kitchen:ops.qc.kindReceiptTitle'),
                                         body: t('kitchen:ops.qc.kindReceiptBody'),
                                     },
-                                    {
-                                        value: 'production_order',
-                                        title: t('kitchen:ops.qc.kindBatchTitle'),
-                                        body: t('kitchen:ops.qc.kindBatchBody'),
-                                    },
+                                    ...(canSeeBatches
+                                        ? [
+                                              {
+                                                  value: 'production_order' as const,
+                                                  title: t('kitchen:ops.qc.kindBatchTitle'),
+                                                  body: t('kitchen:ops.qc.kindBatchBody'),
+                                              },
+                                          ]
+                                        : []),
                                 ]}
                                 value={kind}
                                 onChange={chooseKind}

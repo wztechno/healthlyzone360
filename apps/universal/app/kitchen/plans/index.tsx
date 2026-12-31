@@ -1,9 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /** `/kitchen/plans` — the commercial plans this kitchen sells, and how much of each is decided. */
-const PlansScreen = lazyScreen(
+const PlansScreen = kitchenScreen(
     'kitchen-plans-loading',
     async () => (await import('../../../src/features/kitchen-admin/screens/index.ts')).PlansScreen,
 );

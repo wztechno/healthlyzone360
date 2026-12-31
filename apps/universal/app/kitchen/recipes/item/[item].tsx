@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/recipes/item/{item}?kind=…` — a catalogue item, addressed before it is known by its
@@ -18,7 +18,7 @@ import { lazyScreen } from '../../../../src/shell/lazy-screen.tsx';
  * recipe carries them, and so does `?tab=`. The review queue sends `?returnTo=` too — the
  * record's page in the queue — and an item with no recipe opens as the full recipe editor.
  */
-const CookedItemEditScreen = lazyScreen(
+const CookedItemEditScreen = kitchenScreen(
     'kitchen-recipe-item-loading',
     async () =>
         (await import('../../../../src/features/kitchen-admin/screens/index.ts'))

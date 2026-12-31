@@ -53,7 +53,6 @@ import {
     useStockItemsQuery,
     useSuppliersQuery,
 } from '../../../data/kitchen-ops-hooks.ts';
-import { useKitchenServiceSettingsQuery } from '../../../data/staff-alerts-hooks.ts';
 import {
     applyScan,
     exceedsOutstanding,
@@ -287,7 +286,7 @@ function PostReceipt({ ingredient, item, returnTo }: PostReceiptScreenProps) {
     const stockItems = useStockItemsQuery();
     const reference = useProcurementReferenceQuery();
     // The kitchen's TVA rate, for the receipt's TVA figure — never a number of our own.
-    const tvaRate = useKitchenServiceSettingsQuery().data?.tvaRatePercent;
+    const tvaRate = reference.data?.tvaRatePercent ?? undefined;
     const orders = useReceivableOrdersQuery(branchId);
     const postReceipt = usePostGoodsReceiptMutation();
     const guard = useUnsavedGuard({ message: t('kitchen:unsaved.browserPrompt') });

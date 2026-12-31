@@ -235,14 +235,18 @@ function ProductsList({
                 }}
                 fields={viewFields(viewing, t, formatter, locale, categoryName)}
                 onBack={list.closeView}
-                primaryAction={{
-                    label: t('kitchen:catalogue.edit'),
-                    testID: 'kitchen-products-view-edit',
-                    // The page stays open underneath: the editor's way back is this view.
-                    onPress: () => {
-                        list.openEditor(String(viewing.id));
-                    },
-                }}
+                {...(canManage
+                    ? {
+                          primaryAction: {
+                              label: t('kitchen:catalogue.edit'),
+                              testID: 'kitchen-products-view-edit',
+                              // The page stays open underneath: the editor's way back is this view.
+                              onPress: () => {
+                                  list.openEditor(String(viewing.id));
+                              },
+                          },
+                      }
+                    : {})}
                 /*
                  * The channels as badges, and drawn even when the set is empty. On the row they are
                  * a comma run — twenty-five rows of coloured pills drown the names beside them —
@@ -350,15 +354,19 @@ function ProductsList({
                                     list.openView(row);
                                 },
                             },
-                            {
-                                key: 'edit',
-                                label: t('kitchen:catalogue.edit'),
-                                icon: DATA_TABLE_ROW_ICONS.edit,
-                                testID: `${productRowTestId(String(row.id))}-open`,
-                                onSelect: () => {
-                                    list.openEditor(String(row.id));
-                                },
-                            },
+                            ...(canManage
+                                ? [
+                                      {
+                                          key: 'edit',
+                                          label: t('kitchen:catalogue.edit'),
+                                          icon: DATA_TABLE_ROW_ICONS.edit,
+                                          testID: `${productRowTestId(String(row.id))}-open`,
+                                          onSelect: () => {
+                                              list.openEditor(String(row.id));
+                                          },
+                                      },
+                                  ]
+                                : []),
                             // Archive is offered only where it would be accepted: the permission,
                             // and a row that is not already archived.
                             ...(canManage && row.meta.status !== 'retired'

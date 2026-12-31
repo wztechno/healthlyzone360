@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/supply-orders/print?orders=…` — the printable purchase orders (SUP7, §7).
@@ -17,7 +17,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * by route prefix, so the trail reads "Kitchen workspace › Supply orders" with the family crumb
  * linking back to the book — which is exactly where somebody wants to go after printing.
  */
-const SupplyOrderPrintScreen = lazyScreen(
+const SupplyOrderPrintScreen = kitchenScreen(
     'kitchen-supply-print-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts'))

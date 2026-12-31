@@ -502,6 +502,7 @@ it('gives the driver the allergen codes and the order\'s note, and nothing of th
 
     Order::query()->sole()->forceFill(['ready_at' => now()])->save();
 
+    $this->actingAs(DeskWorld::agent($this->world, 'allergy-driver@desk.test', ['delivery.take_unassigned_organisation']));
     $response = $this->getJson('/api/v1/driver/jobs', $this->headers)
         ->assertOk()
         ->assertJsonPath('data.available.0.allergy_allergen_codes', ['sesame'])
@@ -529,6 +530,7 @@ it('gives the driver a walk-in note when no allergy is saved on a profile', func
 
     expect($order->allergy_snapshot)->toBeNull();
 
+    $this->actingAs(DeskWorld::agent($this->world, 'allergy-driver@desk.test', ['delivery.take_unassigned_organisation']));
     $this->getJson('/api/v1/driver/jobs', $this->headers)
         ->assertOk()
         ->assertJsonPath('data.available.0.allergy_allergen_codes', [])

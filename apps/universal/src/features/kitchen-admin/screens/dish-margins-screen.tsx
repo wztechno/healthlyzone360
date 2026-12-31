@@ -22,8 +22,13 @@ import { Gate, useCan } from '../../../access/gate.tsx';
 import { toFailure } from '../../../data/hooks.ts';
 import { useDishMarginsQuery } from '../../../data/kitchen-ops-hooks.ts';
 import { withQuery, withReturnTo } from '../../../navigation/return-to.ts';
-import { RECIPE_VIEW_COSTS_PERMISSION, RECIPE_VIEW_PERMISSION } from '../entity-registry.ts';
+import {
+    CATALOGUE_MANAGE_PERMISSION,
+    RECIPE_VIEW_COSTS_PERMISSION,
+    RECIPE_VIEW_PERMISSION,
+} from '../entity-registry.ts';
 import { unitCodeLabel } from '../format.ts';
+import { useCanOpen } from '../kitchen-page-guard.tsx';
 
 /**
  * `/kitchen/dish-margins` — what each dish earns at today's costs, lowest first.
@@ -68,6 +73,14 @@ function DishMarginsPage() {
     const formatter = useFormatter();
     const report = useDishMarginsQuery();
     const router = useRouter();
+    // The target is one of the timings on Opening hours, which the catalogue's edit code writes.
+    const canSetTimings = useCan(CATALOGUE_MANAGE_PERMISSION);
+    const setTarget =
+        useCanOpen()('/kitchen/branch-operating') && canSetTimings
+            ? () => {
+                  router.push('/kitchen/branch-operating' as never);
+              }
+            : null;
     /** The Below target figure pressed: the list narrowed to the dishes under the target. */
     const [belowOnly, setBelowOnly] = useState(false);
     const canOpenRecipe = useCan(RECIPE_VIEW_PERMISSION);
@@ -254,7 +267,7 @@ function DishMarginsPage() {
                     <LensBar
                         testID="kitchen-dish-margins-lens"
                         label={t('kitchen:ops.dishMargins.lensLabel')}
-                        figures={dishFigures(data, belowOnly, setBelowOnly, router, t)}
+                        figures={dishFigures(data, belowOnly, setBelowOnly, setTarget, t)}
                         result={
                             data.computedAt === null
                                 ? null
@@ -296,7 +309,8 @@ function dishFigures(
     data: { readonly dishes: readonly DishMargin[]; readonly targetPercent: number | null },
     belowOnly: boolean,
     setBelowOnly: (next: boolean) => void,
-    router: ReturnType<typeof useRouter>,
+    /** Opens where the target is set; `null` for a reader who could not set it. */
+    setTarget: (() => void) | null,
     t: TFunction,
 ): readonly LensFigure[] {
     const below = data.dishes.filter((row) => row.isBelowTarget).length;
@@ -331,10 +345,12 @@ function dishFigures(
                   tone: 'warning',
                   separated: true,
                   info: t('kitchen:ops.dishMargins.noTarget'),
-                  onPress: () => {
-                      router.push('/kitchen/branch-operating' as never);
-                  },
-                  accessibilityLabel: t('kitchen:ops.dishMargins.setTarget'),
+                  ...(setTarget === null
+                      ? {}
+                      : {
+                            onPress: setTarget,
+                            accessibilityLabel: t('kitchen:ops.dishMargins.setTarget'),
+                        }),
               }
             : {
                   key: 'target',

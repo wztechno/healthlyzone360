@@ -290,7 +290,7 @@ describe('stockGapFixAction', () => {
             stockGapFixAction(
                 gap({ reasonCode: 'insufficient_stock' }),
                 back,
-                (kind) => kind !== 'stock',
+                ({ kind }) => kind !== 'stock',
             ),
         ).toBeNull();
     });

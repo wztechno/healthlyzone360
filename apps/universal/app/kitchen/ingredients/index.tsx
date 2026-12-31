@@ -1,9 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /** `/kitchen/ingredients` — the ingredient list, with its filters and the create affordance. */
-const IngredientsScreen = lazyScreen(
+const IngredientsScreen = kitchenScreen(
     'kitchen-ingredients-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).IngredientsScreen,

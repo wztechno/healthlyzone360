@@ -20,6 +20,7 @@ import {
     testMeResponse,
     testMembership,
     testOrganisation,
+    kitchenManagerSessionWithout,
 } from '../../testing/session-fixtures.ts';
 import { page } from '../../testing/stub-repositories.ts';
 import { renderStubScreen } from '../../testing/stub-screen.tsx';
@@ -659,6 +660,23 @@ describe('the packaging list', () => {
         expect(screen.getByTestId(`${base}-archive`).props.accessibilityState).toEqual(
             expect.objectContaining({ disabled: true }),
         );
+    });
+
+    it('offers View and no Edit to a reader', async () => {
+        await renderStubScreen(<PackagingScreen />, {
+            session: kitchenManagerSessionWithout('catalogue.manage_organisation'),
+            repositories: {
+                kitchenAdmin: {
+                    listIngredients: packagingListing(() => [item({ ordinal: 1 })]),
+                    listIngredientCategories: async () => CATEGORIES,
+                },
+            },
+        });
+        await untilVisible('kitchen-packaging-table');
+
+        const row = `kitchen-packaging-row-${String(item({ ordinal: 1 }).id)}`;
+        expect(screen.getByTestId(`${row}-view`)).toBeTruthy();
+        expect(screen.queryByTestId(`${row}-open`)).toBeNull();
     });
 
     it('reads the whole record on the View page, and edits it from the page header', async () => {

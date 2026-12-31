@@ -4,6 +4,12 @@ import { can, evaluateArea, modeAllows } from '@healthy360/permissions';
 import type { AccessState } from '@healthy360/permissions';
 
 import { isAreaAvailable } from '../features/availability.ts';
+import {
+    DELIVERY_TAKE_UNASSIGNED_PERMISSION,
+    canOpenDisplay,
+    canOpenKitchen,
+} from '../features/kitchen-admin/entity-registry.ts';
+import { BUSINESS_CUSTOMER_TYPE } from '../session/machine.ts';
 
 /**
  * Navigation declared as data.
@@ -122,6 +128,51 @@ export function permittedNavigation(
     });
 }
 
+/**
+ * Whether this person's whole job here is driving: they may take a delivery, and nothing else in
+ * the kitchen opens for them. Read from permissions rather than from the role's name, so a kitchen
+ * that gave its drivers a page keeps offering them the workspace that holds it.
+ */
+export function isDriverOnly(state: AccessState): boolean {
+    return (
+        can(state, DELIVERY_TAKE_UNASSIGNED_PERMISSION) &&
+        !canOpenKitchen(state) &&
+        !canOpenDisplay(state)
+    );
+}
+
+export interface WorkspaceFacts {
+    /** The person holds a delivery that is not finished, whatever their role. */
+    readonly hasAssignedDelivery?: boolean | undefined;
+}
+
+/**
+ * Whether an area is worth a tile. The area's gate says who may be there; this says who has
+ * something to do there. A corporate customer's owner holds every organisation code, the kitchen's
+ * included, so the organisation's kind is asked beside them.
+ */
+function hasBusinessIn(state: AccessState, area: RouteArea, facts: WorkspaceFacts): boolean {
+    const corporate = state.organisation?.type === BUSINESS_CUSTOMER_TYPE;
+    switch (area) {
+        case 'kitchen':
+            return !corporate && canOpenKitchen(state);
+        case 'kds':
+            return !corporate && canOpenDisplay(state);
+        case 'driver':
+            return (
+                !corporate &&
+                (can(state, DELIVERY_TAKE_UNASSIGNED_PERMISSION) ||
+                    facts.hasAssignedDelivery === true)
+            );
+        case 'corporate':
+            return corporate;
+        case 'customer':
+            return !isDriverOnly(state);
+        default:
+            return true;
+    }
+}
+
 export interface WorkspaceAreaOption {
     readonly area: RouteArea;
     readonly href: string;
@@ -134,13 +185,22 @@ export interface WorkspaceAreaOption {
  * use. `available: false` entries are dropped rather than shown greyed out — offering a destination
  * that refuses on arrival is worse than not offering it.
  *
- * Two independent filters, in this order. `modeAllows` is a *packaging* question — is this area
+ * Three independent filters, in this order. `modeAllows` is a *packaging* question — is this area
  * compiled into this build family — and `isAreaAvailable` is a *backend* one: an area whose
  * endpoints do not exist would redirect straight back here, so it never becomes a tile.
+ * `hasBusinessIn` is the person's: a workspace that would open on nothing for them is not offered.
  * `WORKSPACE_AREAS` itself stays complete; it is the registry, not the menu.
  */
-export function availableWorkspaceAreas(state: AccessState): readonly WorkspaceAreaOption[] {
-    return WORKSPACE_AREAS.filter((area) => modeAllows(state.mode, area) && isAreaAvailable(area))
+export function availableWorkspaceAreas(
+    state: AccessState,
+    facts: WorkspaceFacts = {},
+): readonly WorkspaceAreaOption[] {
+    return WORKSPACE_AREAS.filter(
+        (area) =>
+            modeAllows(state.mode, area) &&
+            isAreaAvailable(area) &&
+            hasBusinessIn(state, area, facts),
+    )
         .map((area) => ({
             area,
             href: areaHref(area),

@@ -42,6 +42,7 @@ import {
     INVENTORY_MANAGE_PERMISSION,
     INVENTORY_VIEW_PERMISSION,
     ORDER_PREPARE_PERMISSION,
+    PRODUCTION_VIEW_PERMISSION,
 } from '../entity-registry.ts';
 
 /**
@@ -89,6 +90,8 @@ function TemperatureLogs() {
     const failure = toFailure(log.error);
     const canRecord = useCan([ORDER_PREPARE_PERMISSION, INVENTORY_MANAGE_PERMISSION], 'any');
     const canManage = useCan(INVENTORY_MANAGE_PERMISSION);
+    // A cooking temperature is a batch's, and picking the batch reads the production book.
+    const canSeeBatches = useCan(PRODUCTION_VIEW_PERMISSION);
     const print = useListPrint();
 
     const units = log.data?.units ?? NO_UNITS;
@@ -430,7 +433,7 @@ function TemperatureLogs() {
                             }}
                         />
                     )}
-                    {tab !== 'cooking' || !canRecord ? null : (
+                    {tab !== 'cooking' || !canRecord || !canSeeBatches ? null : (
                         <Button
                             testID="kitchen-temperature-record-batch"
                             label={t('kitchen:temperature.recordBatch')}

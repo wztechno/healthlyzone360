@@ -34,7 +34,6 @@ import type { BasketAdd } from '../features/commerce/use-basket-add.tsx';
 import { LEGAL_PAGES } from '../features/legal/legal-pages.tsx';
 import { ShopViewOnlyProvider, isShopViewOnly } from '../features/marketplace/shop-view-only.tsx';
 import { marketplaceNavigation } from '../navigation/consumer-items.ts';
-import { availableWorkspaceAreas } from '../navigation/items.ts';
 import { useCurrentHref, useGoToAuth } from '../navigation/use-return-to.ts';
 import { useOnlineStatus } from '../online/online-status.tsx';
 import { useAccessState, useSession } from '../session/session-provider.tsx';
@@ -486,13 +485,11 @@ function MarketplaceShellBody({ children }: MarketplaceShellProps) {
 
     /*
      * Staff only: their profile, from which the admin bottom bar reaches every workspace. "Staff" is
-     * any workspace beyond the customer one — the same list `/workspace` draws its tiles from — so a
-     * plain customer never sees an icon that would lead them to a page of roles and permissions.
+     * whoever the shop is view-only for — not whoever has a tile on `/workspace`, which somebody
+     * who has not chosen a branch yet may not — so a plain customer never sees an icon that would
+     * lead them to a page of roles and permissions.
      */
-    const isStaff = availableWorkspaceAreas(accessState).some(
-        (option) => option.area !== 'customer',
-    );
-    const staffProfileButton = isStaff ? (
+    const staffProfileButton = viewOnly ? (
         <HeaderRoundButton
             testID="marketplace-staff-profile"
             icon={<Icon name="shield" size="lg" className="text-content-primary" />}

@@ -10,7 +10,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
 import { toFailure, useUpdatePasswordMutation } from '../data/hooks.ts';
-import { availableWorkspaceAreas } from '../navigation/items.ts';
+import { isShopViewOnly } from '../features/marketplace/shop-view-only.tsx';
 import { useCompleteAuth, useReturnTo } from '../navigation/use-return-to.ts';
 import { useAccessState } from '../session/session-provider.tsx';
 import {
@@ -83,9 +83,7 @@ export function ChangePasswordScreen({ returnTo }: ChangePasswordScreenProps = {
 
     const accessState = useAccessState();
     const forced = accessState.mustChangePassword === true;
-    const isStaff = availableWorkspaceAreas(accessState).some(
-        (option) => option.area !== 'customer' && option.available,
-    );
+    const isStaff = isShopViewOnly(accessState);
     const back = useReturnTo(returnTo, isStaff ? STAFF_FALLBACK : CUSTOMER_FALLBACK);
     const completeAuth = useCompleteAuth();
 

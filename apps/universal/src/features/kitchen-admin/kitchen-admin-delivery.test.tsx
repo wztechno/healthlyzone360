@@ -1662,21 +1662,18 @@ describe('the delivery-windows page', () => {
         expect(screen.getByTestId('kitchen-windows-save-error')).not.toHaveTextContent(message);
     });
 
-    it('is read-only without the delivery-zone manage permission', async () => {
-        await renderStubScreen(<DeliveryWindowsScreen />, {
+    it('refuses a reader without the delivery-zone permission, before reading anything', async () => {
+        // The server asks this code even to read the windows, so there is no view-only reader.
+        const { repositories } = await renderStubScreen(<DeliveryWindowsScreen />, {
             session: kitchenManagerSession({
                 memberships: [testMembership({ branches: [testBranch()] })],
                 activeContext: testActiveContext({ permissions: ['catalogue.view_organisation'] }),
             }),
             repositories: { kitchenAdmin: windowsPageReads() },
         });
-        await untilVisible(windowRowId(MORNING_WINDOW));
+        await untilVisible('kitchen-windows-forbidden');
 
-        expect(screen.queryByTestId('kitchen-windows-save')).toBeNull();
-        expect(screen.queryByTestId('kitchen-windows-rows-add')).toBeNull();
-        expect(
-            screen.getByTestId(`${windowRowId(MORNING_WINDOW)}-weekday-1`).props.accessibilityState,
-        ).toMatchObject({ disabled: true });
+        expect(repositories.kitchenAdmin.listDeliveryWindows).not.toHaveBeenCalled();
     });
 
     it('opens an empty kitchen on an empty state with a way to add the first window', async () => {
@@ -1884,7 +1881,7 @@ describe('the kitchen service timings', () => {
         const { repositories } = await renderStubScreen(<BranchOperatingScreen />, {
             session: kitchenManagerSession({
                 memberships: [testMembership({ branches: [testBranch()] })],
-                activeContext: testActiveContext({ permissions: ['catalogue.view_organisation'] }),
+                activeContext: testActiveContext({ permissions: ['branch.view_current'] }),
             }),
             repositories: { kitchenAdmin: { getBranchOperating: async () => BRANCH_OPERATING } },
         });

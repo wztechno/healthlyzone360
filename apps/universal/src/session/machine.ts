@@ -100,6 +100,7 @@ export function buildAccessState({ mode, phase, me }: BuildAccessStateInput): Ac
                   membershipId: membership.id,
                   membershipStatus: membership.status,
                   requiresBranchSelection: membershipRequiresBranchSelection(membership),
+                  type: membership.organisation.type,
               };
 
     const branch: AccessBranch | undefined =
@@ -126,7 +127,7 @@ export function selectableMemberships(memberships: readonly Membership[]): reado
 }
 
 /** `organisation_types.code` of a company that buys meals for its people at wholesale. */
-const BUSINESS_CUSTOMER_TYPE = 'corporate_customer';
+export const BUSINESS_CUSTOMER_TYPE = 'corporate_customer';
 
 /**
  * True when the person buys for a business: an active membership of a corporate customer.

@@ -159,6 +159,7 @@ export function QuotationsScreen({ view }: { readonly view?: string | undefined 
 
 function Quotations({ view }: { readonly view?: string | undefined }) {
     const { t } = useTranslation();
+    const canQuote = useCan(B2B_QUOTATION_QUOTE_PERMISSION);
     const formatter = useFormatter();
     const { locale } = useLocale();
 
@@ -470,15 +471,19 @@ function Quotations({ view }: { readonly view?: string | undefined }) {
                                     setViewing(row);
                                 },
                             },
-                            {
-                                key: 'edit',
-                                label: t('kitchen:catalogue.edit'),
-                                icon: DATA_TABLE_ROW_ICONS.edit,
-                                testID: `${kitchenQuotationRowTestId(String(row.id))}-open`,
-                                onSelect: () => {
-                                    setOpenId(row.id);
-                                },
-                            },
+                            ...(canQuote
+                                ? [
+                                      {
+                                          key: 'edit',
+                                          label: t('kitchen:catalogue.edit'),
+                                          icon: DATA_TABLE_ROW_ICONS.edit,
+                                          testID: `${kitchenQuotationRowTestId(String(row.id))}-open`,
+                                          onSelect: () => {
+                                              setOpenId(row.id);
+                                          },
+                                      },
+                                  ]
+                                : []),
                         ]}
                     />
                 )}

@@ -1,4 +1,4 @@
-import { lazyScreen } from '../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/branch-operating` — the current branch's trading week and order cut-offs.
@@ -8,7 +8,7 @@ import { lazyScreen } from '../../src/shell/lazy-screen.tsx';
  * `KitchenAdminRepository` publishes no branch listing a picker could be built from. The screen
  * edits the branch already in context and says so.
  */
-const BranchOperatingScreen = lazyScreen(
+const BranchOperatingScreen = kitchenScreen(
     'kitchen-branch-hours-loading',
     async () =>
         (await import('../../src/features/kitchen-admin/screens/index.ts')).BranchOperatingScreen,

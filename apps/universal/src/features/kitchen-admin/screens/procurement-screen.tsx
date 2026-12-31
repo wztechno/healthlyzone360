@@ -41,16 +41,13 @@ import { Gate, useCan } from '../../../access/gate.tsx';
 import { toFailure } from '../../../data/hooks.ts';
 import { useGoodsReceiptsQuery, useStockItemsQuery } from '../../../data/kitchen-ops-hooks.ts';
 import { todayIso } from '../../commerce/dates.ts';
-import {
-    INVENTORY_MANAGE_PERMISSION,
-    INVENTORY_VIEW_COSTS_PERMISSION,
-    INVENTORY_VIEW_PERMISSION,
-} from '../entity-registry.ts';
+import { INVENTORY_MANAGE_PERMISSION, INVENTORY_VIEW_PERMISSION } from '../entity-registry.ts';
 import {
     goodsReceiptRowTestId,
     receiptCostStatusKey,
     receiptCostStatusTone,
 } from '../ops-format.ts';
+import { useCanOpen } from '../kitchen-page-guard.tsx';
 import { RecordViewPage } from '../catalogue/record-view-page.tsx';
 import { AwaitingDeliveries } from '../awaiting-deliveries.tsx';
 import { ReceiptOrderRef, useReceiptOpenOrderActions } from '../receipt-order-ref.tsx';
@@ -97,7 +94,7 @@ function Procurement({ view }: { readonly view?: string | undefined }) {
     const formatter = useFormatter();
     const router = useRouter();
     const canManage = useCan(INVENTORY_MANAGE_PERMISSION);
-    const canViewCosts = useCan(INVENTORY_VIEW_COSTS_PERMISSION);
+    const canOpen = useCanOpen();
 
     /**
      * The recall question (ingredient barcodes): which deliveries brought a lot. Asked of the server
@@ -488,7 +485,7 @@ function Procurement({ view }: { readonly view?: string | undefined }) {
                 }
                 footNote={t('kitchen:ops.procurement.listFoot')}
                 actions={openOrderActions}
-                {...(canViewCosts && viewing.costStatus !== 'complete'
+                {...(canOpen('/kitchen/supplier-bills') && viewing.costStatus !== 'complete'
                     ? {
                           primaryAction: {
                               label: t('kitchen:ops.procurement.unpricedReceipts'),
@@ -613,15 +610,17 @@ function Procurement({ view }: { readonly view?: string | undefined }) {
                              * holder's; both stay one press from the receipts book, beside the one primary.
                              * Pills like Ingredients' Import and Export, never bare text links.
                              */}
-                            <Button
-                                testID="kitchen-procurement-manage-suppliers"
-                                variant="secondary"
-                                label={t('kitchen:ops.procurement.manageSuppliers')}
-                                onPress={() => {
-                                    router.push('/kitchen/suppliers' as never);
-                                }}
-                            />
-                            {canViewCosts ? (
+                            {canOpen('/kitchen/suppliers') ? (
+                                <Button
+                                    testID="kitchen-procurement-manage-suppliers"
+                                    variant="secondary"
+                                    label={t('kitchen:ops.procurement.manageSuppliers')}
+                                    onPress={() => {
+                                        router.push('/kitchen/suppliers' as never);
+                                    }}
+                                />
+                            ) : null}
+                            {canOpen('/kitchen/supplier-bills') ? (
                                 <Button
                                     testID="kitchen-procurement-unpriced-link"
                                     variant="secondary"

@@ -48,13 +48,14 @@ import {
     testMeResponse,
     testMembership,
     testOrganisation,
+    kitchenManagerSessionWithout,
 } from '../../testing/session-fixtures.ts';
 import { page } from '../../testing/stub-repositories.ts';
 import type { RepositoryOverrides } from '../../testing/stub-repositories.ts';
 import { withDeskWidth } from '../../testing/desk-width.ts';
 import { renderStubScreen } from '../../testing/stub-screen.tsx';
 import { displayName, isTranslationIncomplete, statusTone, unitDimension } from './format.ts';
-import { ENTITY_FAMILIES, WORKSPACE_PERMISSIONS, permittedFamilies } from './entity-registry.ts';
+import { ENTITY_FAMILIES, permittedFamilies } from './entity-registry.ts';
 import { AllergenClassesScreen } from './screens/allergen-classes-screen.tsx';
 import { canSaveFiles } from './save-download.ts';
 import { IngredientEditScreen } from './screens/ingredient-edit-screen.tsx';
@@ -576,12 +577,6 @@ describe('entity registry', () => {
         expect(permittedFamilies(state)).toEqual([]);
     });
 
-    it('gates every family on a permission that the hub route also demands', () => {
-        for (const family of ENTITY_FAMILIES) {
-            expect(WORKSPACE_PERMISSIONS).toContain(family.permission);
-        }
-    });
-
     it('assigns every family to a known ops group', () => {
         for (const family of ENTITY_FAMILIES) {
             // Restated rather than read from `ENTITY_GROUPS`, on purpose: a test that took the
@@ -919,6 +914,20 @@ describe('the ingredient list', () => {
         expect(
             screen.getByTestId(`kitchen-ingredient-${String(unset.id)}-diets-none`),
         ).toBeTruthy();
+    });
+
+    it('offers View and no Edit to a reader', async () => {
+        const row = ingredient(1);
+        await renderStubScreen(<IngredientsScreen />, {
+            session: kitchenManagerSessionWithout('catalogue.manage_organisation'),
+            repositories: {
+                kitchenAdmin: { listIngredients: ingredientListing(() => [row]) },
+            },
+        });
+        await untilVisible('kitchen-ingredients-table');
+
+        expect(screen.getByTestId(`kitchen-ingredient-${String(row.id)}-view`)).toBeTruthy();
+        expect(screen.queryByTestId(`kitchen-ingredient-${String(row.id)}-open`)).toBeNull();
     });
 
     it('lets the reader choose up to seven columns, keeping Item', async () => {

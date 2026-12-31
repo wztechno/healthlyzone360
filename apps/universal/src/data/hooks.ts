@@ -79,7 +79,22 @@ export function useMeQuery(): UseQueryResult<MeResponse> {
             if (repositories === null) throw new Error('Repositories are not ready.');
             return repositories.session.me();
         },
+        /*
+         * An administrator can change what somebody may do while they are signed in. The server
+         * applies it at once; this is how soon the menu, the tiles and the open page follow. Only
+         * while the window is looked at, and only for a member of an organisation: nobody edits a
+         * shopper's permissions.
+         */
+        refetchInterval: (query) => (isStaffSession(query.state.data) ? ME_REFRESH_MS : false),
+        refetchOnWindowFocus: (query) => isStaffSession(query.state.data),
     });
+}
+
+/** How often a member's session is read again, so a changed role reaches an open screen. */
+export const ME_REFRESH_MS = 60_000;
+
+function isStaffSession(me: MeResponse | undefined): boolean {
+    return (me?.memberships.length ?? 0) > 0;
 }
 
 export function useDevicesQuery(enabled = true): UseQueryResult<readonly Device[]> {

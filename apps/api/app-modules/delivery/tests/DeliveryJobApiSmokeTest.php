@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Models\User;
 use Healthy360\AccessControl\Database\Seeders\AccessControlSeeder;
+use Healthy360\AccessControl\Models\MembershipRole;
 use Healthy360\AccessControl\Models\Permission;
+use Healthy360\AccessControl\Models\Role;
 use Healthy360\AccessControl\Models\RolePermission;
 use Healthy360\Audit\Models\AuditLog;
 use Healthy360\Cart\Services\CartService;
@@ -16,6 +18,7 @@ use Healthy360\Orders\Models\Order;
 use Healthy360\Orders\Models\OrderPaymentReceipt;
 use Healthy360\Orders\Services\OrderPlacementService;
 use Healthy360\Organisations\Database\Seeders\OrganisationTypeSeeder;
+use Healthy360\Organisations\Models\OrganisationMembership;
 use Healthy360\Pricing\Tests\Fixtures\PricingWorld;
 use Healthy360\ReferenceData\Database\Seeders\ReferenceDataSeeder;
 
@@ -253,6 +256,103 @@ it('lets one driver claim an open run, and tells the second one it is gone', fun
     $this->getJson('/api/v1/driver/jobs', $this->headers)->assertOk()
         ->assertJsonCount(0, 'data.available')
         ->assertJsonCount(1, 'data.jobs');
+});
+
+/**
+ * A colleague at this kitchen holding the named codes, bound to its branch when asked.
+ *
+ * @param  list<string>  $permissions
+ */
+function smokeColleague(object $test, array $permissions, bool $branchBound = false): User
+{
+    $user = User::factory()->create();
+    $organisationId = $test->world->organisation->getKey();
+    $role = Role::factory()->create(['organisation_id' => $organisationId]);
+
+    foreach ($permissions as $code) {
+        RolePermission::factory()->create([
+            'organisation_id' => $organisationId,
+            'role_id' => $role->getKey(),
+            'permission_id' => Permission::query()->where('code', $code)->sole()->getKey(),
+        ]);
+    }
+
+    MembershipRole::factory()->create([
+        'organisation_id' => $organisationId,
+        'membership_id' => OrganisationMembership::factory()->create([
+            'organisation_id' => $organisationId,
+            'user_id' => $user->getKey(),
+            'branch_id' => $branchBound ? $test->world->branch->getKey() : null,
+        ])->getKey(),
+        'role_id' => $role->getKey(),
+    ]);
+
+    return $user;
+}
+
+function smokeReadyOrder(object $test): Order
+{
+    return Order::factory()->confirmed()->create([
+        'organisation_id' => $test->world->organisation->getKey(),
+        'customer_account_id' => $test->world->customer->account->getKey(),
+        'sales_channel_id' => $test->world->channel->getKey(),
+        'ready_at' => now(),
+    ]);
+}
+
+it('shows a colleague without the code their own runs, never the pool, and refuses a claim', function (): void {
+    $open = smokeJob($this, smokeReadyOrder($this));
+    $chef = smokeColleague($this, ['recipe.view_organisation']);
+    $mine = smokeJob($this, smokeReadyOrder($this), ['driver_user_id' => $chef->getKey(), 'status' => 'assigned']);
+
+    $this->actingAs($chef);
+
+    $response = $this->getJson('/api/v1/driver/jobs', $this->headers)->assertOk()
+        ->assertJsonPath('data.available', []);
+    expect(array_column($response->json('data.jobs'), 'id'))->toBe([(string) $mine->getKey()]);
+
+    $this->postJson("/api/v1/driver/jobs/{$open->getKey()}/claim", [], $this->headers)->assertForbidden();
+    expect($open->refresh()->driver_user_id)->toBeNull();
+
+    // Handed a run by the desk, they finish it like anybody else.
+    $this->postJson("/api/v1/driver/jobs/{$mine->getKey()}/pick-up", [], $this->headers)->assertOk();
+});
+
+it('lets a driver bound to one branch see the pool and take from it', function (): void {
+    $open = smokeJob($this, smokeReadyOrder($this));
+    $this->actingAs(smokeColleague($this, ['delivery.take_unassigned_organisation'], branchBound: true));
+
+    // With no branch header: the membership's own branch is what resolves it.
+    $headers = ['X-Organisation-Id' => (string) $this->world->organisation->getKey()];
+
+    $this->getJson('/api/v1/driver/jobs', $headers)->assertOk()->assertJsonCount(1, 'data.available');
+    $this->postJson("/api/v1/driver/jobs/{$open->getKey()}/claim", [], $headers)->assertOk();
+});
+
+it('counts the caller\'s live runs, and says nothing else about them', function (): void {
+    $chef = smokeColleague($this, []);
+    $job = smokeJob($this, smokeReadyOrder($this), ['driver_user_id' => $chef->getKey(), 'status' => 'assigned']);
+    smokeJob($this, smokeReadyOrder($this), ['driver_user_id' => $chef->getKey(), 'status' => 'delivered']);
+    // Another driver's, and nobody's.
+    smokeJob($this, smokeReadyOrder($this), ['driver_user_id' => $this->world->tenant->user->getKey(), 'status' => 'assigned']);
+    smokeJob($this, smokeReadyOrder($this));
+
+    $this->actingAs($chef);
+    expect($this->getJson('/api/v1/driver/jobs/count', $this->headers)->assertOk()->json('data'))->toBe(['assigned' => 1]);
+
+    $job->update(['status' => 'delivered']);
+    expect($this->getJson('/api/v1/driver/jobs/count', $this->headers)->json('data'))->toBe(['assigned' => 0]);
+});
+
+it('never counts a run held at another kitchen', function (): void {
+    $chef = smokeColleague($this, []);
+    $elsewhere = PricingWorld::kitchen('elsewhere@kitchen.test');
+    OrganisationMembership::factory()->create(['organisation_id' => $elsewhere->organisation->getKey(), 'user_id' => $chef->getKey()]);
+    smokeJob($this, smokeReadyOrder($this), ['driver_user_id' => $chef->getKey(), 'status' => 'assigned']);
+
+    $this->actingAs($chef);
+    $this->getJson('/api/v1/driver/jobs/count', ['X-Organisation-Id' => (string) $elsewhere->organisation->getKey()])
+        ->assertOk()->assertJsonPath('data.assigned', 0);
 });
 
 it('closes the order when the driver hands it over, with the cash against the driver (BUG-10)', function (): void {

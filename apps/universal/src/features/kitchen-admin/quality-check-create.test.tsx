@@ -8,7 +8,11 @@ import type {
 import { GoodsReceiptId, QualityCheckId, StockItemId, SupplierId } from '@healthy360/domain-types';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
-import { TEST_BRANCH_ID, kitchenManagerSession } from '../../testing/session-fixtures.ts';
+import {
+    TEST_BRANCH_ID,
+    kitchenManagerSession,
+    kitchenManagerSessionWithout,
+} from '../../testing/session-fixtures.ts';
 import { renderStubScreen } from '../../testing/stub-screen.tsx';
 import { QualityControlScreen } from './screens/quality-control-screen.tsx';
 
@@ -184,9 +188,13 @@ function world(created: CreateQualityCheckRequest[], held: string[]) {
     };
 }
 
-async function openEditor(created: CreateQualityCheckRequest[], held: string[]) {
+async function openEditor(
+    created: CreateQualityCheckRequest[],
+    held: string[],
+    session = kitchenManagerSession(),
+) {
     await renderStubScreen(<QualityControlScreen />, {
-        session: kitchenManagerSession(),
+        session,
         repositories: world(created, held),
     });
     await untilVisible('kitchen-qc-create');
@@ -223,6 +231,13 @@ describe('open a quality check', () => {
         await waitFor(() => {
             expect(created).toEqual([{ subjectType: 'goods_receipt', subjectId: FRESH }]);
         });
+    });
+
+    it('offers a storekeeper receipts only: the batches are not theirs to read', async () => {
+        await openEditor([], [], kitchenManagerSessionWithout('production.view_organisation'));
+
+        expect(screen.getByTestId('kitchen-qc-subject-type-goods_receipt')).toBeTruthy();
+        expect(screen.queryByTestId('kitchen-qc-subject-type-production_order')).toBeNull();
     });
 
     it('flags a subject whose check is still on hold, and offers that check', async () => {

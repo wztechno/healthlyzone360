@@ -9,7 +9,7 @@ import {
     RailAccount,
     useBreakpoint,
 } from '@healthy360/design-system';
-import type { AppShellVariant, NavigationItem } from '@healthy360/design-system';
+import type { AppShellVariant, IconName, NavigationItem } from '@healthy360/design-system';
 import type { RouteArea } from '@healthy360/domain-types';
 import { Redirect, usePathname, useRouter } from 'expo-router';
 import { useMemo } from 'react';
@@ -21,6 +21,8 @@ import { Gate } from '../access/gate.tsx';
 import { useLogoutMutation } from '../data/hooks.ts';
 import { isAreaAvailable } from '../features/availability.ts';
 import { isShopViewOnly } from '../features/marketplace/shop-view-only.tsx';
+import { AREA_ICONS, workspaceAreaLabelKey } from '../navigation/items.ts';
+import { useDriverHome } from '../navigation/use-driver-home.ts';
 import { workspaceGroup } from '../navigation/workspace-group.tsx';
 import { guardNavigation } from '../navigation/use-unsaved-guard.ts';
 import { useOnlineStatus } from '../online/online-status.tsx';
@@ -161,6 +163,10 @@ function GuardedAreaShell({
         WORKSPACES_BUTTON_VARIANTS.has(resolvedVariant) &&
         pathname !== '/workspace' &&
         isShopViewOnly(accessState);
+    // A driver has no workspace page to go back to. Their button leads to the profile, which holds
+    // the password and the devices, and from there back to the deliveries.
+    const driverHome = useDriverHome();
+    const onDeliveries = pathname === '/driver' || pathname.startsWith('/driver/');
     // The bar sits outside `KitchenOpsShell`'s compact provider, so on a staff page its two buttons
     // would otherwise come out at the customer app's 44px. Every staff area takes the 28px pair —
     // the KDS and the driver area included, by the user's choice on 2026-10-25.
@@ -194,6 +200,24 @@ function GuardedAreaShell({
     );
 
     const workspacesLabel = t('marketplace:nav.workspaces');
+    const goTo = (href: string) => () => {
+        guardNavigation(() => {
+            router.push(href as never);
+        });
+    };
+    const barButton: {
+        readonly label: string;
+        readonly icon: IconName;
+        readonly onPress: () => void;
+    } = !driverHome
+        ? { label: workspacesLabel, icon: 'gridDots', onPress: toWorkspace }
+        : onDeliveries
+          ? { label: t('common:nav.profile'), icon: 'userCircle', onPress: goTo('/profile') }
+          : {
+                label: t(workspaceAreaLabelKey('driver')),
+                icon: AREA_ICONS.driver,
+                onPress: goTo('/driver'),
+            };
     const topbarEnd =
         resolvedVariant === 'auth' || resolvedVariant === 'kiosk' ? undefined : (
             <Inline space="xs" wrap={false}>
@@ -238,9 +262,15 @@ function GuardedAreaShell({
                         size="sm"
                         variant="quiet"
                         round
-                        label={workspacesLabel}
-                        icon={<Icon name="gridDots" size="lg" className="text-content-primary" />}
-                        onPress={toWorkspace}
+                        label={barButton.label}
+                        icon={
+                            <Icon
+                                name={barButton.icon}
+                                size="lg"
+                                className="text-content-primary"
+                            />
+                        }
+                        onPress={barButton.onPress}
                     />
                 ) : null}
                 <DensityProvider value={barDensity}>

@@ -284,6 +284,9 @@
     "customer.create_on_behalf_organisation": {
       "name": "[[Óþéñ á çúšţóɱéŕ áççóúñţ āēīōūāēīōū]]"
     },
+    "delivery.take_unassigned_organisation": {
+      "name": "[[Šéé áñð ţáķé úñáššíĝñéð ðéłíṽéŕíéš āēīōūāēīōūāēīō]]"
+    },
     "delivery_zone.manage_organisation": {
       "name": "[[Ṁáñáĝé ðéłíṽéŕý áŕéáš áñð šłóţš āēīōūāēīōūāēī]]"
     },

@@ -65,11 +65,13 @@ export interface SetupRoadProps {
     /** The required steps, in the order the server lists them. */
     readonly steps: readonly KitchenSetupStep[];
     readonly isLive: boolean;
+    /** Whether the reader can open the page a step is finished on; a step they cannot is no link. */
+    readonly canOpen?: ((step: KitchenSetupStep) => boolean) | undefined;
     readonly onOpen: (step: KitchenSetupStep) => void;
     readonly testID: string;
 }
 
-export function SetupRoad({ steps, isLive, onOpen, testID }: SetupRoadProps) {
+export function SetupRoad({ steps, isLive, canOpen = () => true, onOpen, testID }: SetupRoadProps) {
     const { t } = useTranslation();
     const isRtl = useIsRtl();
     const next = isLive ? undefined : steps.find((step) => !step.done);
@@ -116,7 +118,8 @@ export function SetupRoad({ steps, isLive, onOpen, testID }: SetupRoadProps) {
                         >
                             <Pressable
                                 testID={`${testID}-${step.key}`}
-                                role="link"
+                                role={canOpen(step) ? 'link' : undefined}
+                                disabled={!canOpen(step)}
                                 aria-label={`${title}, ${state}`}
                                 accessibilityLabel={`${title}, ${state}`}
                                 onPress={() => {

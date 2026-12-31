@@ -31,6 +31,7 @@ import {
     testMeResponse,
     testMembership,
     testOrganisation,
+    FINANCE_MANAGER_PERMISSIONS,
 } from '../../testing/session-fixtures.ts';
 import { page } from '../../testing/stub-repositories.ts';
 import type { RepositoryOverrides } from '../../testing/stub-repositories.ts';
@@ -258,6 +259,18 @@ function emptySources(): ReviewSources {
 }
 
 describe('the review model', () => {
+    it('leaves out records on a page the reader cannot open, and does not count them', () => {
+        const sources: ReviewSources = {
+            ...emptySources(),
+            ingredients: [ingredient({ meta: meta({ status: 'review_required' }) })],
+        };
+
+        expect(buildReviewQueue(sources).total).toBe(1);
+        expect(
+            buildReviewQueue(sources, (href) => !href.startsWith('/kitchen/ingredients')),
+        ).toEqual({ sections: [], total: 0, blocked: 0 });
+    });
+
     it('reports a quarantine as the blocking reason it is', () => {
         const [item] = ingredientReviewItems([
             ingredient({ meta: meta({ status: 'review_required' }) }),
@@ -850,6 +863,24 @@ describe('the review queue screen', () => {
         expect(screen.queryByTestId('kitchen-review-scope')).toBeNull();
         expect(screen.queryByTestId('kitchen-review-not-checked')).toBeNull();
         expect(screen.queryByTestId('kitchen-review-truncated')).toBeNull();
+    });
+
+    it('gives Finance the record to read and no Edit, on the row or in the record', async () => {
+        await renderStubScreen(<ReviewScreen />, {
+            session: kitchenManagerSession({
+                activeContext: testActiveContext({ permissions: FINANCE_MANAGER_PERMISSIONS }),
+            }),
+            repositories: reviewRepositories({ ingredients: [QUARANTINED_INGREDIENT] }),
+        });
+        const row = reviewRowTestId('ingredients', String(QUARANTINED_INGREDIENT.id));
+        await untilVisible(`${row}-view`);
+        expect(screen.queryByTestId(`${row}-open`)).toBeNull();
+
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${row}-view`));
+        });
+        await untilVisible('kitchen-review-window');
+        expect(screen.queryByTestId('kitchen-review-window-actions')).toBeNull();
     });
 
     it('opens the record’s own editor at the record’s own address', async () => {

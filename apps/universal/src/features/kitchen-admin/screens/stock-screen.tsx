@@ -72,6 +72,7 @@ import {
     INVENTORY_VIEW_PERMISSION,
 } from '../entity-registry.ts';
 import { parseQuantity, unitCodeLabel, withoutMinus } from '../format.ts';
+import { useCanOpen } from '../kitchen-page-guard.tsx';
 import { isOutOfStock, stockItemRowTestId } from '../ops-format.ts';
 import { useOptimisticConcurrency } from '../use-optimistic-concurrency.ts';
 import { useUnsavedGuard } from '../use-unsaved-guard.ts';
@@ -242,6 +243,7 @@ function Stock({ view, ingredient, item, shelf: shelfId, direction, returnTo }: 
     const back = useReturnTo(returnTo, '/kitchen/stock');
     const canManage = useCan(INVENTORY_MANAGE_PERMISSION);
     const canViewCosts = useCan(INVENTORY_VIEW_COSTS_PERMISSION);
+    const canOpenLedger = useCanOpen()('/kitchen/purchases-ledger');
     /*
      * No branch gate here, deliberately. A member whose membership needs a branch picked never
      * reaches this screen without one (the landing rule sends them to the picker first), and a
@@ -719,7 +721,7 @@ function Stock({ view, ingredient, item, shelf: shelfId, direction, returnTo }: 
                       },
                   ]
                 : []),
-            ...(canViewCosts
+            ...(canOpenLedger
                 ? [
                       {
                           key: 'history',

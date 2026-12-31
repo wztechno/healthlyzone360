@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 
 import { pathnameOf } from '../../navigation/return-to.ts';
-import { ENTITY_FAMILIES } from './entity-registry.ts';
+import { familyForPath } from './entity-registry.ts';
 
 /**
  * What the trail calls the page a reader was sent from — the crumb above the record, which takes
@@ -22,10 +22,7 @@ export function returnCrumbLabel(
 ): string | null {
     if (returnTo === null) return null;
     const path = pathnameOf(returnTo);
-    // The deepest family the return is under: `/kitchen/order-desk/calendar` is the calendar's.
-    const family = ENTITY_FAMILIES.filter(
-        (candidate) => path === candidate.href || path.startsWith(`${candidate.href}/`),
-    ).sort((a, b) => b.href.length - a.href.length)[0];
+    const family = familyForPath(path);
     if (family === undefined) return null;
     if (path !== family.href && recordName != null && recordName !== '') return recordName;
     return t(family.nameKey);

@@ -7,7 +7,8 @@ import {
     ENTITY_FAMILIES,
     ENTITY_GROUPS,
     PAGE_EXTRAS,
-    WORKSPACE_PERMISSIONS,
+    canOpenKitchen,
+    canOpenPath,
     familiesInGroup,
     permittedFamilies,
 } from './entity-registry.ts';
@@ -51,11 +52,20 @@ function routePaths(directory: string = KITCHEN_ROUTES, prefix = '/kitchen'): re
     return paths;
 }
 
+/** Every page file under `app/kitchen`, layouts aside. */
+function routeFiles(directory: string = KITCHEN_ROUTES): readonly string[] {
+    return readdirSync(directory).flatMap((entry) => {
+        const full = join(directory, entry);
+        if (statSync(full).isDirectory()) return routeFiles(full);
+        return entry.endsWith('.tsx') && !entry.startsWith('_') ? [full] : [];
+    });
+}
+
 /** A route file whose whole body is `<Redirect />` — see the walk above. */
 function isRedirectOnly(file: string): boolean {
     const source = readFileSync(file, 'utf8');
 
-    return source.includes('<Redirect ') && !source.includes('lazyScreen(');
+    return source.includes('<Redirect ') && !source.includes('kitchenScreen(');
 }
 
 describe('the permission vocabulary', () => {
@@ -113,27 +123,35 @@ describe('the permission vocabulary', () => {
 });
 
 describe('the workspace gate', () => {
-    it('is the deduplicated set of every family and extra permission', () => {
-        expect([...WORKSPACE_PERMISSIONS].sort()).toEqual(
-            [
-                ...new Set([...ENTITY_FAMILIES, ...PAGE_EXTRAS].map((page) => page.permission)),
-            ].sort(),
-        );
+    const holding = (...permissions: string[]) => makeAccessState({ permissions });
+
+    it('refuses somebody holding one code of a page that needs three', () => {
+        expect(canOpenKitchen(holding('price_list.view_organisation'))).toBe(false);
+        expect(
+            canOpenKitchen(holding('price_list.view_organisation', 'catalogue.view_organisation')),
+        ).toBe(true);
+    });
+
+    it('opens for a role that holds only the sale wizard, which is under no family', () => {
+        expect(canOpenKitchen(holding('order.create_on_behalf_organisation'))).toBe(true);
     });
 
     it('lets a role holding only settle-cash into the workspace', () => {
         // Ruling 2: the Cash family carries the manage code, so this code reaches the hub only
         // through its extra row.
-        expect(WORKSPACE_PERMISSIONS).toContain('order.settle_cash_organisation');
+        expect(canOpenKitchen(holding('order.settle_cash_organisation'))).toBe(true);
+        expect(
+            canOpenPath(holding('order.settle_cash_organisation'), '/kitchen/order-desk/cash'),
+        ).toBe(true);
     });
 
     it('lets an access administrator into a workspace rather than a forbidden page', () => {
-        // What `WORKSPACE_PERMISSIONS`' own docblock promises, and what the AA1 families are the
+        // What `canOpenKitchen`'s own docblock promises, and what the AA1 families are the
         // first to make testable: holding *one* of these opens the hub, and the grid then shows
         // exactly the cards that code reaches.
         const state = makeAccessState({ permissions: ['role.view_organisation'] });
 
-        expect(WORKSPACE_PERMISSIONS).toContain('role.view_organisation');
+        expect(canOpenKitchen(state)).toBe(true);
         expect(permittedFamilies(state).map((family) => family.key)).toEqual(['roles']);
     });
 
@@ -144,11 +162,69 @@ describe('the workspace gate', () => {
     });
 });
 
+describe('an address', () => {
+    const holding = (...permissions: string[]) => makeAccessState({ permissions });
+
+    it('opens a record for a reader and its new form only for an editor', () => {
+        const reader = holding('inventory.view_organisation');
+        const editor = holding('inventory.view_organisation', 'inventory.manage_organisation');
+
+        expect(canOpenPath(reader, '/kitchen/suppliers/abc')).toBe(true);
+        expect(canOpenPath(reader, '/kitchen/suppliers/new')).toBe(false);
+        expect(canOpenPath(editor, '/kitchen/suppliers/new')).toBe(true);
+    });
+
+    it('asks the invite codes, not the update one, for a new member of staff', () => {
+        expect(canOpenPath(holding('membership.invite_organisation'), '/kitchen/team/new')).toBe(
+            true,
+        );
+        expect(canOpenPath(holding('membership.update_organisation'), '/kitchen/team/new')).toBe(
+            false,
+        );
+    });
+
+    it('refuses the pages whose reads the catalogue code does not cover', () => {
+        const cook = holding('catalogue.view_organisation', 'recipe.view_organisation');
+        for (const path of [
+            '/kitchen/plans',
+            '/kitchen/plans/abc',
+            '/kitchen/delivery-zones',
+            '/kitchen/delivery-windows',
+            '/kitchen/branch-operating',
+            '/kitchen/review',
+            '/kitchen/price-lists/abc',
+        ]) {
+            expect(canOpenPath(cook, path)).toBe(false);
+        }
+    });
+
+    it('opens every route on disk for somebody holding every code', () => {
+        const everything = holding(
+            ...ENTITY_FAMILIES.flatMap((family) => [
+                family.permission,
+                ...(family.managePermission === null ? [] : [family.managePermission]),
+                ...(family.alsoRequires ?? []),
+                ...(family.createAnyOf ?? []),
+            ]),
+            ...PAGE_EXTRAS.map((extra) => extra.permission),
+        );
+        expect(routePaths().filter((path) => !canOpenPath(everything, path))).toEqual([]);
+    });
+});
+
 describe('every kitchen route is accounted for', () => {
     it('finds the routes on disk', () => {
         // A guard on the guard: if the walk ever returns nothing, the assertion below would pass
         // vacuously and stop protecting anything.
         expect(routePaths().length).toBeGreaterThan(30);
+    });
+
+    it('builds every page with `kitchenScreen`, so none escapes the address guard', () => {
+        const unguarded = routeFiles().filter((file) => {
+            const source = readFileSync(file, 'utf8');
+            return !source.includes('kitchenScreen(') && !source.includes('<Redirect ');
+        });
+        expect(unguarded).toEqual([]);
     });
 
     it('maps each one to a family, a path nested under one, or a declared extra', () => {

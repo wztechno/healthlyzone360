@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/supply-orders/{order}` — one purchase order.
@@ -9,7 +9,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * state rather than a repository failure. `new.tsx` sits beside this file and Expo Router prefers
  * the static match, so "new" is never read as an order identifier.
  */
-const SupplyOrderDetailScreen = lazyScreen(
+const SupplyOrderDetailScreen = kitchenScreen(
     'kitchen-supply-order-detail-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts'))

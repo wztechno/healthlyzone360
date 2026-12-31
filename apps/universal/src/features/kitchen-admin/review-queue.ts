@@ -411,10 +411,16 @@ export interface ReviewSources {
  * **blocked first, then oldest change first**: a record nobody can publish outranks one that merely
  * needs finishing, and among equals the one that has been sitting longest is the one to look at.
  *
+ * A record on a page the reader cannot open is left out, by `canOpen`, so the counts are of what
+ * they can act on. Callers outside a test come through `review/use-review-queue.ts`, which asks it.
+ *
  * Empty sections are dropped rather than rendered empty, because a heading with nothing under it
  * reads as a loading state that never resolved.
  */
-export function buildReviewQueue(sources: ReviewSources): ReviewQueue {
+export function buildReviewQueue(
+    sources: ReviewSources,
+    canOpen: (href: string) => boolean = () => true,
+): ReviewQueue {
     const byFamily: Record<ReviewableFamilyKey, readonly ReviewItem[]> = {
         ingredients: ingredientReviewItems(sources.ingredients),
         recipes: mergeById([
@@ -431,7 +437,8 @@ export function buildReviewQueue(sources: ReviewSources): ReviewQueue {
     let blocked = 0;
 
     for (const familyKey of REVIEWABLE_FAMILY_KEYS) {
-        const items = [...byFamily[familyKey]].sort((left, right) => {
+        const reachable = byFamily[familyKey].filter((item) => canOpen(item.href));
+        const items = reachable.sort((left, right) => {
             const leftBlocked = isBlocked(left);
             const rightBlocked = isBlocked(right);
             if (leftBlocked !== rightBlocked) return leftBlocked ? -1 : 1;
