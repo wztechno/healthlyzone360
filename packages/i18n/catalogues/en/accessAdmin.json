@@ -155,7 +155,8 @@
             "view": "View",
             "manage": "Edit"
         },
-        "alsoOpens": "Also opens: {{pages}}",
+        "sharesEditWith": "Edit is shared with: {{pages}}",
+        "dataUsedBy": "Page hidden. Its data is still used by: {{pages}}",
         "unmappedHeading": "Held, but not shown on any page",
         "unmappedHint": "These stay exactly as they are when you save from this tab. Open Advanced to change them.",
         "unmappedCount_one": "One permission",

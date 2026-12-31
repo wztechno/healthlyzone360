@@ -117,6 +117,14 @@ export function buildAccessState({ mode, phase, me }: BuildAccessStateInput): Ac
         branch,
         hasActiveMembership: selectableMemberships(me?.memberships ?? []).length > 0,
         permissions: new Set(context?.permissions ?? []),
+        ...(context?.rolePages === undefined || context.rolePages.length === 0
+            ? {}
+            : {
+                  rolePages: context.rolePages.map((role) => ({
+                      permissions: new Set(role.permissions),
+                      hiddenPages: new Set(role.hiddenPages),
+                  })),
+              }),
         entitlements: new Set(context?.entitlements ?? []),
     };
 }
