@@ -120,6 +120,27 @@
         "dialogTitle": "Invite an owner to {{name}}",
         "emailHint": "They sign in with this address to accept. Inviting it again replaces an invitation still open."
     },
+    "rename": {
+        "action": "Rename",
+        "dialogTitle": "Rename {{name}}",
+        "nameHint": "The web address stays the same, so links keep working.",
+        "confirm": "Save name",
+        "renamed": "Renamed to {{name}}."
+    },
+    "marketplace": {
+        "title": "Marketplace",
+        "switch": "Shown on the marketplace",
+        "stateOn": "On",
+        "stateOff": "Hidden since {{date}}",
+        "badge": "Hidden",
+        "hide": "Hide from marketplace",
+        "show": "Show on marketplace",
+        "hideTitle": "Hide {{name}} from the marketplace?",
+        "hideBody": "Customers no longer see this kitchen or order from it online. Its order desk, business sales and running subscriptions carry on.",
+        "hideConfirm": "Hide this kitchen",
+        "hidden": "{{name}} is hidden from the marketplace.",
+        "shown": "{{name}} is back on the marketplace."
+    },
     "lifecycle": {
         "suspend": "Suspend",
         "suspending": "Suspending…",

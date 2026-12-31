@@ -122,6 +122,11 @@ export interface Kitchen {
     readonly isVerified: boolean;
     /** When a timed pause on new orders ends. Only the single kitchen read carries it. */
     readonly pausedUntil?: string | null | undefined;
+    /**
+     * The platform has hidden this kitchen: read by id for a business buyer or a subscriber, and
+     * drawn as not found by the storefront. Only the single kitchen read carries it.
+     */
+    readonly marketplaceHidden?: boolean | undefined;
 }
 
 export interface MealAvailability {

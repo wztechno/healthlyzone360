@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11280 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11300 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -2816,6 +2816,7 @@ export interface NamespaceKeys {
     | 'warnings.checkout_item_not_assessed'
     | 'warnings.checkout_item_unavailable_on_date'
     | 'warnings.checkout_kitchen_closed'
+    | 'warnings.checkout_kitchen_hidden'
     | 'warnings.checkout_kitchen_not_open'
     | 'warnings.checkout_kitchen_paused'
     | 'warnings.checkout_lead_time_not_met'
@@ -3281,6 +3282,7 @@ export interface NamespaceKeys {
     | 'orderRefusal.item_unavailable_on_date'
     | 'orderRefusal.item_unknown'
     | 'orderRefusal.kitchen_closed'
+    | 'orderRefusal.kitchen_hidden'
     | 'orderRefusal.kitchen_not_open'
     | 'orderRefusal.kitchen_paused'
     | 'orderRefusal.lead_time_not_met'
@@ -3304,6 +3306,7 @@ export interface NamespaceKeys {
     | 'subscriptionRefusal.duration_unknown'
     | 'subscriptionRefusal.guest_may_not_subscribe'
     | 'subscriptionRefusal.kitchen_closed'
+    | 'subscriptionRefusal.kitchen_hidden'
     | 'subscriptionRefusal.meal_not_a_meal'
     | 'subscriptionRefusal.meal_not_published'
     | 'subscriptionRefusal.meal_unknown'
@@ -10812,6 +10815,18 @@ export interface NamespaceKeys {
     | 'lifecycle.suspendTitle'
     | 'lifecycle.suspended'
     | 'lifecycle.suspending'
+    | 'marketplace.badge'
+    | 'marketplace.hidden'
+    | 'marketplace.hide'
+    | 'marketplace.hideBody'
+    | 'marketplace.hideConfirm'
+    | 'marketplace.hideTitle'
+    | 'marketplace.show'
+    | 'marketplace.shown'
+    | 'marketplace.stateOff'
+    | 'marketplace.stateOn'
+    | 'marketplace.switch'
+    | 'marketplace.title'
     | 'nav.b2b'
     | 'nav.group'
     | 'nav.kitchens'
@@ -10836,6 +10851,11 @@ export interface NamespaceKeys {
     | 'owners.subtitle'
     | 'owners.title'
     | 'owners.unnamed'
+    | 'rename.action'
+    | 'rename.confirm'
+    | 'rename.dialogTitle'
+    | 'rename.nameHint'
+    | 'rename.renamed'
     | 'status.active'
     | 'status.closed'
     | 'status.pending'
@@ -14120,6 +14140,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'commerce:warnings.checkout_item_not_assessed',
   'commerce:warnings.checkout_item_unavailable_on_date',
   'commerce:warnings.checkout_kitchen_closed',
+  'commerce:warnings.checkout_kitchen_hidden',
   'commerce:warnings.checkout_kitchen_not_open',
   'commerce:warnings.checkout_kitchen_paused',
   'commerce:warnings.checkout_lead_time_not_met',
@@ -14582,6 +14603,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'errors:orderRefusal.item_unavailable_on_date',
   'errors:orderRefusal.item_unknown',
   'errors:orderRefusal.kitchen_closed',
+  'errors:orderRefusal.kitchen_hidden',
   'errors:orderRefusal.kitchen_not_open',
   'errors:orderRefusal.kitchen_paused',
   'errors:orderRefusal.lead_time_not_met',
@@ -14605,6 +14627,7 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'errors:subscriptionRefusal.duration_unknown',
   'errors:subscriptionRefusal.guest_may_not_subscribe',
   'errors:subscriptionRefusal.kitchen_closed',
+  'errors:subscriptionRefusal.kitchen_hidden',
   'errors:subscriptionRefusal.meal_not_a_meal',
   'errors:subscriptionRefusal.meal_not_published',
   'errors:subscriptionRefusal.meal_unknown',
@@ -22105,6 +22128,18 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'platformAdmin:lifecycle.suspendTitle',
   'platformAdmin:lifecycle.suspended',
   'platformAdmin:lifecycle.suspending',
+  'platformAdmin:marketplace.badge',
+  'platformAdmin:marketplace.hidden',
+  'platformAdmin:marketplace.hide',
+  'platformAdmin:marketplace.hideBody',
+  'platformAdmin:marketplace.hideConfirm',
+  'platformAdmin:marketplace.hideTitle',
+  'platformAdmin:marketplace.show',
+  'platformAdmin:marketplace.shown',
+  'platformAdmin:marketplace.stateOff',
+  'platformAdmin:marketplace.stateOn',
+  'platformAdmin:marketplace.switch',
+  'platformAdmin:marketplace.title',
   'platformAdmin:nav.b2b',
   'platformAdmin:nav.group',
   'platformAdmin:nav.kitchens',
@@ -22129,6 +22164,11 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'platformAdmin:owners.subtitle',
   'platformAdmin:owners.title',
   'platformAdmin:owners.unnamed',
+  'platformAdmin:rename.action',
+  'platformAdmin:rename.confirm',
+  'platformAdmin:rename.dialogTitle',
+  'platformAdmin:rename.nameHint',
+  'platformAdmin:rename.renamed',
   'platformAdmin:status.active',
   'platformAdmin:status.closed',
   'platformAdmin:status.pending',

@@ -114,6 +114,7 @@
         "below_zone_minimum": "This order is below the minimum for delivery to this address.",
         "item_unavailable_on_date": "Something in your basket is not available on that day.",
         "kitchen_not_open": "This kitchen is not open for orders yet.",
+        "kitchen_hidden": "This kitchen is not taking online orders.",
         "kitchen_paused": "This kitchen has paused new orders for a short while. Please try again soon.",
         "window_full": "That delivery slot is full. Choose another slot or another day."
     },
@@ -121,6 +122,7 @@
         "plan_unknown": "This plan is no longer offered.",
         "plan_not_published": "This plan is not on sale right now.",
         "plan_not_subscription": "This plan cannot be taken as a subscription.",
+        "kitchen_hidden": "This kitchen is not taking online orders.",
         "configuration_unknown": "The calorie band and meals you chose are no longer offered.",
         "configuration_not_active": "The calorie band and meals you chose are not available right now.",
         "duration_unknown": "The length you chose is no longer offered.",
