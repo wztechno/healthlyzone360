@@ -151,18 +151,19 @@ it('seeds the twelve diet classifications the frontend union declares', function
         ->and($classifications->filter(fn (DietClassification $row): bool => $row->name_ar === $row->name_en)->count())->toBe(0);
 });
 
-it('seeds the thirteen platform product categories as a flat library', function (): void {
+it('seeds the fourteen platform product categories as a flat library', function (): void {
     $categories = ProductCategory::withoutTenancy()->whereNull('organisation_id')->orderBy('display_order')->get();
 
     // Ten, then the three the v6 workbook publishes under names the original
     // ten did not cover — its meal sheet, its beverages and its dressings.
     // "Sauce & Marinade" reuses `sauce`, which is why there are three and not
-    // four. Both halves are one list in `ProductCategorySeeder`.
-    expect($categories)->toHaveCount(13)
+    // four. Desserts were added later, for the recipe book. All
+    // one list in `ProductCategorySeeder`.
+    expect($categories)->toHaveCount(14)
         ->and($categories->pluck('code')->all())->toBe([
             'poultry', 'meat', 'frozen', 'sauce', 'toppings',
             'oil', 'condiment', 'bread', 'dairy', 'vegetables',
-            'meal', 'beverage', 'dressing',
+            'meal', 'beverage', 'dressing', 'dessert',
         ])
         ->and($categories->where('is_active', false)->count())->toBe(0)
         ->and($categories->where('name_ar', '')->count())->toBe(0);
@@ -608,7 +609,9 @@ it('seeds exactly the registered permission set', function (): void {
     // `order.approve_refund_organisation`.
     //
     // P1 Wave C adds one with `inventory.approve_payables_organisation`.
-    expect(Permission::query()->count())->toBe(63)
+    //
+    // The role clean-up takes it to 64 with `delivery.take_unassigned_organisation`.
+    expect(Permission::query()->count())->toBe(64)
         ->and(Permission::query()->pluck('code')->all())
         ->toEqualCanonicalizing(PermissionRegistry::codes());
 });
