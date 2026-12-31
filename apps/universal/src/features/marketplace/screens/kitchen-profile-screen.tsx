@@ -86,13 +86,14 @@ export function KitchenProfileScreen({ kitchenId }: KitchenProfileScreenProps) {
     const requested =
         kitchenId === undefined || kitchenId === '' ? null : KitchenId.unsafe(kitchenId);
     const query = useKitchenQuery(requested);
-    const kitchen = query.data;
+    // Hidden by the platform: still read by id for a business buyer, never a storefront.
+    const kitchen = query.data?.marketplaceHidden === true ? undefined : query.data;
 
     return (
         <View className="flex-col gap-3" testID="kitchen-profile-screen">
             <QueryStates
                 query={query}
-                isEmpty={query.data === undefined && !query.isPending}
+                isEmpty={kitchen === undefined && !query.isPending}
                 emptyTitle={t('marketplace:kitchen.notFoundTitle')}
                 emptyBody={t('marketplace:kitchen.notFoundBody')}
                 emptyIcon="store"
