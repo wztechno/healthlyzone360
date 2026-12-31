@@ -49,6 +49,7 @@ final class PlatformKitchenPresenter
             'owner_count' => count($overview['owners']),
             'catalogue' => $overview['catalogue'],
             'suspended_at' => $organisation->suspended_at?->toIso8601String(),
+            'marketplace_hidden_at' => $organisation->marketplace_hidden_at?->toIso8601String(),
             'lock_version' => $organisation->lock_version,
             'created_at' => $organisation->created_at?->toIso8601String(),
         ];

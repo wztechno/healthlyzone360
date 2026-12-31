@@ -192,6 +192,17 @@ it('places the order at the quoted price when the buyer accepts, and the kitchen
         ->and($days[0]['counts']['order'])->toBe(1);
 });
 
+it('places an accepted quotation while the kitchen is hidden from the marketplace', function (): void {
+    $quoted = quotedForAcceptance($this);
+    $this->world['seller']->organisation->forceFill(['marketplace_hidden_at' => now()])->save();
+
+    $this->postJson(
+        "/api/v1/b2b/quotations/{$quoted->getKey()}/accept",
+        acceptBody($this),
+        $this->buyer['headers'] + ['If-Match' => '"'.$quoted->lock_version.'"'],
+    )->assertOk()->assertJsonPath('data.quotation.status', 'accepted');
+});
+
 it('refuses an acceptance against a version the kitchen has since changed, and places nothing', function (): void {
     $quoted = quotedForAcceptance($this);
 

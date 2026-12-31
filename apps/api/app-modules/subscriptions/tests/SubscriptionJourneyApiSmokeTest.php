@@ -55,6 +55,35 @@ beforeEach(function (): void {
     $this->customer = $this->world->customer->account->user;
 });
 
+it('neither quotes nor sells a plan of a kitchen hidden from the marketplace', function (): void {
+    $this->actingAs($this->customer);
+    $this->world->organisation->forceFill(['marketplace_hidden_at' => now()])->save();
+
+    $quote = $this->getJson('/api/v1/subscriptions/quote?'.http_build_query([
+        'catalogue_item_id' => (string) $this->world->plan->getKey(),
+        'catalogue_item_variant_id' => (string) $this->world->configuration->getKey(),
+        'plan_duration_days' => $this->world->duration->duration_days,
+    ]), firstPartyHeaders());
+
+    expect($quote->getContent())->toContain('kitchen_hidden');
+
+    $dish = (string) SubscriptionWorld::dish($this->world, 'Grilled chicken')->getKey();
+
+    // Naming the channel outright skips the quote, so the purchase refuses on its own.
+    $refused = $this->postJson('/api/v1/subscriptions', [
+        'sales_channel_id' => (string) $this->world->channel->getKey(),
+        'branch_id' => (string) $this->world->branch->getKey(),
+        'catalogue_item_id' => (string) $this->world->plan->getKey(),
+        'catalogue_item_variant_id' => (string) $this->world->configuration->getKey(),
+        'plan_duration_id' => (string) $this->world->duration->getKey(),
+        'customer_address_id' => (string) $this->world->customer->address->getKey(),
+        'weekdays' => [1, 2, 3, 4, 5, 6, 7],
+        'days' => SubscriptionWorld::everyDay(SubscriptionWorld::firstDay($this->world), 20, $dish, $dish),
+    ], firstPartyHeaders())->assertConflict();
+
+    expect(collect($refused->json('error.details.reasons'))->pluck('reason')->all())->toBe(['kitchen_hidden']);
+});
+
 it('quotes, buys, skips, pauses and cancels without ever losing a balance day', function (): void {
     $this->actingAs($this->customer);
 

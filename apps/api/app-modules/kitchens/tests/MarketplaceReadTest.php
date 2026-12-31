@@ -319,6 +319,26 @@ it('hides a kitchen that has not gone live, and lists it once it has', function 
     $this->getJson('/api/v1/marketplace/meals/mezze-plate')->assertOk();
 });
 
+it('hides a kitchen the platform took off the marketplace, except from a read by its identifier', function (): void {
+    $kitchen = Organisation::query()->where('slug', 'verdant-kitchen')->sole();
+    $kitchen->forceFill(['marketplace_hidden_at' => now()])->save();
+
+    expect(collect($this->getJson('/api/v1/marketplace/kitchens')->assertOk()->json('data'))->pluck('slug')->all())->not->toContain('verdant-kitchen');
+    $this->getJson('/api/v1/marketplace/kitchens/verdant-kitchen')->assertNotFound();
+    $this->getJson('/api/v1/marketplace/meals')->assertOk()->assertJsonPath('data', []);
+    $this->getJson('/api/v1/marketplace/meals/mezze-plate')->assertNotFound();
+    $this->getJson('/api/v1/marketplace/meal-plans')->assertOk()->assertJsonPath('data', []);
+
+    // A business buyer still reads its delivery windows, and a storefront is told.
+    $this->getJson('/api/v1/marketplace/kitchens/'.$kitchen->getKey())->assertOk()
+        ->assertJsonPath('data.marketplace_hidden', true);
+
+    $kitchen->forceFill(['marketplace_hidden_at' => null])->save();
+
+    $this->getJson('/api/v1/marketplace/kitchens/verdant-kitchen')->assertOk()
+        ->assertJsonPath('data.marketplace_hidden', false);
+});
+
 it('withdraws a retired meal from the marketplace', function (): void {
     CatalogueItem::withoutTenancy()
         ->where('slug', 'mezze-plate')

@@ -23,6 +23,7 @@ use Healthy360\Delivery\Models\DeliveryZone;
 use Healthy360\Delivery\Services\ZoneResolver;
 use Healthy360\Orders\Contracts\OrderSchedulingLookup;
 use Healthy360\Orders\Services\CheckoutEligibility;
+use Healthy360\Orders\Services\OrderTimingRules;
 use Healthy360\Orders\Services\SellerContext;
 use Healthy360\Subscriptions\Enums\SubscriptionDeliveryStatus;
 use Healthy360\Subscriptions\Enums\SubscriptionStatus;
@@ -93,6 +94,7 @@ final readonly class SubscriptionService
         private TenantContext $context,
         private OrderSchedulingLookup $scheduling,
         private MealChoiceService $choices,
+        private OrderTimingRules $timing,
     ) {}
 
     /**
@@ -127,6 +129,8 @@ final readonly class SubscriptionService
         $reasons = [];
 
         $reasons = [...$reasons, ...$this->eligibility->outstanding($request->account)];
+        // A new plan only: one already running keeps its deliveries.
+        $reasons = [...$reasons, ...$this->timing->hiddenRefusals($channel)];
 
         if ($request->account->account_type === CustomerAccountType::Guest) {
             $reasons[] = ['reason' => 'guest_may_not_subscribe'];

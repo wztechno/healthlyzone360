@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * ## What makes a kitchen public
  *
- * Three conditions, all structural, all applied in SQL:
+ * Five conditions, all structural, all applied in SQL:
  *
  * 1. **Its type is `kitchen`.** A clinic is an organisation too.
  * 2. **Its own status is `active`.** A suspended kitchen disappears from the
@@ -37,6 +37,8 @@ use Illuminate\Database\Eloquent\Builder;
  *    offer food nobody can produce.
  * 4. **It has gone live.** A kitchen still `not_open_yet` is absent, not
  *    refused at checkout (owner, 3 Nov 2026).
+ * 5. **The platform has not hidden it.** A hidden kitchen still trades at its
+ *    desk and with businesses, so it is absent here and nowhere else.
  *
  * ## On the tenant scope
  *
@@ -65,12 +67,16 @@ final readonly class MarketplaceKitchens
     /**
      * The base query: every kitchen a customer may see, unordered.
      *
+     * `$includeHidden` is for the single read by identifier, which a business
+     * buyer and an existing subscriber need for the kitchen's delivery windows.
+     *
      * @return Builder<Organisation>
      */
-    public function visible(): Builder
+    public function visible(bool $includeHidden = false): Builder
     {
         return Organisation::query()
             ->where('status', OrganisationStatus::Active->value)
+            ->when(! $includeHidden, fn (Builder $query) => $query->whereNull('marketplace_hidden_at'))
             ->whereIn(
                 'organisation_type_id',
                 OrganisationType::query()->where('code', 'kitchen')->select('id'),

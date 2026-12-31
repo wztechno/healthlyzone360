@@ -136,6 +136,7 @@ final readonly class CheckoutPreviewService
                             leadTime: true,
                         ),
                         ...$this->timing->pauseRefusals($cart->organisation_id, CarbonImmutable::now()),
+                        ...$this->timing->hiddenRefusals(SalesChannel::withoutTenancy()->whereKey($cart->sales_channel_id)->first()),
                         ...$this->timing->capacityRefusals($cart->organisation_id, $day, $deliveryWindowCode),
                         ...($lineWarnings === [] ? $this->timing->minimumRefusals($zone, $subtotal, $cart->currency_code) : []),
                     ];

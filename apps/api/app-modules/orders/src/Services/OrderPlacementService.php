@@ -703,6 +703,7 @@ final readonly class OrderPlacementService
         $reasons = [...$reasons, ...$this->timing->capacityRefusals($cart->organisation_id, $effectiveDate, $deliveryWindowCode)];
 
         $channel = SalesChannel::withoutTenancy()->whereKey($cart->sales_channel_id)->first();
+        $reasons = [...$reasons, ...$this->timing->hiddenRefusals($channel)];
 
         [$snapshots, $lineReasons] = $this->repriced($cart, $lines, $effectiveDate, $account);
         $reasons = [...$reasons, ...$lineReasons];

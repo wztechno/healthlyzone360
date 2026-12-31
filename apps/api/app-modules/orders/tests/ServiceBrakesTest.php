@@ -7,16 +7,19 @@ use Healthy360\AccessControl\Database\Seeders\AccessControlSeeder;
 use Healthy360\Cart\Models\Cart;
 use Healthy360\Cart\Services\CartService;
 use Healthy360\Cart\Tests\Fixtures\CheckoutWorld;
+use Healthy360\Catalogues\Enums\SalesChannelKind;
 use Healthy360\Catalogues\Models\CatalogueItemAvailabilityDay;
 use Healthy360\Catalogues\Services\MealAvailabilityService;
 use Healthy360\Kitchens\Services\KitchenServiceSettingsLookup;
 use Healthy360\Orders\Enums\CancellationDisposition;
 use Healthy360\Orders\Enums\CancellationReason;
 use Healthy360\Orders\Exceptions\PlacementRefused;
+use Healthy360\Orders\Services\CheckoutPreviewService;
 use Healthy360\Orders\Services\ComposedLine;
 use Healthy360\Orders\Services\ComposedPlacement;
 use Healthy360\Orders\Services\OrderLifecycle;
 use Healthy360\Orders\Services\OrderPlacementService;
+use Healthy360\Orders\Services\OrderTimingRules;
 use Healthy360\Orders\Tests\Fixtures\DeskWorld;
 use Healthy360\Organisations\Database\Seeders\OrganisationTypeSeeder;
 use Healthy360\ReferenceData\Database\Seeders\ReferenceDataSeeder;
@@ -123,6 +126,21 @@ it('lets the desk through a pause and through a full window', function (): void 
     $second = $this->placement->placeComposed(brakeDeskSale($this))->order;
 
     expect($second->exists)->toBeTrue();
+});
+
+it('refuses a customer of a hidden kitchen, and lets the desk and business channels through', function (): void {
+    $cart = brakeCart($this->world);
+    $this->world->organisation->forceFill(['marketplace_hidden_at' => now()])->save();
+
+    expect(brakeRefusals(fn () => $this->placement->place($cart, $this->world->customer->address, 'lunch', $this->day)))
+        ->toBe(['kitchen_hidden'])
+        ->and(app(CheckoutPreviewService::class)->preview($cart, $this->world->customer->address, 'lunch', $this->day)->warnings)
+        ->toContain('kitchen_hidden')
+        ->and($this->placement->placeComposed(brakeDeskSale($this))->order->exists)->toBeTrue();
+
+    $business = $this->world->channel->replicate()->forceFill(['channel_kind' => SalesChannelKind::B2b]);
+
+    expect(app(OrderTimingRules::class)->hiddenRefusals($business))->toBe([]);
 });
 
 it('has no such thing as a full window until a limit is set', function (): void {
