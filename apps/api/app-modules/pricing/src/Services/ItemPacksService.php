@@ -187,8 +187,8 @@ final readonly class ItemPacksService implements PackPriceRegistry, SellingPlace
 
         foreach ($packs as $pack) {
             $id = (string) $pack->getKey();
-            $prices = [];
-            $byMargin = [];
+            $prices = ['home' => null, 'business' => null, 'counter' => null];
+            $byMargin = ['home' => null, 'business' => null, 'counter' => null];
 
             foreach (SellingReadiness::PLACES as $place) {
                 $price = self::effective($standing[$place], $id);

@@ -113,7 +113,7 @@ final readonly class RecipeOutputAllergenWriter
             ->pluck('allergen_code')
             ->all();
 
-        $rolled = $this->dietRollup->rollUp($ingredients, array_map(strval(...), $label));
+        $rolled = $this->dietRollup->rollUp($ingredients, array_values(array_map(strval(...), $label)));
 
         if ($rolled['ingredients_without_diets'] !== []) {
             return;

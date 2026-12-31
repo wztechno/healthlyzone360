@@ -29,11 +29,10 @@ final class IngredientDietAssistController
     {
         $record = $this->locator->ingredient($ingredient);
 
-        $allergenCodes = $this->mappings->mappingsFor($record, $this->mappings->callerLayer())
+        $allergenCodes = array_values($this->mappings->mappingsFor($record, $this->mappings->callerLayer())
             ->map(fn (IngredientAllergen $mapping): string => $mapping->allergen_code)
             ->unique()
-            ->values()
-            ->all();
+            ->all());
 
         return ApiResponse::data($this->assistant->assistDiets($record->name_en, $allergenCodes));
     }

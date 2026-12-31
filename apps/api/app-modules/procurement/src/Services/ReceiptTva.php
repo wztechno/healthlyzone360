@@ -99,6 +99,7 @@ final readonly class ReceiptTva
      * Half-up at `$places` decimals (the value is never negative), written at the six
      * places the money columns hold.
      *
+     * @param  numeric-string  $value
      * @return numeric-string
      */
     private function roundHalfUp(string $value, int $places): string
