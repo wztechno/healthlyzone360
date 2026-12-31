@@ -352,17 +352,10 @@ describe('post a goods receipt — a market purchase', () => {
             session: kitchenManagerSession(),
             repositories: {
                 ...repositories,
-                staffAlerts: {
-                    getServiceSettings: async () => ({
-                        orderLeadMinutes: 120,
-                        alarmAfterMinutes: 5,
-                        ordersPerWindow: null,
-                        pausedUntil: null,
-                        managerAlertAfterMinutes: 10,
-                        ownerAlertAfterMinutes: 20,
-                        refundApprovalAboveMinor: 5000,
-                        priceApprovalAbovePercent: null,
-                        dishMarginTargetPercent: null,
+                kitchenOps: {
+                    ...repositories.kitchenOps,
+                    getProcurementReference: async () => ({
+                        ...REFERENCE,
                         tvaRatePercent: '11.00',
                     }),
                 },

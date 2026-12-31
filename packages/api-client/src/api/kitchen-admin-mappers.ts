@@ -395,6 +395,24 @@ export function mapIngredientAdmin(
                           (wire.pending_nutrition
                               .suggestion as NutritionReferenceCandidate | null) ?? null,
                   },
+        pendingAllergens:
+            wire.pending_allergens == null
+                ? null
+                : {
+                      suggestion:
+                          wire.pending_allergens.suggestion == null
+                              ? null
+                              : {
+                                    allergens: wire.pending_allergens.suggestion.allergens.map(
+                                        (entry) => ({
+                                            allergenCode: AllergenCode.unsafe(entry.allergen_code),
+                                            containment: entry.containment,
+                                        }),
+                                    ),
+                                    reason: wire.pending_allergens.suggestion.reason,
+                                },
+                  },
+        aiFill: wire.ai_fill ?? null,
         allergenReviewRequired: wire.allergen_review_required ?? false,
         allergenReviewToken: wire.allergen_review_token ?? null,
         dietClassifications: (wire.diet_classifications ?? []).filter(isIngredientDiet),

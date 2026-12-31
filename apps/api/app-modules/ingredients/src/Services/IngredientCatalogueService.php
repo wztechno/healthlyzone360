@@ -65,6 +65,11 @@ final readonly class IngredientCatalogueService
      */
     public const string PACKAGING_REFERENCE_PREFIX = 'PKG-';
 
+    /** What the assistant may fill on an imported row: attribute => its name in `ai_fill.fields`. */
+    private const array AI_FILLED_COLUMNS = [
+        'name_ar' => 'name_ar', 'ingredient_category_id' => 'category', 'grams_per_unit' => 'grams_per_unit', 'diet_classifications' => 'diets',
+    ];
+
     public function __construct(
         private TenantContext $context,
         private AuditRecorder $audit,
@@ -121,24 +126,38 @@ final readonly class IngredientCatalogueService
      *
      * A food row is never created without its nutrition and an allergen answer (2026-12-28):
      * the recipes built on it would otherwise carry the gap. Packaging has neither.
+     *
+     * `$allowGaps` is the workbook import's exception (2026-12-31): the row lands owing whichever
+     * half it lacks, marked `pending_nutrition` / `pending_allergens`, and no recipe using it can
+     * publish until a person settles both.
      */
-    public function createPublic(array $attributes): Ingredient
+    public function createPublic(array $attributes, bool $allowGaps = false): Ingredient
     {
         $organisationId = $this->requireOrganisation();
         $isPackaging = in_array($attributes['ingredient_category_id'] ?? null, $this->packaging->categoryIds(), true);
-        $this->assertReferenceGate($attributes, null);
-        $this->assertAllergenAnswer($attributes, $isPackaging);
+        $owesNutrition = $allowGaps && ! $isPackaging && ! isset($attributes['nutrition_typed']) && ! isset($attributes['nutrition_reference']);
+        $owesAllergens = $allowGaps && ! $isPackaging && ! $this->answersAllergens($attributes);
+        if ($owesNutrition) {
+            $attributes['pending_nutrition'] = ['suggestion' => null];
+        } else {
+            $this->assertReferenceGate($attributes, null);
+        }
+        if ($owesAllergens) {
+            $attributes['pending_allergens'] = ['suggestion' => null];
+        } else {
+            $this->assertAllergenAnswer($attributes, $isPackaging);
+        }
         $facts = $this->resolveReferenceAttributes($attributes);
         $allergenReference = isset($attributes['allergen_reference_token']) ? $this->allergenReferences->resolve($attributes['allergen_reference_token']) : null;
 
-        return DB::transaction(function () use ($facts, $attributes, $allergenReference, $isPackaging, $organisationId): Ingredient {
+        return DB::transaction(function () use ($facts, $attributes, $allergenReference, $isPackaging, $owesAllergens, $organisationId): Ingredient {
             if (! $isPackaging) {
                 $this->assertNameIsFree($attributes['name_en'], $organisationId);
             }
             $ingredient = $this->create($facts + $attributes);
             if ($allergenReference !== null) {
                 $ingredient = $this->allergenMappings->importReference($ingredient, $this->allergenMappings->reviewToken($ingredient), $allergenReference);
-            } elseif (! $isPackaging) {
+            } elseif (! $isPackaging && ! $owesAllergens) {
                 // Said by the person creating it, so it stands as checked; an empty set is "none".
                 $this->allergenMappings->replace($ingredient, AllergenMarketScope::All, array_map(static fn (array $entry): array => [
                     'allergen_code' => $entry['allergen_code'],
@@ -210,15 +229,51 @@ final readonly class IngredientCatalogueService
      */
     private function assertAllergenAnswer(array $attributes, bool $isPackaging): void
     {
-        $answered = isset($attributes['allergen_reference_token'])
-            || ($attributes['allergens'] ?? []) !== []
-            || filter_var($attributes['confirm_no_allergens'] ?? false, FILTER_VALIDATE_BOOLEAN);
-
-        if ($isPackaging === $answered) {
+        if ($isPackaging === $this->answersAllergens($attributes)) {
             throw ValidationException::withMessages(['allergens' => [
                 $isPackaging ? 'Packaging carries no allergens.' : 'Say which allergens this ingredient contains, or that it contains none.',
             ]]);
         }
+    }
+
+    /** @param array<string, mixed> $attributes */
+    private function answersAllergens(array $attributes): bool
+    {
+        return isset($attributes['allergen_reference_token'])
+            || ($attributes['allergens'] ?? []) !== []
+            || filter_var($attributes['confirm_no_allergens'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * Take the nutrition the assistant suggested, on a person's word that it is the right food.
+     *
+     * The reference is fetched again, so what lands is USDA's record and not a stored copy of it.
+     * A figure the kitchen typed itself wins over the reference's.
+     *
+     * @throws ApiException
+     */
+    public function confirmSuggestedNutrition(Ingredient $ingredient, int $expectedLockVersion): Ingredient
+    {
+        $suggestion = $ingredient->pending_nutrition['suggestion'] ?? null;
+
+        if (! is_array($suggestion)) {
+            throw new ReferenceUnsuitable(['There is no suggested nutrition to confirm.']);
+        }
+
+        $facts = $this->resolveReferenceAttributes([
+            'nutrition_reference' => $suggestion['ref'] ?? '',
+            'nutrition_reference_hash' => $suggestion['source_hash'] ?? '',
+            'nutrition_reference_confirmed' => true,
+        ]);
+        $typed = array_column($ingredient->nutrition_per_100g['amounts'] ?? [], null, 'nutrient_id');
+
+        if ($typed !== [] && isset($facts['nutrition_per_100g'], $facts['nutrition_note'])) {
+            $facts['nutrition_per_100g']['amounts'] = array_values($typed + array_column($facts['nutrition_per_100g']['amounts'], null, 'nutrient_id'));
+            $facts['nutrition_note'] = mb_substr($facts['nutrition_note'].'. Typed by the kitchen: '.implode(', ', array_keys($typed)).'.', 0, 300);
+        }
+
+        // Its first reference, not a changed one: what the kitchen said about allergens still stands.
+        return $this->update($ingredient, $facts + ['allergen_review_required' => $ingredient->allergen_review_required], $expectedLockVersion);
     }
 
     /**
@@ -337,6 +392,7 @@ final readonly class IngredientCatalogueService
         $ingredient->nutrition_per_100g = $attributes['nutrition_per_100g'] ?? null;
         $ingredient->nutrition_source = $attributes['nutrition_source'] ?? null;
         $ingredient->pending_nutrition = $attributes['pending_nutrition'] ?? null;
+        $ingredient->pending_allergens = $attributes['pending_allergens'] ?? null;
         /*
          * A typed figure is a declaration unless the writer says otherwise.
          *
@@ -494,6 +550,12 @@ final readonly class IngredientCatalogueService
             $fork->unit_price_amount = $source->unit_price_amount;
             $fork->price_currency_code = $source->price_currency_code;
             $fork->is_sellable = $source->is_sellable;
+            // Packaging's own figures: without them a copied box loses its pack price and its size.
+            $fork->purchase_price_amount = $source->purchase_price_amount;
+            $fork->purchase_price_currency = $source->purchase_price_currency;
+            $fork->waste_percent = $source->waste_percent;
+            $fork->capacity_quantity = $source->capacity_quantity;
+            $fork->capacity_unit_id = $source->capacity_unit_id;
             $fork->yield_factor = $source->yield_factor;
             $fork->availability_tier = $source->availability_tier;
             $fork->notes = $source->notes;
@@ -670,7 +732,7 @@ final readonly class IngredientCatalogueService
 
         $changes = [];
 
-        foreach (['name_en', 'name_ar', 'ingredient_category_id', 'ingredient_subcategory_id', 'default_unit_id', 'purchase_unit_id', 'composition', 'items_per_unit', 'grams_per_unit', 'nutrition_per_100g', 'nutrition_source', 'nutrition_estimated', 'nutrition_note', 'b2b_price_amount', 'b2c_price_amount', 'unit_price_amount', 'price_currency_code', 'purchase_price_amount', 'purchase_price_currency', 'waste_percent', 'capacity_quantity', 'capacity_unit_id', 'is_sellable', 'yield_factor', 'availability_tier', 'notes'] as $field) {
+        foreach (['name_en', 'name_ar', 'ingredient_category_id', 'ingredient_subcategory_id', 'default_unit_id', 'purchase_unit_id', 'composition', 'items_per_unit', 'grams_per_unit', 'nutrition_per_100g', 'nutrition_source', 'nutrition_estimated', 'nutrition_note', 'b2b_price_amount', 'b2c_price_amount', 'unit_price_amount', 'price_currency_code', 'purchase_price_amount', 'purchase_price_currency', 'waste_percent', 'capacity_quantity', 'capacity_unit_id', 'is_sellable', 'yield_factor', 'availability_tier', 'notes', 'pending_nutrition', 'pending_allergens', 'ai_fill', 'allergen_review_required'] as $field) {
             if (! array_key_exists($field, $attributes)) {
                 continue;
             }
@@ -718,7 +780,7 @@ final readonly class IngredientCatalogueService
             }
             $oldSource = $ingredient->nutrition_source;
             $newSource = $changes['nutrition_source'];
-            if (is_array($newSource) && (! is_array($oldSource) || ($oldSource['ref'] ?? null) !== ($newSource['ref'] ?? null) || ($oldSource['source_hash'] ?? null) !== ($newSource['source_hash'] ?? null))) {
+            if (! array_key_exists('allergen_review_required', $changes) && is_array($newSource) && (! is_array($oldSource) || ($oldSource['ref'] ?? null) !== ($newSource['ref'] ?? null) || ($oldSource['source_hash'] ?? null) !== ($newSource['source_hash'] ?? null))) {
                 $changes['allergen_review_required'] = true;
             }
             $declared = $changes['nutrition_per_100g'] === null ? null : false;
@@ -734,11 +796,25 @@ final readonly class IngredientCatalogueService
 
         // A quick-added row stops owing its reference once a confirmed one lands, or once it is
         // re-filed as packaging, which never carries one.
-        if ($ingredient->pending_nutrition !== null && (
+        if ($ingredient->pending_nutrition !== null && ! isset($changes['pending_nutrition']) && (
             is_array($changes['nutrition_per_100g'] ?? null)
             || in_array($changes['ingredient_category_id'] ?? null, $this->packaging->categoryIds(), true)
         )) {
             $changes['pending_nutrition'] = null;
+        }
+
+        if ($ingredient->pending_allergens !== null && in_array($changes['ingredient_category_id'] ?? null, $this->packaging->categoryIds(), true)) {
+            $changes['pending_allergens'] = null;
+        }
+
+        // A field a person edits stops being the assistant's.
+        if ($ingredient->ai_fill !== null && ! array_key_exists('ai_fill', $changes)) {
+            $edited = array_keys(array_intersect_key(self::AI_FILLED_COLUMNS, $changes + $attributes));
+            $changes['ai_fill'] = ['fields' => array_values(array_diff($ingredient->ai_fill['fields'], array_map(static fn (string $column): string => self::AI_FILLED_COLUMNS[$column], $edited)))] + $ingredient->ai_fill;
+
+            if ($changes['ai_fill']['fields'] === $ingredient->ai_fill['fields']) {
+                unset($changes['ai_fill']);
+            }
         }
 
         /*

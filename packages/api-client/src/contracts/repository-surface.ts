@@ -278,6 +278,8 @@ export const REPOSITORY_SURFACE = {
         'setProductChannelAvailability',
         'setRecordPhoto',
         'importRecords',
+        'confirmIngredientSuggestions',
+        'fillIngredientGaps',
         'exportIngredients',
         'exportRecipes',
         'exportStock',
@@ -452,7 +454,7 @@ export const REPOSITORY_SURFACE = {
         'saveServiceSettings',
         'saveStorefrontProfile',
     ],
-    driverJobs: ['claimJob', 'deliverJob', 'failJob', 'listJobs', 'pickUpJob'],
+    driverJobs: ['claimJob', 'countAssignedJobs', 'deliverJob', 'failJob', 'listJobs', 'pickUpJob'],
     platformAdmin: [
         'createKitchen',
         'getKitchen',

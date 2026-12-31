@@ -16,6 +16,7 @@ import {
 } from '../data/staff-alerts-hooks.ts';
 import { playAlertTone } from '../features/kds/alert-tone.ts';
 import { ORDER_SUPERVISE_PERMISSION } from '../features/kitchen-admin/entity-registry.ts';
+import { useCanOpen } from '../features/kitchen-admin/kitchen-page-guard.tsx';
 import { withReturnTo } from '../navigation/return-to.ts';
 import { useCurrentHref } from '../navigation/use-return-to.ts';
 import { guardNavigation } from '../navigation/use-unsaved-guard.ts';
@@ -140,6 +141,13 @@ export function freshAlerts(
     return alerts.filter((alert) => alert.readAt === null && !seen.has(alertSeenKey(alert)));
 }
 
+function alertHref(alert: StaffAlert): string {
+    return (PAGES[alert.type] ?? '/kitchen/orders?view={id}').replace(
+        '{id}',
+        encodeURIComponent(alert.orderId),
+    );
+}
+
 function alertTitle(t: TFunction, alert: StaffAlert): string {
     const wording = alert.type === 'allergy_order' && alert.severe ? 'severe_allergy' : alert.type;
     return t(`kitchen:alerts.type.${wording}`, { number: alert.orderNumber });
@@ -175,7 +183,8 @@ function AlertRow({
     onOpen,
 }: {
     readonly alert: StaffAlert;
-    readonly onOpen: (alert: StaffAlert) => void;
+    /** Absent when the alert's page is one the reader cannot open. */
+    readonly onOpen: ((alert: StaffAlert) => void) | undefined;
 }) {
     const { t } = useTranslation();
     const formatter = useFormatter();
@@ -228,18 +237,20 @@ function AlertRow({
                 >
                     {unread ? t('kitchen:alerts.unreadDetail', { when }) : when}
                 </RNText>
-                <View className="flex-row pt-1">
-                    <Button
-                        testID="staff-alerts-panel-open"
-                        variant={unread ? 'primary' : 'quiet'}
-                        label={t('kitchen:alerts.open')}
-                        accessibilityLabel={t('kitchen:alerts.openLabel', { title })}
-                        className={unread ? '!h-[30px] !px-3' : '!px-0'}
-                        onPress={() => {
-                            onOpen(alert);
-                        }}
-                    />
-                </View>
+                {onOpen === undefined ? null : (
+                    <View className="flex-row pt-1">
+                        <Button
+                            testID="staff-alerts-panel-open"
+                            variant={unread ? 'primary' : 'quiet'}
+                            label={t('kitchen:alerts.open')}
+                            accessibilityLabel={t('kitchen:alerts.openLabel', { title })}
+                            className={unread ? '!h-[30px] !px-3' : '!px-0'}
+                            onPress={() => {
+                                onOpen(alert);
+                            }}
+                        />
+                    </View>
+                )}
             </View>
         </View>
     );
@@ -304,21 +315,14 @@ function AlertsBell() {
     const earlier = rows.filter((alert) => localDay(new Date(alert.createdAt)) !== today);
 
     const here = useCurrentHref();
+    const canOpen = useCanOpen();
     const openAlert = (alert: StaffAlert) => {
         setOpenOn(null);
         // Read only once the reader is really going: Stay must leave an unopened alert unread.
         guardNavigation(() => {
             if (alert.readAt === null) markRead.mutate(alert.id);
             // Carrying the page the reader was on, so the alert's page leads back to it.
-            router.push(
-                withReturnTo(
-                    (PAGES[alert.type] ?? '/kitchen/orders?view={id}').replace(
-                        '{id}',
-                        encodeURIComponent(alert.orderId),
-                    ),
-                    here,
-                ) as never,
-            );
+            router.push(withReturnTo(alertHref(alert), here) as never);
         });
     };
 
@@ -430,7 +434,11 @@ function AlertsBell() {
                                     />
                                 )}
                                 {todays.map((alert) => (
-                                    <AlertRow key={alert.id} alert={alert} onOpen={openAlert} />
+                                    <AlertRow
+                                        key={alert.id}
+                                        alert={alert}
+                                        onOpen={canOpen(alertHref(alert)) ? openAlert : undefined}
+                                    />
                                 ))}
                                 {earlier.length === 0 ? null : (
                                     <GroupLabel
@@ -439,7 +447,11 @@ function AlertsBell() {
                                     />
                                 )}
                                 {earlier.map((alert) => (
-                                    <AlertRow key={alert.id} alert={alert} onOpen={openAlert} />
+                                    <AlertRow
+                                        key={alert.id}
+                                        alert={alert}
+                                        onOpen={canOpen(alertHref(alert)) ? openAlert : undefined}
+                                    />
                                 ))}
                             </ScrollView>
                         )}

@@ -6,7 +6,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react-nativ
 import { Linking } from 'react-native';
 
 import {
-    CONSUMER_PERMISSIONS,
+    DRIVER_PERMISSIONS,
     testActiveContext,
     testMeResponse,
     testMembership,
@@ -143,7 +143,7 @@ function createRunSheet(seed: DriverJob[] = seedJobs()): RunSheet {
 function driverSession() {
     return testMeResponse({
         memberships: [testMembership()],
-        activeContext: testActiveContext({ permissions: CONSUMER_PERMISSIONS }),
+        activeContext: testActiveContext({ permissions: DRIVER_PERMISSIONS }),
     });
 }
 

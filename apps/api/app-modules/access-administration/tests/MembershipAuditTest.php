@@ -138,8 +138,8 @@ it('records a role created, updated and deleted', function (): void {
         ->assertNoContent();
 
     $expected = [
-        'role.created' => ['role' => 'night_cook', 'permissions' => ['recipe.view_organisation']],
-        'role.updated' => ['role' => 'night_cook', 'permissions' => []],
+        'role.created' => ['role' => 'night_cook', 'permissions' => ['recipe.view_organisation'], 'hidden_pages' => []],
+        'role.updated' => ['role' => 'night_cook', 'permissions' => [], 'hidden_pages' => []],
         'role.deleted' => ['role' => 'night_cook'],
     ];
 

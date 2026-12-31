@@ -18,10 +18,10 @@ use Illuminate\Http\JsonResponse;
  * `available`. A driver takes a run nobody has been given, without a dispatcher
  * in the loop — which is how a small kitchen actually works.
  *
- * **No permission code**, like the rest of the driver surface: there is no
- * driver role by design (see `OrderDeskDriverIndexController`), so any active
- * member who opens `/driver` may claim. The guard is `DeliveryJobAssignment`'s
- * membership check on the caller and the conditional `UPDATE` below.
+ * Behind `delivery.take_unassigned_organisation`, the code that serves the pool in
+ * the first place: a member who may not see an open run may not take one by its
+ * identifier either. The route asks it; `DeliveryJobAssignment`'s membership check
+ * and the conditional `UPDATE` below still stand.
  *
  * **First one wins, atomically.** `driver_user_id IS NULL AND status =
  * 'pending'` travels inside the `UPDATE`, so two drivers tapping Claim at once

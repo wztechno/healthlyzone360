@@ -63,6 +63,7 @@ class StoreOrganisationRoleRequest extends FormRequest
             'description_ar' => ['nullable', 'string', 'max:500'],
             'permissions' => ['present', 'array'],
             'permissions.*' => ['string', 'regex:'.PermissionRegistry::CODE_FORMAT],
+            ...HiddenPages::rules(),
         ];
     }
 
@@ -74,11 +75,12 @@ class StoreOrganisationRoleRequest extends FormRequest
         return [
             'code.regex' => 'A role code is lowercase words joined by single underscores, for example "evening_counter".',
             'permissions.*.regex' => 'A permission code looks like "order.view_organisation".',
+            ...HiddenPages::messages(),
         ];
     }
 
     /**
-     * @return array{code: string, name_en: string, name_ar: string, description_en: string|null, description_ar: string|null, permissions: list<string>}
+     * @return array{code: string, name_en: string, name_ar: string, description_en: string|null, description_ar: string|null, permissions: list<string>, hidden_pages: list<string>|null}
      */
     public function payload(): array
     {
@@ -93,6 +95,7 @@ class StoreOrganisationRoleRequest extends FormRequest
             'description_ar' => $this->optionalText($data['description_ar'] ?? null),
             /** @var list<string> */
             'permissions' => array_values(array_map('strval', (array) $data['permissions'])),
+            'hidden_pages' => HiddenPages::from($data),
         ];
     }
 

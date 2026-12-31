@@ -19,6 +19,8 @@ import type {
     IngredientAdmin,
     IngredientAdminFilter,
     IngredientCategoryAdmin,
+    IngredientSuggestionRef,
+    IngredientSuggestionResult,
     LockedRequest,
     MealAdmin,
     MealAdminFilter,
@@ -573,6 +575,45 @@ export function useCreateIngredientMutation(): UseMutationResult<
         mutationFn: (request: CreateIngredientRequest) =>
             repositories.kitchenAdmin.createIngredient(request),
         onSuccess: onWritten,
+    });
+}
+
+/** Confirms suggestions fifty at a time, the most one request takes, and joins the answers. */
+export function useConfirmIngredientSuggestionsMutation(): UseMutationResult<
+    readonly IngredientSuggestionResult[],
+    unknown,
+    readonly IngredientSuggestionRef[]
+> {
+    const repositories = useRepositories();
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async (rows: readonly IngredientSuggestionRef[]) => {
+            const results: IngredientSuggestionResult[] = [];
+            for (let from = 0; from < rows.length; from += 50) {
+                results.push(
+                    ...(await repositories.kitchenAdmin.confirmIngredientSuggestions(
+                        rows.slice(from, from + 50),
+                    )),
+                );
+            }
+            return results;
+        },
+        // Settled, not succeeded: a later fifty can fail after an earlier one landed. Awaited, so
+        // the button stays busy until the list no longer offers the rows it has just confirmed.
+        onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.kitchenAdmin.all() }),
+    });
+}
+
+export function useFillIngredientGapsMutation(): UseMutationResult<number, unknown, void> {
+    const repositories = useRepositories();
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: () => repositories.kitchenAdmin.fillIngredientGaps(),
+        onSettled: () => {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.kitchenAdmin.all() });
+        },
     });
 }
 

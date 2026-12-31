@@ -37,6 +37,7 @@ export { DeliveryZoneEditScreen } from './delivery-zone-edit-screen.tsx';
 export { DeliveryZonesScreen } from './delivery-zones-screen.tsx';
 export { IngredientEditScreen } from './ingredient-edit-screen.tsx';
 export { IngredientsScreen } from './ingredients-screen.tsx';
+export { IncompleteIngredientsScreen } from './incomplete-ingredients-screen.tsx';
 export { PackagingScreen } from './packaging-screen.tsx';
 export { PackagingEditScreen } from './packaging-edit-screen.tsx';
 export { KitchenHomeScreen } from './kitchen-home-screen.tsx';

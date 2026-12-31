@@ -95,26 +95,36 @@ final class PermissionChecker
             $organisationId,
             $context->branchId(),
             function () use ($membership): array {
-                $effectiveRoleIds = MembershipRole::withoutTenancy()
-                    ->where('membership_id', $membership->getKey())
-                    ->where(function ($query): void {
-                        $query->whereNull('starts_at')->orWhere('starts_at', '<=', now());
-                    })
-                    ->where(function ($query): void {
-                        $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                    })
-                    ->pluck('role_id');
-
                 /** @var list<string> */
                 return Permission::query()
                     ->whereIn('id', RolePermission::withoutTenancy()
-                        ->whereIn('role_id', $effectiveRoleIds)
+                        ->whereIn('role_id', $this->effectiveRoleIds($membership))
                         ->select('permission_id'))
                     ->where('is_assignable', true)
                     ->pluck('code')
                     ->all();
             },
         );
+    }
+
+    /**
+     * The roles a membership holds today: assigned, started and not expired.
+     *
+     * @return list<string>
+     */
+    public function effectiveRoleIds(OrganisationMembership $membership): array
+    {
+        /** @var list<string> */
+        return MembershipRole::withoutTenancy()
+            ->where('membership_id', $membership->getKey())
+            ->where(function ($query): void {
+                $query->whereNull('starts_at')->orWhere('starts_at', '<=', now());
+            })
+            ->where(function ($query): void {
+                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
+            })
+            ->pluck('role_id')
+            ->all();
     }
 
     private function membershipFor(User $user, TenantContext $context): ?OrganisationMembership

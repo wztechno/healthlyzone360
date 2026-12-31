@@ -1,7 +1,7 @@
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /** `/kitchen/supplier-bills` — receipts to price and bills to pay, one tab each. */
-const SupplierBillsScreen = lazyScreen(
+const SupplierBillsScreen = kitchenScreen(
     'kitchen-supplier-bills-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).SupplierBillsScreen,

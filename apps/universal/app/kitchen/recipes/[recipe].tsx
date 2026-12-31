@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/recipes/{recipe}` — the recipe book's editor, for every kind the book holds: a meal, a
@@ -23,7 +23,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * with, so the reader lands on the table they left. `?swapFrom=&swapTo=` come back with it when that
  * form made a kitchen copy of a library ingredient: the recipe's lines move to the copy.
  */
-const RecipeBookEditScreen = lazyScreen(
+const RecipeBookEditScreen = kitchenScreen(
     'kitchen-recipe-editor-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).RecipeBookEditScreen,

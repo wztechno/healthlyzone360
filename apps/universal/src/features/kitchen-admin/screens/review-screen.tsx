@@ -22,11 +22,12 @@ import { View } from 'react-native';
 
 import { Gate } from '../../../access/gate.tsx';
 import { toFailure } from '../../../data/hooks.ts';
-import { useReviewQueueQuery } from '../../../data/kitchen-admin-hooks.ts';
-import { CATALOGUE_VIEW_PERMISSION } from '../entity-registry.ts';
+import { pageRequirement } from '../entity-registry.ts';
 import { displayName, statusKey } from '../format.ts';
+import { useCanEditPage } from '../kitchen-page-guard.tsx';
 import { ReviewTable, useReviewColumns } from '../review/review-table.tsx';
-import { buildReviewQueue, isBlocked, reviewFamilyKey, reviewReasonKey } from '../review-queue.ts';
+import { useReviewQueue } from '../review/use-review-queue.ts';
+import { isBlocked, reviewFamilyKey, reviewReasonKey } from '../review-queue.ts';
 import type { ReviewItem, ReviewQueue, ReviewSection } from '../review-queue.ts';
 import { todayIso } from '../../commerce/dates.ts';
 import { RecordViewPage } from '../catalogue/record-view-page.tsx';
@@ -78,11 +79,7 @@ import { withQuery, withReturnTo } from '../../../navigation/return-to.ts';
  */
 export function ReviewScreen({ view }: { readonly view?: string | undefined }) {
     return (
-        <Gate
-            area="kitchen"
-            requirement={{ allOf: [CATALOGUE_VIEW_PERMISSION] }}
-            testID="kitchen-review"
-        >
+        <Gate area="kitchen" requirement={pageRequirement('review')} testID="kitchen-review">
             <ReviewQueueBody view={view} />
         </Gate>
     );
@@ -94,7 +91,8 @@ function ReviewQueueBody({ view }: { readonly view?: string | undefined }) {
     const { t } = useTranslation();
     const { locale } = useLocale();
     const router = useRouter();
-    const sources = useReviewQueueQuery();
+    const { sources, queue } = useReviewQueue();
+    const canEdit = useCanEditPage();
 
     // Search and scope survive leaving the queue for a record and coming back to it.
     const memory = useListMemory('kitchen.review');
@@ -120,22 +118,6 @@ function ReviewQueueBody({ view }: { readonly view?: string | undefined }) {
         router.setParams({ view: next === null ? undefined : next.item.id } as never);
     };
 
-    const queue = useMemo(
-        () =>
-            sources.data === undefined
-                ? null
-                : buildReviewQueue({
-                      ingredients: sources.data.ingredients,
-                      quarantinedRecipes: sources.data.quarantinedRecipes,
-                      staleRecipes: sources.data.staleRecipes,
-                      products: sources.data.products,
-                      meals: sources.data.meals,
-                      plans: sources.data.plans,
-                      priceLists: sources.data.priceLists,
-                  }),
-        [sources.data],
-    );
-
     const sections = useMemo(
         () => (queue === null ? [] : narrow(queue, search, scope, from, to, locale)),
         [queue, search, scope, from, to, locale],
@@ -150,6 +132,7 @@ function ReviewQueueBody({ view }: { readonly view?: string | undefined }) {
         onOpen: (item) => {
             open(item);
         },
+        canEdit: (item) => canEdit(item.href),
         testID: 'kitchen-review-table',
     });
 
@@ -222,7 +205,7 @@ function ReviewQueueBody({ view }: { readonly view?: string | undefined }) {
                 onBack={() => {
                     setViewing(null);
                 }}
-                onOpen={open}
+                onOpen={canEdit(viewingItem.href) ? open : undefined}
             />
         );
 
@@ -394,7 +377,8 @@ function ReviewWindow({
 }: {
     readonly item: ReviewItem;
     readonly onBack: () => void;
-    readonly onOpen: (item: ReviewItem) => void;
+    /** Absent for a record on a page the reader may only read. */
+    readonly onOpen: ((item: ReviewItem) => void) | undefined;
 }) {
     const { t } = useTranslation();
     const { locale } = useLocale();
@@ -451,13 +435,17 @@ function ReviewWindow({
                 key: reason.code,
                 label: t(reviewReasonKey(reason.code), { count: reason.count ?? 1 }),
             }))}
-            primaryAction={{
-                label: t('kitchen:review.open'),
-                icon: null,
-                onPress: () => {
-                    onOpen(item);
-                },
-            }}
+            {...(onOpen === undefined
+                ? {}
+                : {
+                      primaryAction: {
+                          label: t('kitchen:review.open'),
+                          icon: null,
+                          onPress: () => {
+                              onOpen(item);
+                          },
+                      },
+                  })}
         />
     );
 }

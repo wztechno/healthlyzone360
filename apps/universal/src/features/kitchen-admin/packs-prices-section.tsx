@@ -53,7 +53,11 @@ import {
 import { queryKeys } from '../../data/query-keys.ts';
 import { useRepositories } from '../../data/repository-provider.tsx';
 import { EntityImage } from '../../media/entity-image.tsx';
-import { CATALOGUE_MANAGE_PERMISSION, PRICE_LIST_MANAGE_PERMISSION } from './entity-registry.ts';
+import {
+    CATALOGUE_MANAGE_PERMISSION,
+    PRICE_LIST_MANAGE_PERMISSION,
+    PRICE_LIST_VIEW_PERMISSION,
+} from './entity-registry.ts';
 import { displayName, formatMoney, parseAmount, parseQuantity, unitShortKey } from './format.ts';
 import { useHostSave } from './host-save.ts';
 import type { HostSave, RegisterHostSave } from './host-save.ts';
@@ -417,7 +421,8 @@ export interface PackSummary {
 export interface PacksReport {
     readonly dirty: boolean;
     readonly draft: PacksDraft;
-    readonly rollup: readonly RecipeRollupPack[];
+    /** `undefined` for a reader who may not see the packs: left out of the costing, not costed as none. */
+    readonly rollup: readonly RecipeRollupPack[] | undefined;
     /** The costs the prices were read over — a margin's price needs them at a new item's save. */
     readonly computed: readonly RecipePackCost[] | null;
     readonly issues: readonly PacksIssue[];
@@ -663,7 +668,10 @@ export function PacksPricesSection({
     const canManage = canManageCatalogue && canManagePrices;
     const testID = PACKS_TEST_ID;
 
-    const query = useItemPacksQuery(itemId);
+    // The packs carry their prices, so the server asks the price-list code to read them. Without it
+    // the card keeps only its switch, which is the recipe's: an empty list here would be a lie.
+    const canView = useCan(PRICE_LIST_VIEW_PERMISSION);
+    const query = useItemPacksQuery(canView ? itemId : null);
     const mutation = useSetItemPacksMutation();
     const packaging = usePackagingWholeSetQuery(undefined);
     const library: readonly IngredientAdmin[] = useMemo(
@@ -731,9 +739,9 @@ export function PacksPricesSection({
         () => ({
             dirty,
             draft,
-            rollup: rollupPacksFrom(draft),
+            rollup: canView ? rollupPacksFrom(draft) : undefined,
             computed: facts.computed,
-            issues: packsIssuesOf(draft, facts.computed),
+            issues: canView ? packsIssuesOf(draft, facts.computed) : [],
             summary: draft.packs.map((pack) => {
                 const fill = parseQuantity(pack.fill);
                 const price = (place: PricedPlace): number | null =>
@@ -755,7 +763,7 @@ export function PacksPricesSection({
             }),
             currency,
         }),
-        [dirty, draft, facts.computed, packName, amountText, currency],
+        [canView, dirty, draft, facts.computed, packName, amountText, currency],
     );
     // Sent only when it says something new: the host re-renders this section on every report, and
     // a report rebuilt from equal parts must not send it round again.
@@ -950,7 +958,7 @@ export function PacksPricesSection({
                                 : money(only.unitCost)}
                         </Text>
                     </View>
-                ) : (
+                ) : !canView ? null : (
                     <Stack space="sm">
                         {serverError('places') === undefined ? null : (
                             <Text testID={`${testID}-places-error`} variant="caption" tone="danger">

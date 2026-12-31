@@ -80,6 +80,10 @@ final class CatalogueWorld
         // suite testing the boundary subtracts it explicitly rather than relying
         // on this list not to have it.
         'inventory.order_supplies_organisation',
+
+        // The delivery suites drive the run sheet as this one person, who is also
+        // the driver there. A suite testing the boundary subtracts it.
+        'delivery.take_unassigned_organisation',
     ];
 
     /**

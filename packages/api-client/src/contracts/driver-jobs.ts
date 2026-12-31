@@ -203,12 +203,15 @@ export interface FailDeliveryRequest {
 export interface DriverRunSheet {
     /** The caller's own live jobs, oldest first. Empty when there is nothing to run. */
     readonly jobs: readonly DriverJob[];
-    /** Unassigned `pending` runs anybody here may claim, oldest first. */
+    /** Unassigned `pending` runs the caller may claim, oldest first. Empty without the code for it. */
     readonly available: readonly DriverJob[];
 }
 
 export interface DriverJobsRepository {
     listJobs(): Promise<DriverRunSheet>;
+
+    /** How many live runs the caller holds: a number, with no customer behind it. */
+    countAssignedJobs(): Promise<number>;
 
     /**
      * Take an unassigned run. `resource.conflict` when somebody else got there first; the sheet

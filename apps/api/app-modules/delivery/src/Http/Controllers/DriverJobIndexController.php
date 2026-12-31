@@ -14,6 +14,7 @@ use Healthy360\Support\Enums\DataClassification;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * GET /api/v1/driver/jobs — the caller's own outstanding runs, with enough on
@@ -23,10 +24,11 @@ use Illuminate\Support\Facades\DB;
  *
  * `jobs` is the caller's own live work. `available` is every projected run
  * nobody has been given yet — `driver_user_id IS NULL AND status = pending` —
- * which a driver may take with `POST /driver/jobs/{job}/claim`. There is no
- * driver role by design (see `OrderDeskDriverIndexController`), so any active
- * member who opens `/driver` sees the pool; the organisation scope on the model
- * is what keeps it to this kitchen. Both lists serve the same row, because a
+ * which a driver may take with `POST /driver/jobs/{job}/claim`. The pool is served
+ * only to a holder of `delivery.take_unassigned_organisation`, the code the claim
+ * asks for, and is empty for everybody else: its rows are other people's names,
+ * numbers and doors. A member's own runs need no code, whatever their role; the
+ * organisation scope on the model is what keeps both to this kitchen. Both lists serve the same row, because a
  * driver deciding whether to claim a run needs to know where it is going.
  *
  * ## Why the row got wider
@@ -133,7 +135,7 @@ final class DriverJobIndexController
      *
      * @var list<string>
      */
-    private const array CLOSED_STATUSES = ['delivered', 'cancelled', 'failed'];
+    public const array CLOSED_STATUSES = ['delivered', 'cancelled', 'failed'];
 
     /**
      * The order's half of a run sheet row, aliased so the joined values land as
@@ -220,15 +222,17 @@ final class DriverJobIndexController
                 ->where('delivery_jobs.driver_user_id', $userId)
                 ->whereNotIn('delivery_jobs.status', self::CLOSED_STATUSES)),
             // The unassigned pool: projected runs nobody has been given yet,
-            // which any member here may claim (`DriverJobClaimController`) —
+            // which a holder of the code may claim (`DriverJobClaimController`) —
             // once the kitchen has marked the food ready (HA-28). A run is
             // projected on confirm, which for a scheduled order is days before
             // it is cooked; offering it then let a driver claim and "pick up"
             // food that did not exist yet.
-            'available' => $this->sheet(fn (Builder $query) => $query
-                ->whereNull('delivery_jobs.driver_user_id')
-                ->where('delivery_jobs.status', 'pending')
-                ->whereNotNull('orders.ready_at')),
+            'available' => Gate::allows('delivery.take_unassigned_organisation')
+                ? $this->sheet(fn (Builder $query) => $query
+                    ->whereNull('delivery_jobs.driver_user_id')
+                    ->where('delivery_jobs.status', 'pending')
+                    ->whereNotNull('orders.ready_at'))
+                : [],
         ]);
     }
 

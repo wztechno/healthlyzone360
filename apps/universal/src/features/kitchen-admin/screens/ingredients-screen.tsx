@@ -216,6 +216,9 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
      * closing it leaves the list's page, sort and filters as they were. It is still an address —
      * `?view=` names it, so the editor it opens comes back to it (`use-viewed-record.ts`).
      */
+    const openIncomplete = () => {
+        router.push('/kitchen/ingredients/incomplete');
+    };
     const viewing = list.viewing;
     const viewPopup =
         viewing === null ? null : (
@@ -294,6 +297,7 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                     list.statuses.length === 0 &&
                     list.allergen === null &&
                     list.diet === null &&
+                    !list.incomplete &&
                     !list.uncosted &&
                     list.category === null
                         ? {}
@@ -303,6 +307,7 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                                   list.setStatuses([]);
                                   list.setAllergen(null);
                                   list.setDiet(null);
+                                  list.setIncomplete(false);
                                   list.setUncosted(false);
                                   list.setCategory(null);
                               },
@@ -317,12 +322,24 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                     )}
                     actions={
                         <Inline space="xs" align="center">
+                            {canManage && list.incomplete && list.incompleteCount > 0 ? (
+                                <Button
+                                    testID="kitchen-ingredients-review-incomplete"
+                                    variant="secondary"
+                                    label={t('kitchen:incomplete.open', {
+                                        count: list.incompleteCount,
+                                    })}
+                                    onPress={openIncomplete}
+                                />
+                            ) : null}
                             {canManage ? (
                                 <CatalogueTransferActions
                                     testID="kitchen-ingredients-toolbar"
                                     importGuide={ingredientImportGuide(
-                                        list.categories.map((entry) => entry.code),
+                                        list.categoryTree.map((entry) => entry.code),
+                                        list.allergenClasses.map((entry) => String(entry.code)),
                                     )}
+                                    onReviewIncomplete={openIncomplete}
                                     exportMenu={{
                                         excel: {
                                             load: (repositories) =>
@@ -424,15 +441,19 @@ function IngredientsList({ view }: { readonly view?: string | undefined }) {
                                     list.openView(row);
                                 },
                             },
-                            {
-                                key: 'edit',
-                                label: t('kitchen:catalogue.edit'),
-                                icon: DATA_TABLE_ROW_ICONS.edit,
-                                testID: `${ingredientRowTestId(row.id)}-open`,
-                                onSelect: () => {
-                                    list.openEditor(String(row.id));
-                                },
-                            },
+                            ...(canManage
+                                ? [
+                                      {
+                                          key: 'edit',
+                                          label: t('kitchen:catalogue.edit'),
+                                          icon: DATA_TABLE_ROW_ICONS.edit,
+                                          testID: `${ingredientRowTestId(row.id)}-open`,
+                                          onSelect: () => {
+                                              list.openEditor(String(row.id));
+                                          },
+                                      },
+                                  ]
+                                : []),
                             // The label page says for itself when there is no kitchen code to print.
                             {
                                 key: 'print-label',
@@ -551,6 +572,22 @@ function lensFigures(list: IngredientListState, t: TFunction): readonly LensFigu
             },
             accessibilityLabel: t('kitchen:lens.uncostedAction'),
         },
+        // Only while there is one: a chip that reads 0 on most days costs the actions their line.
+        ...(list.incomplete || list.incompleteCount > 0
+            ? [
+                  {
+                      key: 'incomplete',
+                      label: t('kitchen:list.statIncomplete'),
+                      value: counted(list.incompleteCount),
+                      tone: 'warning' as const,
+                      active: list.incomplete,
+                      onPress: () => {
+                          list.setIncomplete(!list.incomplete);
+                      },
+                      accessibilityLabel: t('kitchen:lens.incompleteAction'),
+                  },
+              ]
+            : []),
     ];
 }
 
@@ -580,8 +617,22 @@ function lensTokens(list: IngredientListState, t: TFunction, locale: string): re
                   value: t(dietClassificationKey(list.diet)),
               });
 
+    const incompleteLabel = t('kitchen:list.statIncomplete');
+
     return [
         ...statusLensTokens(list, t),
+        ...(list.incomplete
+            ? [
+                  {
+                      key: 'incomplete',
+                      label: incompleteLabel,
+                      removeLabel: t('kitchen:toolbar.removeFilter', { filter: incompleteLabel }),
+                      onRemove: () => {
+                          list.setIncomplete(false);
+                      },
+                  },
+              ]
+            : []),
         ...(list.uncosted
             ? [
                   {

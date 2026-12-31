@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/consumption-exceptions` — the consumption-exception review surface (INV1.5): what
@@ -12,7 +12,7 @@ import { lazyScreen } from '../../src/shell/lazy-screen.tsx';
  * `?status=`, `?from=`, `?page=`, `?gap=` and `?fixed=` are the view the list was left on
  * (`stock-gap-fix.ts`), so Back from a recipe fix returns to the same gap.
  */
-const ConsumptionExceptionsScreen = lazyScreen(
+const ConsumptionExceptionsScreen = kitchenScreen(
     'kitchen-consumption-exceptions-loading',
     async () =>
         (await import('../../src/features/kitchen-admin/screens/index.ts'))

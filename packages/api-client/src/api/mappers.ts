@@ -253,6 +253,10 @@ export function mapActiveContext(
         branchId: wire.branch === null ? null : BranchId.unsafe(wire.branch.id),
         membershipId: MembershipId.unsafe(wire.membership_id),
         permissions: wire.permissions,
+        rolePages: (wire.role_pages ?? []).map((role) => ({
+            permissions: role.permissions,
+            hiddenPages: role.hidden_pages,
+        })),
         entitlements: wire.entitlements,
         permissionVersion,
     };

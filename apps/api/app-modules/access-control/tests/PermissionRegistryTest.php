@@ -318,13 +318,13 @@ function templateRolesHolding(string $code): array
 it('grants each template role the expected number of codes', function (string $role, int $expectedGrants): void {
     expect(PermissionRegistry::templateRoles()[$role]['permissions'])->toHaveCount($expectedGrants);
 })->with([
-    'organisation owner grants every organisation permission' => ['organisation_owner', 51],
+    'organisation owner grants every organisation permission' => ['organisation_owner', 52],
     // The same count either way, which is why this row stayed green through AA1 while
     // its name stopped being true: the console swapped `role.manage_organisation`
     // in and `organisation.update_current` out, one for one. The count is the
     // weakest half of the pin; `separates the administrator from the owner`
     // above names which code is missing.
-    'organisation administrator runs everything except the legal identity of the business' => ['organisation_admin', 49],
+    'organisation administrator runs everything except the legal identity of the business' => ['organisation_admin', 50],
     'branch manager runs the service: its branch, the wall, the order book, the counter and the reads they stand on' => ['branch_manager', 15],
     'member holds the organisation view plus the own-scope permissions' => ['member', 7],
     'kitchen manager runs the catalogue, publishes it and its recipes, prices it, designs its plans, draws the delivery map, reads the subscription book, runs inventory including its costs, orders its supplies and holds the order desk in full' => ['kitchen_manager', 34],
@@ -352,12 +352,18 @@ it('grants each template role the expected number of codes', function (string $r
     // the meal, sauce, dressing and frozen-meal lists that merged into it.
     'purchasing manager spends the kitchen money without seeing what it charges, and reads the recipe book' => ['procurement_manager', 8],
     'finance manager reads every number and can change exactly one, the unit cost of a recipe line' => ['finance_manager', 13],
-    'driver signs in and sees their own account, and the run sheet does the rest' => ['kitchen_driver', 7],
+    'driver signs in, sees their own account and the deliveries nobody has taken, and the run sheet does the rest' => ['kitchen_driver', 8],
 ]);
 
 it('gives cash settlement to the cashier and the managers above them', function (): void {
     expect(templateRolesHolding('order.settle_cash_organisation'))->toEqualCanonicalizing([
         'organisation_owner', 'organisation_admin', 'kitchen_manager', 'branch_manager', 'order_desk_agent',
+    ]);
+});
+
+it('opens the unassigned deliveries to the driver, the owner and the administrator', function (): void {
+    expect(templateRolesHolding('delivery.take_unassigned_organisation'))->toEqualCanonicalizing([
+        'organisation_owner', 'organisation_admin', 'kitchen_driver',
     ]);
 });
 

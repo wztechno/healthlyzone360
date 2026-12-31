@@ -1,4 +1,4 @@
-import { lazyScreen } from '../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/cost-report` — the monthly cost report (INV1.4): spend and COGS beside selling revenue,
@@ -6,7 +6,7 @@ import { lazyScreen } from '../../src/shell/lazy-screen.tsx';
  *
  * Behind `inventory.view_costs_organisation` — the screen's own `<Gate>` refuses a reader without it.
  */
-const CostReportScreen = lazyScreen(
+const CostReportScreen = kitchenScreen(
     'kitchen-cost-report-loading',
     async () =>
         (await import('../../src/features/kitchen-admin/screens/index.ts')).CostReportScreen,

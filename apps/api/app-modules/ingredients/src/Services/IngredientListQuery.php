@@ -43,6 +43,7 @@ final class IngredientListQuery
         $this->applyReferenceSeries($request, $query);
         $this->applyAllergen($request, $query);
         $this->applyDiet($request, $query);
+        $this->applyIncomplete($request, $query);
         $this->applySearch($request, $query);
         $this->hideForkedPlatformRows($query);
 
@@ -267,6 +268,18 @@ final class IngredientListQuery
                 ->whereColumn('ingredient_diet_classifications.ingredient_id', 'ingredients.id')
                 ->where('diet_classifications.code', $diet);
         });
+    }
+
+    /**
+     * Narrows to the rows still owing nutrition or allergens (`?incomplete=1`).
+     *
+     * @param  Builder<Ingredient>  $query
+     */
+    private function applyIncomplete(Request $request, Builder $query): void
+    {
+        if ($request->boolean('incomplete')) {
+            $query->where(fn (Builder $owed) => $owed->whereNotNull('pending_nutrition')->orWhereNotNull('pending_allergens'));
+        }
     }
 
     /**

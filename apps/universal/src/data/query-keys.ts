@@ -1016,6 +1016,7 @@ export const queryKeys = {
     driverJobs: {
         all: () => ['driverJobs'] as const,
         list: () => ['driverJobs', 'list'] as const,
+        count: () => ['driverJobs', 'count'] as const,
     },
 } as const;
 

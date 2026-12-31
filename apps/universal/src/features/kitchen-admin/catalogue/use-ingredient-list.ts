@@ -125,6 +125,11 @@ function sortLanguageFor(locale: string): 'en' | 'ar' {
     return locale.toLowerCase().split('-')[0] === 'ar' ? 'ar' : 'en';
 }
 
+/** A row an import brought in without its nutrition or its allergens, and nobody has settled yet. */
+export function isIncompleteIngredient(row: IngredientAdmin): boolean {
+    return row.pendingNutrition != null || row.pendingAllergens != null;
+}
+
 export interface IngredientListState {
     /** The current page, in the order the request asked for. Empty while pending, never undefined. */
     readonly rows: readonly IngredientAdmin[];
@@ -163,6 +168,10 @@ export interface IngredientListState {
      */
     readonly uncosted: boolean;
     readonly setUncosted: (uncosted: boolean) => void;
+    /** Only the rows still owing nutrition or allergens. Filtered by the server. */
+    readonly incomplete: boolean;
+    readonly setIncomplete: (incomplete: boolean) => void;
+    readonly incompleteCount: number;
     /** True when no filter of any kind is in force — the empty state branches on it. */
     readonly isUnfiltered: boolean;
     readonly clearFilters: () => void;
@@ -279,6 +288,7 @@ export function useIngredientList(view?: string): IngredientListState {
         'sortDirection',
         'asc',
     );
+    const [incomplete, setIncomplete] = useRememberedFilter<boolean>(memory, 'incomplete', false);
     const [uncosted, setUncostedFilter] = useRememberedFilter<boolean>(memory, 'uncosted', false);
     const [lastOpenedId, rememberOpened] = useRememberedOpened(memory);
 
@@ -319,11 +329,12 @@ export function useIngredientList(view?: string): IngredientListState {
             ...(category === null ? {} : { categoryCode: category }),
             ...(allergen === null ? {} : { allergenCodes: [allergen] }),
             ...(diet === null ? {} : { diet }),
+            ...(incomplete ? { incomplete } : {}),
             sort: sortKey,
             sortDirection,
             sortLanguage: sortLanguageFor(locale),
         }),
-        [trimmed, statuses, category, allergen, diet, sortKey, sortDirection, locale],
+        [trimmed, statuses, category, allergen, diet, incomplete, sortKey, sortDirection, locale],
     );
 
     const [page, setPage] = useRememberedPage(memory, filter);
@@ -388,6 +399,7 @@ export function useIngredientList(view?: string): IngredientListState {
         (row) => displayName(row.name, locale).isFallback,
     ).length;
     const uncostedCount = uncostedRows.length;
+    const incompleteCount = everyRow.filter(isIncompleteIngredient).length;
 
     return {
         rows: pageRows,
@@ -416,17 +428,22 @@ export function useIngredientList(view?: string): IngredientListState {
             // Not part of the request's filter, so the remembered page does not reset on its own.
             setPage(1);
         },
+        incomplete,
+        setIncomplete,
+        incompleteCount,
         isUnfiltered:
             searchAndStatusUnset &&
             category === null &&
             allergen === null &&
             diet === null &&
+            !incomplete &&
             !uncosted,
         clearFilters: () => {
             clearSearchAndStatus();
             setCategory(null);
             setAllergen(null);
             setDiet(null);
+            setIncomplete(false);
             setUncostedFilter(false);
         },
         categories: topLevelCategories(categories.data).filter(

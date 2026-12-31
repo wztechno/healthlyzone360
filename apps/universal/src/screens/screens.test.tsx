@@ -30,6 +30,7 @@ import {
     testMeResponse,
     testMembership,
     testOrganisation,
+    DRIVER_PERMISSIONS,
 } from '../testing/session-fixtures.ts';
 import { sequence } from '../testing/stub-repositories.ts';
 import { renderStubScreen } from '../testing/stub-screen.tsx';
@@ -619,6 +620,72 @@ describe('WorkspaceSelectorScreen', () => {
         // server's permission set does not carry `organisation.manage_platform`.
         expect(screen.getByTestId('workspace-area-kitchen')).toBeTruthy();
         expect(screen.queryByTestId('workspace-area-platform-admin')).toBeNull();
+    });
+
+    it('offers a colleague Deliveries while they hold one', async () => {
+        await renderStubScreen(<WorkspaceSelectorScreen />, {
+            session: kitchenSession(),
+            repositories: {
+                driverJobs: {
+                    countAssignedJobs: async () => 1,
+                    listJobs: async () => ({ jobs: [], available: [] }),
+                },
+            },
+        });
+
+        expect(await screen.findByTestId('workspace-area-driver')).toBeTruthy();
+        // What nobody has taken yet is a driver's to see, so its count is not on this tile.
+        expect(screen.queryByTestId('workspace-area-driver-badge')).toBeNull();
+    });
+
+    it('offers none to a colleague who holds none, and never reads the run sheet', async () => {
+        const { repositories } = await renderStubScreen(<WorkspaceSelectorScreen />, {
+            session: kitchenSession(),
+            repositories: { driverJobs: { countAssignedJobs: async () => 0 } },
+        });
+
+        await waitFor(() => {
+            expect(repositories.driverJobs.countAssignedJobs).toHaveBeenCalled();
+        });
+        expect(await screen.findByTestId('workspace-area-kitchen')).toBeTruthy();
+        expect(screen.queryByTestId('workspace-area-driver')).toBeNull();
+        expect(repositories.driverJobs.listJobs).not.toHaveBeenCalled();
+    });
+
+    describe('for somebody who only drives', () => {
+        const driving = (memberships: MeResponse['memberships']) =>
+            testMeResponse({
+                memberships,
+                activeContext: testActiveContext({
+                    organisationId: VERDANT_KITCHEN.id,
+                    branchId: null,
+                    membershipId: KITCHEN_MEMBERSHIP.id,
+                    permissions: DRIVER_PERMISSIONS,
+                }),
+            });
+
+        it('goes straight to the deliveries', async () => {
+            await renderStubScreen(<WorkspaceSelectorScreen />, {
+                session: driving([KITCHEN_MEMBERSHIP]),
+            });
+
+            await waitFor(() => {
+                expect(routerMock.__redirect).toHaveBeenCalledWith('/driver');
+            });
+        });
+
+        it('keeps the page, and its kitchen switcher, for a driver at two kitchens', async () => {
+            await renderStubScreen(<WorkspaceSelectorScreen />, {
+                session: driving([KITCHEN_MEMBERSHIP, CLINIC_MEMBERSHIP]),
+                repositories: {
+                    driverJobs: { listJobs: async () => ({ jobs: [], available: [] }) },
+                },
+            });
+
+            expect(await screen.findByTestId('workspace-area-driver')).toBeTruthy();
+            expect(screen.queryByTestId('workspace-area-customer')).toBeNull();
+            expect(routerMock.__redirect).not.toHaveBeenCalledWith('/driver');
+        });
     });
 
     it('sends a shopper to the shop, never drawing the page', async () => {

@@ -7,7 +7,11 @@ import { View } from 'react-native';
 
 import { queryKeys } from '../data/query-keys.ts';
 import { playAlertTone } from '../features/kds/alert-tone.ts';
-import { ORDER_SUPERVISE_PERMISSION } from '../features/kitchen-admin/entity-registry.ts';
+import {
+    ORDER_SUPERVISE_PERMISSION,
+    ORDER_VIEW_PERMISSION,
+    PRODUCTION_VIEW_PERMISSION,
+} from '../features/kitchen-admin/entity-registry.ts';
 import { useUnsavedGuard } from '../navigation/use-unsaved-guard.ts';
 import { useAccessState } from '../session/session-provider.tsx';
 import type { ExpoRouterMock } from '../testing/expo-router-mock.ts';
@@ -44,7 +48,14 @@ function list(...alerts: readonly StaffAlert[]): StaffAlertList {
 }
 
 const SUPERVISOR = kitchenManagerSession({
-    activeContext: testActiveContext({ permissions: [ORDER_SUPERVISE_PERMISSION] }),
+    // With the pages the alerts below open: an alert offers no way to a page that would refuse.
+    activeContext: testActiveContext({
+        permissions: [
+            ORDER_SUPERVISE_PERMISSION,
+            ORDER_VIEW_PERMISSION,
+            PRODUCTION_VIEW_PERMISSION,
+        ],
+    }),
 });
 
 /** Appears once `me()` has landed, so an absent bell means refused rather than not yet known. */
@@ -182,6 +193,20 @@ describe('the alerts bell', () => {
         expect(routerMock.__push).toHaveBeenCalledWith(
             '/kitchen/production-desk/order-1?returnTo=%252Fkitchen%252Fstock',
         );
+    });
+
+    it('offers no way into a page the reader cannot open', async () => {
+        await renderBell(
+            list(alert('1', { type: 'batch_stuck' })),
+            kitchenManagerSession({
+                activeContext: testActiveContext({ permissions: [ORDER_SUPERVISE_PERMISSION] }),
+            }),
+        );
+        await screen.findByTestId('staff-alerts-count');
+        fireEvent.press(screen.getByTestId('staff-alerts-button'));
+
+        expect(await screen.findByTestId('staff-alerts-panel-row')).toBeTruthy();
+        expect(screen.queryByTestId('staff-alerts-panel-open')).toBeNull();
     });
 
     it('leaves an alert unread while an unsaved editor is holding the reader', async () => {

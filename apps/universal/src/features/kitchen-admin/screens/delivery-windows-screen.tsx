@@ -34,7 +34,7 @@ import {
 } from '../delivery-model.ts';
 import type { DeliveryWindowDraft } from '../delivery-model.ts';
 import { DeliveryWindowRows } from '../delivery-row-editors.tsx';
-import { CATALOGUE_VIEW_PERMISSION, DELIVERY_ZONE_MANAGE_PERMISSION } from '../entity-registry.ts';
+import { DELIVERY_ZONE_MANAGE_PERMISSION, pageRequirement } from '../entity-registry.ts';
 import { displayName } from '../format.ts';
 import { EditorGuardDialogs, RecordFormOpening } from '../record-form-opening.tsx';
 import { serverFieldErrors } from '../server-field-errors.ts';
@@ -55,7 +55,7 @@ export function DeliveryWindowsScreen() {
     return (
         <Gate
             area="kitchen"
-            requirement={{ allOf: [CATALOGUE_VIEW_PERMISSION] }}
+            requirement={pageRequirement('delivery-windows')}
             testID="kitchen-windows"
         >
             <DeliveryWindowsEditor />

@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $created_by
  * @property string|null $updated_by
  * @property int $lock_version
+ * @property list<string> $hidden_pages kitchen pages this role does not show
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -38,6 +39,9 @@ class Role extends BaseModel implements OrganisationScoped
 
     /** @use HasFactory<RoleFactory> */
     use HasFactory;
+
+    /** The column's own default, so a role just created reads as it will from the table. */
+    protected $attributes = ['hidden_pages' => '[]'];
 
     public function organisationScopeAllowsNull(): bool
     {
@@ -51,6 +55,7 @@ class Role extends BaseModel implements OrganisationScoped
     {
         return [
             'is_system' => 'boolean',
+            'hidden_pages' => 'array',
         ];
     }
 

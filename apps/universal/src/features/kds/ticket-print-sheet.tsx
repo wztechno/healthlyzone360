@@ -22,10 +22,8 @@ import { toFailure } from '../../data/hooks.ts';
 import { useKitchenDisplayQuery, useKitchenOrderQuery } from '../../data/kitchen-orders-hooks.ts';
 import { useReturnTo } from '../../navigation/use-return-to.ts';
 import { dishOptionsLine } from '../../ui/dish-choices.tsx';
-import {
-    ORDER_PREPARE_PERMISSION,
-    ORDER_VIEW_PERMISSION,
-} from '../kitchen-admin/entity-registry.ts';
+import { ORDER_VIEW_PERMISSION } from '../kitchen-admin/entity-registry.ts';
+import { DisplayGate } from './display-gate.tsx';
 import { displayName, humaniseCode } from '../kitchen-admin/format.ts';
 import { allergenLabel, allergyBanner } from '../kitchen-admin/ops-format.ts';
 import { usePrintSheet } from '../kitchen-admin/print-sheet.tsx';
@@ -266,13 +264,9 @@ export interface TicketPrintScreenProps {
 /** `/kds/ticket?order=…` — the board's own read, so the line's grant is enough. */
 export function KdsTicketPrintScreen({ order }: TicketPrintScreenProps) {
     return (
-        <Gate
-            area="kds"
-            requirement={{ anyOf: [ORDER_VIEW_PERMISSION, ORDER_PREPARE_PERMISSION] }}
-            testID="kds-ticket-print"
-        >
+        <DisplayGate testID="kds-ticket-print">
             <KdsTicketPrint order={order} />
-        </Gate>
+        </DisplayGate>
     );
 }
 

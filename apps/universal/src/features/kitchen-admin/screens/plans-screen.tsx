@@ -41,7 +41,11 @@ import {
 import type { StatusLensSource } from '../catalogue/lens-status.ts';
 import { statusLensFigures, statusLensMix, statusLensTokens } from '../catalogue/lens-status.ts';
 import { statusTally, withoutStatuses } from '../catalogue/use-catalogue-filters.ts';
-import { CATALOGUE_MANAGE_PERMISSION, CATALOGUE_VIEW_PERMISSION } from '../entity-registry.ts';
+import {
+    CATALOGUE_MANAGE_PERMISSION,
+    PLAN_MANAGE_PERMISSION,
+    pageRequirement,
+} from '../entity-registry.ts';
 import {
     PLAN_STATUS_FILTERS,
     displayName,
@@ -91,11 +95,7 @@ function usePlanById(id: string | null) {
  */
 export function PlansScreen({ view }: { readonly view?: string | undefined }) {
     return (
-        <Gate
-            area="kitchen"
-            requirement={{ allOf: [CATALOGUE_VIEW_PERMISSION] }}
-            testID="kitchen-plans"
-        >
+        <Gate area="kitchen" requirement={pageRequirement('plans')} testID="kitchen-plans">
             <PlansList view={view} />
         </Gate>
     );
@@ -108,7 +108,8 @@ function PlansList({ view }: { readonly view?: string | undefined }) {
     const router = useRouter();
     const formatter = useFormatter();
     const { locale } = useLocale();
-    const canManage = useCan(CATALOGUE_MANAGE_PERMISSION);
+    // Saving a plan writes its catalogue item as well as its plan, so it asks for both codes.
+    const canManage = useCan([CATALOGUE_MANAGE_PERMISSION, PLAN_MANAGE_PERMISSION]);
 
     // Search, status, page and the row last opened survive leaving the list for a plan.
     const memory = useListMemory('kitchen.plans');
@@ -426,12 +427,16 @@ function PlansList({ view }: { readonly view?: string | undefined }) {
                         value: formatter.formatRelativeTime(viewing.meta.updatedAt),
                     },
                 ]}
-                primaryAction={{
-                    label: t('kitchen:catalogue.edit'),
-                    onPress: () => {
-                        openEditor(viewing);
-                    },
-                }}
+                {...(canManage
+                    ? {
+                          primaryAction: {
+                              label: t('kitchen:catalogue.edit'),
+                              onPress: () => {
+                                  openEditor(viewing);
+                              },
+                          },
+                      }
+                    : {})}
             />
         );
 
@@ -539,15 +544,19 @@ function PlansList({ view }: { readonly view?: string | undefined }) {
                                         setViewing(row);
                                     },
                                 },
-                                {
-                                    key: 'edit',
-                                    label: t('kitchen:catalogue.edit'),
-                                    icon: DATA_TABLE_ROW_ICONS.edit,
-                                    testID: `${planRowTestId(String(row.id))}-open`,
-                                    onSelect: () => {
-                                        openEditor(row);
-                                    },
-                                },
+                                ...(canManage
+                                    ? [
+                                          {
+                                              key: 'edit',
+                                              label: t('kitchen:catalogue.edit'),
+                                              icon: DATA_TABLE_ROW_ICONS.edit,
+                                              testID: `${planRowTestId(String(row.id))}-open`,
+                                              onSelect: () => {
+                                                  openEditor(row);
+                                              },
+                                          },
+                                      ]
+                                    : []),
                             ]}
                         />
                         <TablePager

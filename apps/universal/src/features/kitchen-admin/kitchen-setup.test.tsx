@@ -2,6 +2,7 @@ import type { KitchenSetup } from '@healthy360/api-client/contracts';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import {
+    FINANCE_MANAGER_PERMISSIONS,
     ORGANISATION_OWNER_PERMISSIONS,
     kitchenManagerSession,
     testActiveContext,
@@ -97,6 +98,19 @@ describe('the Setup page', () => {
         expect(screen.getByTestId('kitchen-setup-state')).toHaveTextContent('This kitchen is open');
         expect(screen.queryByTestId('kitchen-setup-go-live')).toBeNull();
         expect(screen.queryByTestId('kitchen-setup-focus-open')).toBeNull();
+    });
+
+    it('offers Finance no way into the steps it cannot open', async () => {
+        await renderSetup(
+            setup([true, false, false, false, false]),
+            kitchenManagerSession({
+                activeContext: testActiveContext({ permissions: FINANCE_MANAGER_PERMISSIONS }),
+            }),
+        );
+
+        // Delivery areas are next, and Finance may not open them; the recipe book it may.
+        expect(screen.queryByTestId('kitchen-setup-focus-open')).toBeNull();
+        expect(screen.queryByTestId('kitchen-setup-team-open')).toBeNull();
     });
 
     it('still reaches an optional step from its own card', async () => {

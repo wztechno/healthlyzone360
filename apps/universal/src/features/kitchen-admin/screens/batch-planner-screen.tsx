@@ -62,11 +62,7 @@ import {
 import type { DayPlanRow } from '../batch-day-plan.tsx';
 import { batchFactor, scaleLine, scalePackaging, withWaste } from '../batch-scaling.ts';
 import type { BatchMode } from '../batch-scaling.ts';
-import {
-    CATALOGUE_VIEW_PERMISSION,
-    PRODUCTION_MANAGE_PERMISSION,
-    RECIPE_VIEW_PERMISSION,
-} from '../entity-registry.ts';
+import { PRODUCTION_MANAGE_PERMISSION, pageRequirement } from '../entity-registry.ts';
 import { displayName, parseQuantity, statusShortKey, unitShortKey } from '../format.ts';
 import { BATCH_QUANTITY_FORMAT, useBatchIngredients } from '../operations/batch-sheet.tsx';
 import { usePrintSheet } from '../print-sheet.tsx';
@@ -131,11 +127,7 @@ import { ProductionTable, ProductionTableSection } from '../production-desk/prod
  */
 export function BatchPlannerScreen() {
     return (
-        <Gate
-            area="kitchen"
-            requirement={{ allOf: [RECIPE_VIEW_PERMISSION, CATALOGUE_VIEW_PERMISSION] }}
-            testID="kitchen-batch-planner"
-        >
+        <Gate area="kitchen" requirement={pageRequirement('batch')} testID="kitchen-batch-planner">
             <PlannerModes />
         </Gate>
     );

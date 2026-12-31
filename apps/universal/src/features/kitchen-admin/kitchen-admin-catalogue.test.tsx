@@ -38,6 +38,7 @@ import {
     testMeResponse,
     testMembership,
     testOrganisation,
+    kitchenManagerSessionWithout,
 } from '../../testing/session-fixtures.ts';
 import { withDeskWidth } from '../../testing/desk-width.ts';
 import { page } from '../../testing/stub-repositories.ts';
@@ -556,6 +557,25 @@ describe('the product list', () => {
             fireEvent.press(screen.getByTestId(`${card}-open`));
         });
         await untilVisible('kitchen-products-view');
+    });
+
+    it('offers View and no Edit to a reader, in the row menu and in the record', async () => {
+        const row = product({ ordinal: 1 });
+
+        await renderStubScreen(<ProductsScreen />, {
+            session: kitchenManagerSessionWithout('catalogue.manage_organisation'),
+            repositories: { kitchenAdmin: { listProducts: productListing(() => [row]) } },
+        });
+        await untilVisible('kitchen-products-table');
+
+        const base = `kitchen-product-${String(row.id)}`;
+        expect(screen.queryByTestId(`${base}-open`)).toBeNull();
+        await act(async () => {
+            fireEvent.press(screen.getByTestId(`${base}-view`));
+        });
+        await untilVisible('kitchen-products-view');
+        expect(screen.queryByTestId('kitchen-products-view-actions')).toBeNull();
+        expect(screen.queryByTestId('kitchen-products-view-edit')).toBeNull();
     });
 
     it('offers no publish control, because the contract publishes none for a product', async () => {

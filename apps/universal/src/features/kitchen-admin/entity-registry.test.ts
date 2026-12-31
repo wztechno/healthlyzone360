@@ -7,8 +7,10 @@ import {
     ENTITY_FAMILIES,
     ENTITY_GROUPS,
     PAGE_EXTRAS,
-    WORKSPACE_PERMISSIONS,
+    canOpenKitchen,
+    canOpenPath,
     familiesInGroup,
+    pageAccess,
     permittedFamilies,
 } from './entity-registry.ts';
 
@@ -51,11 +53,20 @@ function routePaths(directory: string = KITCHEN_ROUTES, prefix = '/kitchen'): re
     return paths;
 }
 
+/** Every page file under `app/kitchen`, layouts aside. */
+function routeFiles(directory: string = KITCHEN_ROUTES): readonly string[] {
+    return readdirSync(directory).flatMap((entry) => {
+        const full = join(directory, entry);
+        if (statSync(full).isDirectory()) return routeFiles(full);
+        return entry.endsWith('.tsx') && !entry.startsWith('_') ? [full] : [];
+    });
+}
+
 /** A route file whose whole body is `<Redirect />` — see the walk above. */
 function isRedirectOnly(file: string): boolean {
     const source = readFileSync(file, 'utf8');
 
-    return source.includes('<Redirect ') && !source.includes('lazyScreen(');
+    return source.includes('<Redirect ') && !source.includes('kitchenScreen(');
 }
 
 describe('the permission vocabulary', () => {
@@ -113,27 +124,35 @@ describe('the permission vocabulary', () => {
 });
 
 describe('the workspace gate', () => {
-    it('is the deduplicated set of every family and extra permission', () => {
-        expect([...WORKSPACE_PERMISSIONS].sort()).toEqual(
-            [
-                ...new Set([...ENTITY_FAMILIES, ...PAGE_EXTRAS].map((page) => page.permission)),
-            ].sort(),
-        );
+    const holding = (...permissions: string[]) => makeAccessState({ permissions });
+
+    it('refuses somebody holding one code of a page that needs three', () => {
+        expect(canOpenKitchen(holding('price_list.view_organisation'))).toBe(false);
+        expect(
+            canOpenKitchen(holding('price_list.view_organisation', 'catalogue.view_organisation')),
+        ).toBe(true);
+    });
+
+    it('opens for a role that holds only the sale wizard, which is under no family', () => {
+        expect(canOpenKitchen(holding('order.create_on_behalf_organisation'))).toBe(true);
     });
 
     it('lets a role holding only settle-cash into the workspace', () => {
         // Ruling 2: the Cash family carries the manage code, so this code reaches the hub only
         // through its extra row.
-        expect(WORKSPACE_PERMISSIONS).toContain('order.settle_cash_organisation');
+        expect(canOpenKitchen(holding('order.settle_cash_organisation'))).toBe(true);
+        expect(
+            canOpenPath(holding('order.settle_cash_organisation'), '/kitchen/order-desk/cash'),
+        ).toBe(true);
     });
 
     it('lets an access administrator into a workspace rather than a forbidden page', () => {
-        // What `WORKSPACE_PERMISSIONS`' own docblock promises, and what the AA1 families are the
+        // What `canOpenKitchen`'s own docblock promises, and what the AA1 families are the
         // first to make testable: holding *one* of these opens the hub, and the grid then shows
         // exactly the cards that code reaches.
         const state = makeAccessState({ permissions: ['role.view_organisation'] });
 
-        expect(WORKSPACE_PERMISSIONS).toContain('role.view_organisation');
+        expect(canOpenKitchen(state)).toBe(true);
         expect(permittedFamilies(state).map((family) => family.key)).toEqual(['roles']);
     });
 
@@ -144,11 +163,191 @@ describe('the workspace gate', () => {
     });
 });
 
+describe('an address', () => {
+    const holding = (...permissions: string[]) => makeAccessState({ permissions });
+
+    it('opens a record for a reader and its new form only for an editor', () => {
+        const reader = holding('inventory.view_organisation');
+        const editor = holding('inventory.view_organisation', 'inventory.manage_organisation');
+
+        expect(canOpenPath(reader, '/kitchen/suppliers/abc')).toBe(true);
+        expect(canOpenPath(reader, '/kitchen/suppliers/new')).toBe(false);
+        expect(canOpenPath(editor, '/kitchen/suppliers/new')).toBe(true);
+    });
+
+    it('asks the invite codes, not the update one, for a new member of staff', () => {
+        expect(canOpenPath(holding('membership.invite_organisation'), '/kitchen/team/new')).toBe(
+            true,
+        );
+        expect(canOpenPath(holding('membership.update_organisation'), '/kitchen/team/new')).toBe(
+            false,
+        );
+    });
+
+    it('refuses the pages whose reads the catalogue code does not cover', () => {
+        const cook = holding('catalogue.view_organisation', 'recipe.view_organisation');
+        for (const path of [
+            '/kitchen/plans',
+            '/kitchen/plans/abc',
+            '/kitchen/delivery-zones',
+            '/kitchen/delivery-windows',
+            '/kitchen/branch-operating',
+            '/kitchen/review',
+            '/kitchen/price-lists/abc',
+        ]) {
+            expect(canOpenPath(cook, path)).toBe(false);
+        }
+    });
+
+    it('opens every route on disk for somebody holding every code', () => {
+        const everything = holding(
+            ...ENTITY_FAMILIES.flatMap((family) => [
+                family.permission,
+                ...(family.managePermission === null ? [] : [family.managePermission]),
+                ...(family.alsoRequires ?? []),
+                ...(family.createAnyOf ?? []),
+            ]),
+            ...PAGE_EXTRAS.map((extra) => extra.permission),
+        );
+        expect(routePaths().filter((path) => !canOpenPath(everything, path))).toEqual([]);
+    });
+});
+
+describe('a page a role hides', () => {
+    const INVENTORY = 'inventory.view_organisation';
+    const person = (...roles: { permissions: string[]; hides?: string[] }[]) => ({
+        ...makeAccessState({ permissions: roles.flatMap((role) => role.permissions) }),
+        rolePages: roles.map((role) => ({
+            permissions: new Set(role.permissions),
+            hiddenPages: new Set(role.hides ?? []),
+        })),
+    });
+    const opens = (state: ReturnType<typeof person>, key: string) =>
+        permittedFamilies(state).some((family) => family.key === key);
+
+    it('is gone from the list, its records and its new form, and nothing else is', () => {
+        const cook = person({
+            permissions: [INVENTORY, 'inventory.manage_organisation'],
+            hides: ['suppliers'],
+        });
+
+        expect(opens(cook, 'suppliers')).toBe(false);
+        for (const path of ['', '/abc', '/new']) {
+            expect(canOpenPath(cook, `/kitchen/suppliers${path}`)).toBe(false);
+        }
+        expect(canOpenPath(cook, '/kitchen/stock')).toBe(true);
+        expect(cook.permissions.has(INVENTORY)).toBe(true);
+    });
+
+    it('is not brought back by a role that has nothing to do with it', () => {
+        const cookWhoDrives = person(
+            { permissions: [INVENTORY], hides: ['suppliers'] },
+            { permissions: ['delivery.take_unassigned_organisation'] },
+        );
+        expect(opens(cookWhoDrives, 'suppliers')).toBe(false);
+    });
+
+    it('stays while one role both reaches it and shows it', () => {
+        expect(
+            opens(
+                person(
+                    { permissions: [INVENTORY], hides: ['suppliers'] },
+                    { permissions: [INVENTORY] },
+                ),
+                'suppliers',
+            ),
+        ).toBe(true);
+        expect(
+            opens(
+                person(
+                    { permissions: [INVENTORY], hides: ['suppliers'] },
+                    { permissions: [INVENTORY], hides: ['suppliers', 'stock'] },
+                ),
+                'suppliers',
+            ),
+        ).toBe(false);
+    });
+
+    it('never opens a page the permissions do not', () => {
+        expect(opens(person({ permissions: ['order.view_organisation'] }), 'stock')).toBe(false);
+    });
+
+    it('takes the new-member form with the Team page, whoever may invite', () => {
+        const state = person({
+            permissions: ['membership.view_organisation', 'membership.invite_organisation'],
+            hides: ['team'],
+        });
+        expect(canOpenPath(state, '/kitchen/team/new')).toBe(false);
+    });
+
+    it('closes Cash to settle-cash too, and the workspace when nothing is left', () => {
+        const state = person({ permissions: ['order.settle_cash_organisation'], hides: ['cash'] });
+        const cash = ENTITY_FAMILIES.find((family) => family.key === 'cash')!;
+
+        expect(pageAccess(state, cash)).toBe('none');
+        expect(canOpenKitchen(state)).toBe(false);
+    });
+
+    it('is stored by a key that may be added to and never renamed', () => {
+        // Renaming one silently shows the page again to everybody it was hidden from. If this
+        // fails on a rename, write a migration for `roles.hidden_pages` with it.
+        expect(ENTITY_FAMILIES.map((family) => family.key).sort()).toEqual([
+            'activity',
+            'allergen-classes',
+            'analytics',
+            'batch',
+            'branch-operating',
+            'cash',
+            'complaints',
+            'consumption-exceptions',
+            'cost-report',
+            'customers',
+            'delivery-windows',
+            'delivery-zones',
+            'dish-margins',
+            'ingredients',
+            'order-requirements',
+            'orders',
+            'packaging',
+            'plans',
+            'price-lists',
+            'procurement',
+            'production',
+            'production-batches',
+            'products',
+            'purchases',
+            'qc',
+            'quotations',
+            'recipes',
+            'review',
+            'roles',
+            'setup',
+            'stock',
+            'stock-duplicates',
+            'storefront',
+            'supplier-bills',
+            'suppliers',
+            'supplyOrders',
+            'team',
+            'temperatureLogs',
+            'wholesale',
+        ]);
+    });
+});
+
 describe('every kitchen route is accounted for', () => {
     it('finds the routes on disk', () => {
         // A guard on the guard: if the walk ever returns nothing, the assertion below would pass
         // vacuously and stop protecting anything.
         expect(routePaths().length).toBeGreaterThan(30);
+    });
+
+    it('builds every page with `kitchenScreen`, so none escapes the address guard', () => {
+        const unguarded = routeFiles().filter((file) => {
+            const source = readFileSync(file, 'utf8');
+            return !source.includes('kitchenScreen(') && !source.includes('<Redirect ');
+        });
+        expect(unguarded).toEqual([]);
     });
 
     it('maps each one to a family, a path nested under one, or a declared extra', () => {

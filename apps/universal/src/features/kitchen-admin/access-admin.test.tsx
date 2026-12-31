@@ -159,6 +159,7 @@ function role(overrides: Partial<OrganisationRole> = {}): OrganisationRole {
     return {
         ...roleSummary(),
         permissions: ['order.manage_organisation', 'order.view_organisation'],
+        hiddenPages: [],
         updatedByName: 'Layla Haddad',
         ...overrides,
     };
@@ -593,10 +594,55 @@ describe('the role editor', () => {
             expect(updateRole).toHaveBeenCalled();
         });
 
-        const saved = updateRole.mock.calls[0]?.[2] as { permissions: readonly string[] };
+        const saved = updateRole.mock.calls[0]?.[2] as {
+            permissions: readonly string[];
+            hiddenPages: readonly string[];
+        };
 
         expect(saved.permissions).toContain('recipe.publish_organisation');
-        expect(saved.permissions).not.toContain('order.view_organisation');
+        // Analytics still reads the orders, so the page is hidden and the code stays.
+        expect(saved.permissions).toContain('order.view_organisation');
+        expect(saved.hiddenPages).toEqual(['orders']);
+    });
+
+    it('opens a role with its hidden pages unticked, saying who still reads the data', async () => {
+        setParams({ role: String(ROLE_ID) });
+        const updateRole = jest.fn().mockResolvedValue(role());
+
+        await renderStubScreen(<RoleEditorScreen />, {
+            session: permissionsAdministratorSession(),
+            repositories: editorRepositories({
+                getRole: jest.fn().mockResolvedValue(
+                    role({
+                        permissions: ['order.view_organisation'],
+                        hiddenPages: ['analytics'],
+                    }),
+                ),
+                updateRole,
+            }),
+        });
+
+        await openRolePagesStep();
+        await untilVisible('kitchen-role-editor-pages-analytics-data-used-by');
+        const view = () => screen.getByTestId('kitchen-role-editor-pages-analytics-view');
+        expect(view().props.accessibilityState).toMatchObject({ checked: false });
+
+        // Ticking it shows it again, and the save says nothing is hidden.
+        await act(async () => {
+            fireEvent.press(view());
+        });
+        expect(view().props.accessibilityState).toMatchObject({ checked: true });
+        expect(screen.queryByTestId('kitchen-role-editor-pages-analytics-data-used-by')).toBeNull();
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('kitchen-role-editor-save'));
+        });
+        await waitFor(() => {
+            expect(updateRole).toHaveBeenCalled();
+        });
+        expect(updateRole.mock.calls[0]?.[2]).toMatchObject({
+            permissions: ['order.view_organisation'],
+            hiddenPages: [],
+        });
     });
 
     it('lets a standard role be edited like any other', async () => {

@@ -240,10 +240,10 @@ type GapFixFields = Pick<
 export function stockGapFixAction(
     row: GapFixFields,
     returnHref: string,
-    may: (kind: StockGapFixKind) => boolean,
+    may: (action: StockGapFixAction) => boolean,
 ): StockGapFixAction | null {
     const action = gapFix(row, returnHref);
-    return action !== null && may(action.kind) ? action : null;
+    return action !== null && may(action) ? action : null;
 }
 
 function gapFix(row: GapFixFields, returnHref: string): StockGapFixAction | null {

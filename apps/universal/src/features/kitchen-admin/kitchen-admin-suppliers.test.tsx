@@ -17,7 +17,11 @@ import {
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
-import { kitchenManagerSession, testActiveContext } from '../../testing/session-fixtures.ts';
+import {
+    kitchenManagerSession,
+    testActiveContext,
+    kitchenManagerSessionWithout,
+} from '../../testing/session-fixtures.ts';
 import type { RepositoryOverrides } from '../../testing/stub-repositories.ts';
 import { renderStubScreen } from '../../testing/stub-screen.tsx';
 import { withReturnTo } from '../../navigation/return-to.ts';
@@ -302,6 +306,18 @@ function bookOverrides(extra: RepositoryOverrides['kitchenOps'] = {}): Repositor
  * ---------------------------------------------------------------------------------------------- */
 
 describe('suppliers list', () => {
+    it('offers View and no Edit to somebody who may only read the book', async () => {
+        await renderStubScreen(<SuppliersScreen />, {
+            session: kitchenManagerSessionWithout('inventory.manage_organisation'),
+            repositories: bookOverrides(),
+        });
+        await untilVisible('kitchen-suppliers-table');
+
+        const row = supplierRowTestId(String(GULF.id));
+        expect(screen.getByTestId(`${row}-view`)).toBeTruthy();
+        expect(screen.queryByTestId(`${row}-open`)).toBeNull();
+    });
+
     it('renders each supplier with its code and who to call', async () => {
         await renderStubScreen(<SuppliersScreen />, {
             session: kitchenManagerSession(),

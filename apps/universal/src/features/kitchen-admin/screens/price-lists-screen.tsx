@@ -48,7 +48,7 @@ import {
 } from '../../../data/kitchen-admin-hooks.ts';
 import { statusLensFigures, statusLensMix, statusLensTokens } from '../catalogue/lens-status.ts';
 import type { StatusLensSource } from '../catalogue/lens-status.ts';
-import { CATALOGUE_VIEW_PERMISSION, PRICE_LIST_MANAGE_PERMISSION } from '../entity-registry.ts';
+import { PRICE_LIST_MANAGE_PERMISSION, pageRequirement } from '../entity-registry.ts';
 import {
     PRICE_LIST_STATUS_FILTERS,
     channelKey,
@@ -122,7 +122,7 @@ export function PriceListsScreen({ view }: { readonly view?: string | undefined 
     return (
         <Gate
             area="kitchen"
-            requirement={{ allOf: [CATALOGUE_VIEW_PERMISSION] }}
+            requirement={pageRequirement('price-lists')}
             testID="kitchen-price-lists"
         >
             <PriceListsList view={view} />
@@ -414,12 +414,16 @@ function PriceListsList({ view }: { readonly view?: string | undefined }) {
                     ? { note: t('kitchen:priceLists.confidentialBody') }
                     : {})}
                 fields={viewFields(viewing, t, formatter)}
-                primaryAction={{
-                    label: t('kitchen:catalogue.edit'),
-                    onPress: () => {
-                        openEditor(viewing);
-                    },
-                }}
+                {...(canManage
+                    ? {
+                          primaryAction: {
+                              label: t('kitchen:catalogue.edit'),
+                              onPress: () => {
+                                  openEditor(viewing);
+                              },
+                          },
+                      }
+                    : {})}
             />
         );
 
@@ -548,15 +552,19 @@ function PriceListsList({ view }: { readonly view?: string | undefined }) {
                                         setViewing(row);
                                     },
                                 },
-                                {
-                                    key: 'edit',
-                                    label: t('kitchen:catalogue.edit'),
-                                    icon: DATA_TABLE_ROW_ICONS.edit,
-                                    testID: `${priceListRowTestId(String(row.id))}-open`,
-                                    onSelect: () => {
-                                        openEditor(row);
-                                    },
-                                },
+                                ...(canManage
+                                    ? [
+                                          {
+                                              key: 'edit',
+                                              label: t('kitchen:catalogue.edit'),
+                                              icon: DATA_TABLE_ROW_ICONS.edit,
+                                              testID: `${priceListRowTestId(String(row.id))}-open`,
+                                              onSelect: () => {
+                                                  openEditor(row);
+                                              },
+                                          },
+                                      ]
+                                    : []),
                             ]}
                         />
 

@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/supply-orders` — what this branch is short of, and the way into ordering it.
@@ -9,7 +9,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * batch (SUP7): it carries the new orders' identifiers so the page can offer **Print them**.
  * Arriving here any other way simply has no parameter and no callout.
  */
-const SupplyOrdersScreen = lazyScreen(
+const SupplyOrdersScreen = kitchenScreen(
     'kitchen-supply-orders-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).SupplyOrdersScreen,

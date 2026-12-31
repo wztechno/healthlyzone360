@@ -1,6 +1,17 @@
 import type { Repositories } from '@healthy360/api-client';
 import type { DownloadedFile, ImportReport, ImportUpload } from '@healthy360/api-client/contracts';
-import { Button, Callout, Dialog, Icon, Inline, Menu, Stack, Tag, Text, useToast } from '@healthy360/design-system';
+import {
+    Button,
+    Callout,
+    Dialog,
+    Icon,
+    Inline,
+    Menu,
+    Stack,
+    Tag,
+    Text,
+    useToast,
+} from '@healthy360/design-system';
 import type { FileUploadRejection, MenuItem } from '@healthy360/design-system';
 import type { TFunction } from 'i18next';
 import { useState } from 'react';
@@ -70,6 +81,8 @@ export interface CatalogueTransferActionsProps {
     readonly importBlocked?: { readonly title: string; readonly body: string } | undefined;
     /** Absent → Export is drawn disabled. */
     readonly exportMenu?: ExportMenuSpec | undefined;
+    /** Opens the page where what an import left incomplete is finished. */
+    readonly onReviewIncomplete?: (() => void) | undefined;
 }
 
 /** The limit as the copy states it; `IMPORT_MAX_BYTES` is the number the drop zone checks. */
@@ -82,6 +95,7 @@ export function CatalogueTransferActions({
     importGuide,
     importBlocked,
     exportMenu,
+    onReviewIncomplete,
 }: CatalogueTransferActionsProps) {
     const { t } = useTranslation();
 
@@ -96,7 +110,12 @@ export function CatalogueTransferActions({
                     accessibilityLabel={t('kitchen:list.importUnavailable')}
                 />
             ) : (
-                <ImportControl testID={testID} guide={importGuide} blocked={importBlocked} />
+                <ImportControl
+                    testID={testID}
+                    guide={importGuide}
+                    blocked={importBlocked}
+                    onReviewIncomplete={onReviewIncomplete}
+                />
             )}
             {exportMenu === undefined ? (
                 <DisabledExport testID={testID} />
@@ -241,10 +260,12 @@ function ImportControl({
     testID,
     guide,
     blocked,
+    onReviewIncomplete,
 }: {
     readonly testID: string;
     readonly guide: ImportGuide;
     readonly blocked: CatalogueTransferActionsProps['importBlocked'];
+    readonly onReviewIncomplete: CatalogueTransferActionsProps['onReviewIncomplete'];
 }) {
     const { t } = useTranslation();
     const toast = useToast();
@@ -284,11 +305,24 @@ function ImportControl({
 
     const actions =
         report !== undefined ? (
-            <Button
-                testID={`${testID}-import-done`}
-                label={t('kitchen:transfer.import.done')}
-                onPress={close}
-            />
+            <>
+                {(report.incomplete ?? 0) > 0 && onReviewIncomplete !== undefined ? (
+                    <Button
+                        testID={`${testID}-import-review`}
+                        variant="secondary"
+                        label={t('kitchen:transfer.import.review')}
+                        onPress={() => {
+                            close();
+                            onReviewIncomplete();
+                        }}
+                    />
+                ) : null}
+                <Button
+                    testID={`${testID}-import-done`}
+                    label={t('kitchen:transfer.import.done')}
+                    onPress={close}
+                />
+            </>
         ) : (
             <>
                 <Button
@@ -464,6 +498,10 @@ function ImportResult({
         (row) => row.outcome === 'skipped' || row.outcome === 'failed',
     );
     const listed = issues.slice(0, MAX_LISTED_ROWS);
+    const noted = report.rows.filter((row) => (row.notes?.length ?? 0) > 0);
+    const listedNoted = noted.slice(0, MAX_LISTED_ROWS);
+    const incomplete = report.incomplete ?? 0;
+    const aiQueued = report.aiQueued ?? 0;
 
     return (
         <Stack space="md" testID={testID}>
@@ -480,6 +518,24 @@ function ImportResult({
                     </Stack>
                 ))}
             </Inline>
+            {incomplete === 0 && aiQueued === 0 ? null : (
+                <Callout
+                    testID={`${testID}-incomplete`}
+                    tone={incomplete === 0 ? 'info' : 'warning'}
+                    title={
+                        incomplete === 0
+                            ? t('kitchen:transfer.result.aiQueued', { count: aiQueued })
+                            : t('kitchen:transfer.result.incomplete', { count: incomplete })
+                    }
+                    body={
+                        incomplete === 0
+                            ? undefined
+                            : aiQueued === 0
+                              ? t('kitchen:transfer.result.incompleteByHand')
+                              : t('kitchen:transfer.result.incompleteAi')
+                    }
+                />
+            )}
             {report.ignoredColumns.length === 0 ? null : (
                 <Text testID={`${testID}-ignored`} tone="secondary">
                     {t('kitchen:transfer.result.ignoredColumns', {
@@ -512,6 +568,43 @@ function ImportResult({
                             {t('kitchen:transfer.result.truncated', {
                                 shown: listed.length,
                                 total: issues.length,
+                            })}
+                        </Text>
+                    ) : null}
+                </Stack>
+            )}
+            {noted.length === 0 ? null : (
+                <Stack space="xs" testID={`${testID}-notes`}>
+                    <Text variant="bodyStrong">{t('kitchen:transfer.result.notesHeading')}</Text>
+                    {listedNoted.map((row) => (
+                        <Text
+                            key={`${String(row.row)}-notes`}
+                            testID={`${testID}-note-${String(row.row)}`}
+                            tone="secondary"
+                        >
+                            {[
+                                t('kitchen:transfer.result.row', { row: row.row }),
+                                row.reference,
+                                (row.notes ?? [])
+                                    .map((note) =>
+                                        note.detail === null
+                                            ? t(`kitchen:transfer.note.${note.code}`)
+                                            : t('kitchen:transfer.result.noteDetail', {
+                                                  note: t(`kitchen:transfer.note.${note.code}`),
+                                                  detail: note.detail,
+                                              }),
+                                    )
+                                    .join(t('kitchen:common.listSeparator')),
+                            ]
+                                .filter((part) => part !== null && part !== '')
+                                .join(' · ')}
+                        </Text>
+                    ))}
+                    {noted.length > listedNoted.length ? (
+                        <Text variant="caption" tone="secondary">
+                            {t('kitchen:transfer.result.truncated', {
+                                shown: listedNoted.length,
+                                total: noted.length,
                             })}
                         </Text>
                     ) : null}

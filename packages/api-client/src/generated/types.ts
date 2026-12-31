@@ -156,6 +156,17 @@ export type ActiveContext = null | {
      */
     permissions: Array<string>;
     /**
+     * Each role held today, with what it grants and the kitchen pages it
+     * hides. Empty while none of them hides one. A page stays shown while
+     * one role both grants its permission and does not hide it. Display
+     * only: `permissions` is what the server enforces.
+     *
+     */
+    role_pages?: Array<{
+        permissions: Array<string>;
+        hidden_pages: Array<string>;
+    }>;
+    /**
      * Feature codes the organisation is currently entitled to.
      */
     entitlements: Array<string>;
@@ -422,6 +433,30 @@ export type AdminIngredient = {
         suggestion: {
             [key: string]: unknown;
         } | null;
+    } | null;
+    /**
+     * Set while an imported row owes an allergen answer; `suggestion` is
+     * the assistant's read, which counts for nothing until confirmed.
+     * An empty `allergens` suggests that it carries none.
+     *
+     */
+    pending_allergens?: {
+        suggestion: {
+            allergens: Array<{
+                allergen_code: string;
+                containment: 'contains' | 'may_contain';
+            }>;
+            reason: string | null;
+        } | null;
+    } | null;
+    /**
+     * The assistant's run over an imported row, and the fields it filled
+     * that nobody has edited since. Null when it was never asked.
+     *
+     */
+    ai_fill?: {
+        status: 'queued' | 'done' | 'failed';
+        fields: Array<'name_ar' | 'category' | 'grams_per_unit' | 'diets'>;
     } | null;
     allergen_review_required?: boolean;
     allergen_review_token?: string;
@@ -5221,6 +5256,21 @@ export type SpreadsheetImportRow = {
      * Why a row was skipped or failed, translated. Null on a write.
      */
     message: string | null;
+    /**
+     * What to know about a row that did land: a field still missing, or
+     * a change worth a second look. Empty on every import but the
+     * ingredients one.
+     *
+     */
+    notes: Array<{
+        code: 'missing_nutrition' | 'missing_allergens' | 'missing_category' | 'missing_name_ar' | 'missing_price' | 'missing_grams_per_unit' | 'food_columns_ignored' | 'copied_from_library' | 'allergens_changed' | 'allergens_kept' | 'diets_changed';
+        /**
+         * The part a code cannot say: the blank figures, the library
+         * reference, `milk → milk, sesame`.
+         *
+         */
+        detail: string | null;
+    }>;
 };
 
 /**
@@ -5237,6 +5287,14 @@ export type SpreadsheetImportResult = {
     unchanged: number;
     skipped: number;
     failed: number;
+    /**
+     * Created ingredients still owing nutrition or allergens.
+     */
+    incomplete: number;
+    /**
+     * Created ingredients the assistant is completing.
+     */
+    ai_queued: number;
     /**
      * Header cells the importer did not recognise, verbatim.
      */
@@ -7367,6 +7425,13 @@ export type ProcurementReference = {
     currencies: Array<CurrencyOption>;
     default_currency_code: string | null;
     measurement_units: Array<MeasurementUnitOption>;
+    /**
+     * The kitchen's TVA rate, a decimal string such as `"11.00"`: what a
+     * receipt posted now would be taxed at. The rate alone, so a reader of
+     * the receiving form sees none of the other service settings.
+     *
+     */
+    tva_rate_percent: string | null;
 };
 
 export type ProcurementReferenceEnvelope = {
@@ -14931,6 +14996,14 @@ export type OrganisationRoleSummary = {
 
 export type OrganisationRole = OrganisationRoleSummary & {
     /**
+     * Kitchen pages this role does not show although its permissions
+     * would open them, by the client's page key. Display only: it never
+     * grants, and the data behind a hidden page stays readable through
+     * the permissions the role holds.
+     *
+     */
+    hidden_pages: Array<string>;
+    /**
      * Every code this role grants, in catalogue order rather than the
      * order they were submitted — so two saves that changed nothing
      * produce the same list.
@@ -14980,6 +15053,13 @@ export type WriteOrganisationRoleRequest = {
      *
      */
     permissions: Array<string>;
+    /**
+     * The kitchen pages this role should not show. A replacement, like
+     * `permissions`; absent leaves an existing role's as they are, and a new
+     * role's empty. `roles` is refused.
+     *
+     */
+    hidden_pages?: Array<string>;
 };
 
 export type TeamMemberRole = {
@@ -18673,6 +18753,10 @@ export type ListIngredientsData = {
          * Keep only the ingredients that fit this diet.
          */
         diet?: IngredientDietCode;
+        /**
+         * Keep only the ingredients still owing nutrition or allergens.
+         */
+        incomplete?: '1';
     };
     url: '/catalogue/ingredients';
 };
@@ -18782,6 +18866,147 @@ export type CreateIngredientResponses = {
 };
 
 export type CreateIngredientResponse = CreateIngredientResponses[keyof CreateIngredientResponses];
+
+export type FillIngredientGapsData = {
+    body?: never;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/catalogue/ingredients/fill-gaps';
+};
+
+export type FillIngredientGapsErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The change conflicts with the current state. On a lock-versioned
+     * write this is a lost race, and `details.current_lock_version` is the
+     * value to reload against, so a client can offer "reload" or "keep
+     * mine" without a second round trip.
+     *
+     */
+    409: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type FillIngredientGapsError = FillIngredientGapsErrors[keyof FillIngredientGapsErrors];
+
+export type FillIngredientGapsResponses = {
+    /**
+     * How many were queued.
+     */
+    200: {
+        data: {
+            queued: number;
+        };
+        meta: Meta;
+    };
+};
+
+export type FillIngredientGapsResponse = FillIngredientGapsResponses[keyof FillIngredientGapsResponses];
+
+export type ConfirmIngredientSuggestionsData = {
+    body: {
+        ingredients: Array<{
+            id: Uuid;
+            lock_version: number;
+        }>;
+    };
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/catalogue/ingredients/confirm-suggestions';
+};
+
+export type ConfirmIngredientSuggestionsErrors = {
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The change conflicts with the current state. On a lock-versioned
+     * write this is a lost race, and `details.current_lock_version` is the
+     * value to reload against, so a client can offer "reload" or "keep
+     * mine" without a second round trip.
+     *
+     */
+    409: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type ConfirmIngredientSuggestionsError = ConfirmIngredientSuggestionsErrors[keyof ConfirmIngredientSuggestionsErrors];
+
+export type ConfirmIngredientSuggestionsResponses = {
+    /**
+     * What happened to each.
+     */
+    200: {
+        data: {
+            results: Array<{
+                id: Uuid;
+                outcome: 'confirmed' | 'changed' | 'failed';
+                message: string | null;
+            }>;
+        };
+        meta: Meta;
+    };
+};
+
+export type ConfirmIngredientSuggestionsResponse = ConfirmIngredientSuggestionsResponses[keyof ConfirmIngredientSuggestionsResponses];
 
 export type ImportIngredientsData = {
     body: SpreadsheetImportRequest;
@@ -18896,6 +19121,10 @@ export type ExportIngredientsData = {
          * Keep only the ingredients that fit this diet.
          */
         diet?: IngredientDietCode;
+        /**
+         * Keep only the ingredients still owing nutrition or allergens.
+         */
+        incomplete?: '1';
     };
     url: '/catalogue/ingredients/export';
 };
@@ -41954,7 +42183,7 @@ export type ListDriverJobsResponses = {
         data: {
             jobs: Array<DriverJob>;
             /**
-             * Unassigned `pending` runs anybody here may claim, once the kitchen has marked the food ready.
+             * Unassigned `pending` runs the caller may claim, once the kitchen has marked the food ready. Always empty without `delivery.take_unassigned_organisation`.
              */
             available: Array<DriverJob>;
         };
@@ -41963,6 +42192,72 @@ export type ListDriverJobsResponses = {
 };
 
 export type ListDriverJobsResponse = ListDriverJobsResponses[keyof ListDriverJobsResponses];
+
+export type CountDriverJobsData = {
+    body?: never;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/driver/jobs/count';
+};
+
+export type CountDriverJobsErrors = {
+    /**
+     * A context the endpoint needs was not supplied —
+     * `context.organisation_required` for a missing `X-Organisation-Id`, and
+     * `context.branch_required` for a missing `X-Branch-Id` on the
+     * branch-scoped operations. Distinct from
+     * `context.branch_out_of_scope` (403): the caller has not asked for a
+     * branch they may not have, they have not asked for one at all.
+     *
+     */
+    400: ErrorEnvelope;
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type CountDriverJobsError = CountDriverJobsErrors[keyof CountDriverJobsErrors];
+
+export type CountDriverJobsResponses = {
+    /**
+     * The count.
+     */
+    200: {
+        data: {
+            assigned: number;
+        };
+        meta: Meta;
+    };
+};
+
+export type CountDriverJobsResponse = CountDriverJobsResponses[keyof CountDriverJobsResponses];
 
 export type ClaimDriverJobData = {
     body?: never;

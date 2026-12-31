@@ -118,6 +118,11 @@ export interface OrganisationRoleSummary {
 export interface OrganisationRole extends OrganisationRoleSummary {
     /** Catalogue order, not submission order, so two saves that changed nothing produce the same list. */
     readonly permissions: readonly string[];
+    /**
+     * Kitchen pages this role does not show, by page key. A choice about screens: it never grants
+     * anything, and the data behind a hidden page stays readable through `permissions`.
+     */
+    readonly hiddenPages: readonly string[];
     /** Who last changed what this role reaches. `createdBy` cannot answer that. */
     readonly updatedByName: string | null;
 }
@@ -134,6 +139,7 @@ export interface CreateRoleRequest {
     readonly descriptionEn: string | null;
     readonly descriptionAr: string | null;
     readonly permissions: readonly string[];
+    readonly hiddenPages: readonly string[];
 }
 
 /**
@@ -147,6 +153,7 @@ export interface UpdateRoleRequest {
     readonly descriptionEn: string | null;
     readonly descriptionAr: string | null;
     readonly permissions: readonly string[];
+    readonly hiddenPages: readonly string[];
     readonly lockVersion: number;
 }
 

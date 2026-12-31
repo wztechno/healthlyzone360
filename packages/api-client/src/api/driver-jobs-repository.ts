@@ -57,6 +57,14 @@ export function createApiDriverJobsRepository(transport: Transport): DriverJobsR
             };
         },
 
+        async countAssignedJobs(): Promise<number> {
+            const { assigned } = await transport.request<{ readonly assigned: number }>({
+                method: 'GET',
+                path: '/driver/jobs/count',
+            });
+            return assigned;
+        },
+
         async claimJob(jobId: string): Promise<void> {
             await transport.request({
                 method: 'POST',

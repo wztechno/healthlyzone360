@@ -169,6 +169,10 @@ export const zActiveContext = z.object({
     branch: zBranch.nullable(),
     membership_id: zUuid,
     permissions: z.array(z.string()),
+    role_pages: z.array(z.object({
+        permissions: z.array(z.string()),
+        hidden_pages: z.array(z.string())
+    })).optional(),
     entitlements: z.array(z.string())
 }).nullable();
 
@@ -556,6 +560,28 @@ export const zAdminIngredient = z.object({
     nutrition_source: z.record(z.string(), z.unknown()).nullish(),
     pending_nutrition: z.object({
         suggestion: z.record(z.string(), z.unknown()).nullable()
+    }).nullish(),
+    pending_allergens: z.object({
+        suggestion: z.object({
+            allergens: z.array(z.object({
+                allergen_code: z.string(),
+                containment: z.enum(['contains', 'may_contain'])
+            })),
+            reason: z.string().nullable()
+        }).nullable()
+    }).nullish(),
+    ai_fill: z.object({
+        status: z.enum([
+            'queued',
+            'done',
+            'failed'
+        ]),
+        fields: z.array(z.enum([
+            'name_ar',
+            'category',
+            'grams_per_unit',
+            'diets'
+        ]))
     }).nullish(),
     allergen_review_required: z.boolean().optional(),
     allergen_review_token: z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -3342,7 +3368,23 @@ export const zSpreadsheetImportRow = z.object({
         'failed'
     ]),
     reference: z.string().nullable(),
-    message: z.string().nullable()
+    message: z.string().nullable(),
+    notes: z.array(z.object({
+        code: z.enum([
+            'missing_nutrition',
+            'missing_allergens',
+            'missing_category',
+            'missing_name_ar',
+            'missing_price',
+            'missing_grams_per_unit',
+            'food_columns_ignored',
+            'copied_from_library',
+            'allergens_changed',
+            'allergens_kept',
+            'diets_changed'
+        ]),
+        detail: z.string().nullable()
+    }))
 });
 
 /**
@@ -3359,6 +3401,8 @@ export const zSpreadsheetImportResult = z.object({
     unchanged: z.int().gte(0),
     skipped: z.int().gte(0),
     failed: z.int().gte(0),
+    incomplete: z.int().gte(0),
+    ai_queued: z.int().gte(0),
     ignored_columns: z.array(z.string()),
     rows: z.array(zSpreadsheetImportRow)
 });
@@ -4859,7 +4903,8 @@ export const zMeasurementUnitOption = z.object({
 export const zProcurementReference = z.object({
     currencies: z.array(zCurrencyOption),
     default_currency_code: z.string().length(3).nullable(),
-    measurement_units: z.array(zMeasurementUnitOption)
+    measurement_units: z.array(zMeasurementUnitOption),
+    tva_rate_percent: z.string().nullable()
 });
 
 export const zProcurementReferenceEnvelope = z.object({
@@ -9769,6 +9814,7 @@ export const zOrganisationRoleSummary = z.object({
 });
 
 export const zOrganisationRole = zOrganisationRoleSummary.and(z.object({
+    hidden_pages: z.array(z.string()),
     permissions: z.array(z.string()),
     updated_by_name: z.string().nullable()
 }));
@@ -9788,7 +9834,8 @@ export const zWriteOrganisationRoleRequest = z.object({
     name_ar: z.string().max(120),
     description_en: z.string().max(500).nullish(),
     description_ar: z.string().max(500).nullish(),
-    permissions: z.array(z.string())
+    permissions: z.array(z.string()),
+    hidden_pages: z.array(z.string().max(64).regex(/^[A-Za-z][A-Za-z0-9-]*$/)).max(200).optional()
 });
 
 export const zTeamMemberRole = z.object({
@@ -12245,7 +12292,8 @@ export const zListIngredientsQuery = z.object({
     category: zUuid.optional(),
     exclude_category: zUuid.optional(),
     reference_series: z.enum(['ING-', 'PKG-']).optional(),
-    diet: zIngredientDietCode.optional()
+    diet: zIngredientDietCode.optional(),
+    incomplete: z.enum(['1']).optional()
 });
 
 /**
@@ -12267,6 +12315,51 @@ export const zCreateIngredientHeaders = z.object({
  * The ingredient was created.
  */
 export const zCreateIngredientResponse = zIngredientEnvelope;
+
+export const zFillIngredientGapsHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+/**
+ * How many were queued.
+ */
+export const zFillIngredientGapsResponse = z.object({
+    data: z.object({
+        queued: z.int().gte(0)
+    }),
+    meta: zMeta
+});
+
+export const zConfirmIngredientSuggestionsBody = z.object({
+    ingredients: z.array(z.object({
+        id: zUuid,
+        lock_version: z.int().gte(0)
+    })).min(1).max(50)
+});
+
+export const zConfirmIngredientSuggestionsHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+/**
+ * What happened to each.
+ */
+export const zConfirmIngredientSuggestionsResponse = z.object({
+    data: z.object({
+        results: z.array(z.object({
+            id: zUuid,
+            outcome: z.enum([
+                'confirmed',
+                'changed',
+                'failed'
+            ]),
+            message: z.string().nullable()
+        }))
+    }),
+    meta: zMeta
+});
 
 export const zImportIngredientsBody = zSpreadsheetImportRequest;
 
@@ -12293,7 +12386,8 @@ export const zExportIngredientsQuery = z.object({
     category: zUuid.optional(),
     exclude_category: zUuid.optional(),
     reference_series: z.enum(['ING-', 'PKG-']).optional(),
-    diet: zIngredientDietCode.optional()
+    diet: zIngredientDietCode.optional(),
+    incomplete: z.enum(['1']).optional()
 });
 
 /**
@@ -17582,6 +17676,21 @@ export const zListDriverJobsResponse = z.object({
     data: z.object({
         jobs: z.array(zDriverJob),
         available: z.array(zDriverJob)
+    }),
+    meta: zMeta
+});
+
+export const zCountDriverJobsHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+/**
+ * The count.
+ */
+export const zCountDriverJobsResponse = z.object({
+    data: z.object({
+        assigned: z.int().gte(0)
     }),
     meta: zMeta
 });

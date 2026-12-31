@@ -125,6 +125,7 @@ function role(): OrganisationRole {
     return {
         ...roleSummary(),
         permissions: ['order.manage_organisation', 'order.view_organisation'],
+        hiddenPages: [],
         updatedByName: 'Layla Haddad',
     };
 }

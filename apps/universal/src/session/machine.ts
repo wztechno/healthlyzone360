@@ -100,6 +100,7 @@ export function buildAccessState({ mode, phase, me }: BuildAccessStateInput): Ac
                   membershipId: membership.id,
                   membershipStatus: membership.status,
                   requiresBranchSelection: membershipRequiresBranchSelection(membership),
+                  type: membership.organisation.type,
               };
 
     const branch: AccessBranch | undefined =
@@ -116,6 +117,14 @@ export function buildAccessState({ mode, phase, me }: BuildAccessStateInput): Ac
         branch,
         hasActiveMembership: selectableMemberships(me?.memberships ?? []).length > 0,
         permissions: new Set(context?.permissions ?? []),
+        ...(context?.rolePages === undefined || context.rolePages.length === 0
+            ? {}
+            : {
+                  rolePages: context.rolePages.map((role) => ({
+                      permissions: new Set(role.permissions),
+                      hiddenPages: new Set(role.hiddenPages),
+                  })),
+              }),
         entitlements: new Set(context?.entitlements ?? []),
     };
 }
@@ -126,7 +135,7 @@ export function selectableMemberships(memberships: readonly Membership[]): reado
 }
 
 /** `organisation_types.code` of a company that buys meals for its people at wholesale. */
-const BUSINESS_CUSTOMER_TYPE = 'corporate_customer';
+export const BUSINESS_CUSTOMER_TYPE = 'corporate_customer';
 
 /**
  * True when the person buys for a business: an active membership of a corporate customer.

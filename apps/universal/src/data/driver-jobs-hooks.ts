@@ -68,6 +68,25 @@ export function useDriverJobsQuery(
 }
 
 /**
+ * How many live runs the caller holds, for a colleague who is not a driver: the workspace page
+ * offers them Deliveries while there is one. The count and not the sheet, whose rows are customers'
+ * names, doors and allergens.
+ */
+export function useAssignedDeliveryCountQuery(enabled = true): UseQueryResult<number> {
+    const { repositories } = useRepositoryContext();
+
+    return useQuery({
+        queryKey: queryKeys.driverJobs.count(),
+        enabled: enabled && repositories !== null,
+        refetchInterval: 60_000,
+        queryFn: () => {
+            if (repositories === null) throw new Error('Repositories are not ready.');
+            return repositories.driverJobs.countAssignedJobs();
+        },
+    });
+}
+
+/**
  * Take a run from the unassigned pool, then re-read the sheet — on failure too, because the usual
  * failure is `resource.conflict` (somebody else took it) and the run should leave the pool either way.
  */

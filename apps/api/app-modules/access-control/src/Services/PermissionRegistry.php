@@ -202,6 +202,14 @@ final class PermissionRegistry
             // is open.
             'delivery_zone.manage_organisation' => ['domain' => 'delivery_zone', 'description' => 'Manage delivery zones, the areas they serve and the delivery windows of the organisation'],
 
+            // Role clean-up, 31 Dec 2026. The run sheet stays codeless: a driver's
+            // own runs are theirs by ownership. The unassigned pool beside it is
+            // not anybody's yet, and each row is a customer's name, number, door,
+            // allergens and what they owe, which every member of a kitchen used to
+            // read. This code opens the pool and takes a run from it, so a kitchen
+            // decides in the role editor who may.
+            'delivery.take_unassigned_organisation' => ['domain' => 'delivery', 'description' => 'See deliveries nobody has been given yet, and take one'],
+
             // C1. A fifth domain, and a genuine pair rather than the single
             // code the delivery map got, because reading orders and acting on
             // them are different authorities held by different people. Anyone
@@ -1156,10 +1164,10 @@ final class PermissionRegistry
 
             // ── Own drivers (P1 Wave A) ──────────────────────────────────
             //
-            // A name on the rota and nothing more. The driver's run sheet narrows
-            // by `driver_user_id`, so holding a run is what opens it and this role
-            // grants no order code at all. Anybody active can still be handed a
-            // delivery: the role says what the job is, not who may take a run.
+            // The driver's run sheet narrows by `driver_user_id`, so holding a run is
+            // what opens it and this role grants no order code at all. Its one code
+            // of its own is the unassigned pool. Anybody active can still be handed
+            // a delivery.
             'kitchen_driver' => [
                 'name_en' => 'Driver',
                 'name_ar' => 'السائق',
@@ -1167,6 +1175,7 @@ final class PermissionRegistry
                 'description_ar' => 'يوصل الطلبات المسندة إليه ويسجّل النتيجة. ولا يرى شيئاً آخر.',
                 'permissions' => array_merge([
                     'organisation.view_current',
+                    'delivery.take_unassigned_organisation',
                 ], $ownScope),
             ],
         ];

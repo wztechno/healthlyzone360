@@ -1,7 +1,7 @@
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /** `/kitchen/production-desk` — the batches this kitchen still has to move, with their edges. */
-const ProductionDeskScreen = lazyScreen(
+const ProductionDeskScreen = kitchenScreen(
     'kitchen-production-desk-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).ProductionDeskScreen,

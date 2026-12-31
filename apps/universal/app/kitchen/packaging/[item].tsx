@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/packaging/{item}` — the packaging record editor.
@@ -11,7 +11,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * step. The identifier is validated in the screen, so a hand-typed link produces the designed
  * not-found state rather than a repository failure.
  */
-const PackagingEditScreen = lazyScreen(
+const PackagingEditScreen = kitchenScreen(
     'kitchen-ingredient-editor-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts')).PackagingEditScreen,

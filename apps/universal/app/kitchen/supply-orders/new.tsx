@@ -1,4 +1,4 @@
-import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
+import { kitchenScreen } from '../../../src/features/kitchen-admin/kitchen-screen.tsx';
 
 /**
  * `/kitchen/supply-orders/new` — the builder.
@@ -9,7 +9,7 @@ import { lazyScreen } from '../../../src/shell/lazy-screen.tsx';
  * is a task somebody works through, and a task that shares a URL with a dashboard cannot be linked
  * to, refreshed or abandoned cleanly.
  */
-const SupplyOrderBuilderScreen = lazyScreen(
+const SupplyOrderBuilderScreen = kitchenScreen(
     'kitchen-supply-order-builder-loading',
     async () =>
         (await import('../../../src/features/kitchen-admin/screens/index.ts'))

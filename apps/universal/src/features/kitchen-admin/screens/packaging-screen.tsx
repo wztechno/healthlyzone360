@@ -195,14 +195,18 @@ function PackagingList({ view }: { readonly view?: string | undefined }) {
                 onBack={list.closeView}
                 // Deciding to edit after looking is one control, not a back and a hunt back down
                 // the table for the row.
-                primaryAction={{
-                    label: t('kitchen:catalogue.edit'),
-                    testID: 'kitchen-packaging-view-edit',
-                    // The page stays open underneath: the editor's way back is this view.
-                    onPress: () => {
-                        list.openEditor(String(viewing.id));
-                    },
-                }}
+                {...(canManage
+                    ? {
+                          primaryAction: {
+                              label: t('kitchen:catalogue.edit'),
+                              testID: 'kitchen-packaging-view-edit',
+                              // The page stays open underneath: the editor's way back is this view.
+                              onPress: () => {
+                                  list.openEditor(String(viewing.id));
+                              },
+                          },
+                      }
+                    : {})}
             />
         );
 
@@ -315,15 +319,19 @@ function PackagingList({ view }: { readonly view?: string | undefined }) {
                             // Edit opens `/kitchen/packaging/{item}` — the ingredient form, which
                             // can edit these rows because they are ingredients, wearing this
                             // family's series, category and back-link.
-                            {
-                                key: 'edit',
-                                label: t('kitchen:catalogue.edit'),
-                                icon: DATA_TABLE_ROW_ICONS.edit,
-                                testID: `${packagingRowTestId(row.id)}-open`,
-                                onSelect: () => {
-                                    list.openEditor(String(row.id));
-                                },
-                            },
+                            ...(canManage
+                                ? [
+                                      {
+                                          key: 'edit',
+                                          label: t('kitchen:catalogue.edit'),
+                                          icon: DATA_TABLE_ROW_ICONS.edit,
+                                          testID: `${packagingRowTestId(row.id)}-open`,
+                                          onSelect: () => {
+                                              list.openEditor(String(row.id));
+                                          },
+                                      },
+                                  ]
+                                : []),
                             /*
                              * Archive is *drawn* for anyone who may manage the catalogue and
                              * *enabled* only where the server would accept it — the ingredient

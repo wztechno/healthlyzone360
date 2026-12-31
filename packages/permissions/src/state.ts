@@ -17,6 +17,17 @@ export interface AccessOrganisation {
     readonly membershipStatus: MembershipStatus;
     /** True when this membership is branch-scoped and therefore requires a branch selection. */
     readonly requiresBranchSelection: boolean;
+    /**
+     * What kind of organisation this is (`kitchen`, `corporate_customer`), as the server names it.
+     * It decides which workspaces are *offered*, never what a person may do in one.
+     */
+    readonly type?: string | undefined;
+}
+
+/** One role as the page switch reads it. See {@link AccessState.rolePages}. */
+export interface AccessRolePages {
+    readonly permissions: ReadonlySet<string>;
+    readonly hiddenPages: ReadonlySet<string>;
 }
 
 export interface AccessBranch {
@@ -50,6 +61,12 @@ export interface AccessState {
     readonly hasActiveMembership: boolean;
     /** Effective permission keys for (user × organisation × branch), e.g. `organisation.view_current`. */
     readonly permissions: ReadonlySet<string>;
+    /**
+     * Each role held, with the kitchen pages it hides. Absent while no role hides one. It takes
+     * pages off the screen and decides nothing about access: every check in this package reads
+     * `permissions`.
+     */
+    readonly rolePages?: readonly AccessRolePages[] | undefined;
     /** Effective feature entitlement keys, e.g. `feature.multi_branch` (see `FEATURE_CODES`). */
     readonly entitlements: ReadonlySet<string>;
 }

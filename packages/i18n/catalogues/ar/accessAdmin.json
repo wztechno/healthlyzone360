@@ -171,7 +171,8 @@
             "view": "عرض",
             "manage": "تعديل"
         },
-        "alsoOpens": "يفتح أيضًا: {{pages}}",
+        "sharesEditWith": "التعديل مشترك مع: {{pages}}",
+        "dataUsedBy": "الصفحة مخفية. بياناتها ما زالت تُستخدم في: {{pages}}",
         "unmappedHeading": "ممنوحة، ولا تظهر في أي صفحة",
         "unmappedHint": "تبقى كما هي تمامًا عند الحفظ من هذا التبويب. افتح «متقدّم» لتغييرها.",
         "unmappedCount_zero": "لا صلاحيات",
@@ -303,6 +304,9 @@
         },
         "customer.create_on_behalf_organisation": {
             "name": "فتح حساب عميل"
+        },
+        "delivery.take_unassigned_organisation": {
+            "name": "الاطلاع على التوصيلات غير المسندة وأخذها"
         },
         "delivery_zone.manage_organisation": {
             "name": "إدارة مناطق التوصيل ومواعيده"

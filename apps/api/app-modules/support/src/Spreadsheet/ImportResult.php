@@ -17,20 +17,45 @@ final class ImportResult
     /** @var array{created: int, updated: int, unchanged: int, skipped: int, failed: int} */
     private array $counts = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'failed' => 0];
 
-    /** @var list<array{row: int, outcome: 'created'|'updated'|'skipped'|'failed', reference: string|null, message: string|null}> */
+    /** @var list<array{row: int, outcome: 'created'|'updated'|'skipped'|'failed', reference: string|null, message: string|null, notes: list<array{code: string, detail: string|null}>}> */
     private array $rows = [];
 
     /** @var list<string> */
     private array $ignoredColumns = [];
 
-    public function created(int $row, ?string $reference): void
+    private int $incomplete = 0;
+
+    private int $aiQueued = 0;
+
+    /**
+     * `$notes` is what the person should know about a row that did land — a field still missing, a
+     * change worth a second look — as codes the client words, never as a sentence.
+     *
+     * @param  list<array{code: string, detail: string|null}>  $notes
+     */
+    public function created(int $row, ?string $reference, array $notes = []): void
     {
-        $this->record($row, 'created', $reference, null);
+        $this->record($row, 'created', $reference, null, $notes);
     }
 
-    public function updated(int $row, ?string $reference): void
+    /**
+     * @param  list<array{code: string, detail: string|null}>  $notes
+     */
+    public function updated(int $row, ?string $reference, array $notes = []): void
     {
-        $this->record($row, 'updated', $reference, null);
+        $this->record($row, 'updated', $reference, null, $notes);
+    }
+
+    /** One more record that landed still owing something it cannot be used without. */
+    public function incomplete(): void
+    {
+        $this->incomplete++;
+    }
+
+    /** How many records the assistant was asked to complete. */
+    public function aiQueued(int $count): void
+    {
+        $this->aiQueued = $count;
     }
 
     public function unchanged(): void
@@ -65,12 +90,14 @@ final class ImportResult
     }
 
     /**
-     * @return array{created: int, updated: int, unchanged: int, skipped: int, failed: int, ignored_columns: list<string>, rows: list<array{row: int, outcome: 'created'|'updated'|'skipped'|'failed', reference: string|null, message: string|null}>}
+     * @return array{created: int, updated: int, unchanged: int, skipped: int, failed: int, incomplete: int, ai_queued: int, ignored_columns: list<string>, rows: list<array{row: int, outcome: 'created'|'updated'|'skipped'|'failed', reference: string|null, message: string|null, notes: list<array{code: string, detail: string|null}>}>}
      */
     public function toArray(): array
     {
         return [
             ...$this->counts,
+            'incomplete' => $this->incomplete,
+            'ai_queued' => $this->aiQueued,
             'ignored_columns' => $this->ignoredColumns,
             'rows' => $this->rows,
         ];
@@ -78,10 +105,11 @@ final class ImportResult
 
     /**
      * @param  'created'|'updated'|'skipped'|'failed'  $outcome
+     * @param  list<array{code: string, detail: string|null}>  $notes
      */
-    private function record(int $row, string $outcome, ?string $reference, ?string $message): void
+    private function record(int $row, string $outcome, ?string $reference, ?string $message, array $notes = []): void
     {
         $this->counts[$outcome]++;
-        $this->rows[] = ['row' => $row, 'outcome' => $outcome, 'reference' => $reference, 'message' => $message];
+        $this->rows[] = ['row' => $row, 'outcome' => $outcome, 'reference' => $reference, 'message' => $message, 'notes' => $notes];
     }
 }

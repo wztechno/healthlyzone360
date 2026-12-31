@@ -57,18 +57,12 @@ import {
 } from '../consumption-exceptions/stock-gap-fix.ts';
 import type {
     StockGapFixAction,
-    StockGapFixKind,
     StockGapStatus,
     StockGapsRouteParams,
     StockGapsView,
 } from '../consumption-exceptions/stock-gap-fix.ts';
-import {
-    CATALOGUE_VIEW_PERMISSION,
-    INVENTORY_MANAGE_PERMISSION,
-    INVENTORY_VIEW_PERMISSION,
-    PRODUCTION_VIEW_PERMISSION,
-    RECIPE_VIEW_PERMISSION,
-} from '../entity-registry.ts';
+import { INVENTORY_MANAGE_PERMISSION, INVENTORY_VIEW_PERMISSION } from '../entity-registry.ts';
+import { useCanOpen } from '../kitchen-page-guard.tsx';
 import { useListPage } from '../use-list-page.ts';
 import { RecordViewPage } from '../catalogue/record-view-page.tsx';
 import { todayIso } from '../../commerce/dates.ts';
@@ -162,9 +156,7 @@ function ConsumptionExceptions(params: ConsumptionExceptionsScreenProps) {
     const router = useRouter();
     const state = useAccessState();
     const canManage = can(state, INVENTORY_MANAGE_PERMISSION);
-    const canViewRecipes = can(state, RECIPE_VIEW_PERMISSION);
-    const canViewCatalogue = can(state, CATALOGUE_VIEW_PERMISSION);
-    const canViewProduction = can(state, PRODUCTION_VIEW_PERMISSION);
+    const canOpen = useCanOpen();
     // The search narrows the page in hand, and is remembered with the list while the reader is
     // away fixing a gap. Status, date, page and the open gap are the URL's.
     const [query, setQuery] = useRememberedQuery(useListMemory('kitchen.stock-gaps'));
@@ -272,20 +264,9 @@ function ConsumptionExceptions(params: ConsumptionExceptionsScreenProps) {
         closeRecord();
     };
 
-    /** Who may open each page a gap is fixed on — the page's own gate, asked before it is offered. */
-    const mayOpen = (kind: StockGapFixKind): boolean => {
-        switch (kind) {
-            case 'recipe':
-                return canViewRecipes;
-            case 'stock':
-                return canManage;
-            case 'production':
-                return canViewProduction;
-            case 'ingredient':
-            case 'product':
-                return canViewCatalogue;
-        }
-    };
+    /** A fix is offered when its page would open; counting a shelf is a manager's besides. */
+    const mayOpen = (action: StockGapFixAction): boolean =>
+        action.kind === 'stock' ? canManage : canOpen(action.href);
 
     /** The page that fixes an open gap, carrying this view with the gap open as its way back. */
     const fixFor = (row: ConsumptionException): StockGapFixAction | null =>

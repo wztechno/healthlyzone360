@@ -10,7 +10,7 @@ const managerState: AccessState = {
     hasActiveMembership: true,
     permissions: new Set(
         ENTITY_FAMILIES.flatMap((family) =>
-            [family.permission, family.managePermission].filter(
+            [family.permission, family.managePermission, ...(family.alsoRequires ?? [])].filter(
                 (code): code is string => code !== null,
             ),
         ),
@@ -59,7 +59,7 @@ describe('kitchen nav', () => {
 
         expect(keys(managerState)).toContain('storefront');
         expect(keys(reader)).not.toContain('storefront');
-        expect(keys(reader)).toContain('branch-operating');
+        expect(keys(reader)).not.toContain('branch-operating');
     });
 
     it('shows a cashier who may only settle cash the Cash page', () => {

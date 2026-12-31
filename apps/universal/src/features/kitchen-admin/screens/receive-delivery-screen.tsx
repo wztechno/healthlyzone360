@@ -44,10 +44,10 @@ import { useReturnTo } from '../../../navigation/use-return-to.ts';
 import { STOCK_GAPS_PATH } from '../consumption-exceptions/stock-gap-fix.ts';
 import {
     usePostGoodsReceiptMutation,
+    useProcurementReferenceQuery,
     useReceivableOrdersQuery,
     useStockItemsQuery,
 } from '../../../data/kitchen-ops-hooks.ts';
-import { useKitchenServiceSettingsQuery } from '../../../data/staff-alerts-hooks.ts';
 import { useAccessState, useSession } from '../../../session/session-provider.tsx';
 import {
     INVENTORY_MANAGE_PERMISSION,
@@ -213,7 +213,7 @@ function ReceiveDelivery({ order }: ReceiveDeliveryScreenProps) {
     const postReceipt = usePostGoodsReceiptMutation();
     const stockItems = useStockItemsQuery();
     // The kitchen's TVA rate, for the receipt's TVA figure — never a number of our own.
-    const tvaRate = useKitchenServiceSettingsQuery().data?.tvaRatePercent;
+    const tvaRate = useProcurementReferenceQuery().data?.tvaRatePercent ?? undefined;
     // The page's issue tray; a refused post opens it.
     const issueTray = useIssueTrayController();
     const { nudge: nudgeTray } = issueTray;
