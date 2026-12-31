@@ -278,6 +278,8 @@ export const REPOSITORY_SURFACE = {
         'setProductChannelAvailability',
         'setRecordPhoto',
         'importRecords',
+        'confirmIngredientSuggestions',
+        'fillIngredientGaps',
         'exportIngredients',
         'exportRecipes',
         'exportStock',

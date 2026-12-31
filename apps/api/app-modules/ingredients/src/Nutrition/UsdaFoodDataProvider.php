@@ -73,6 +73,60 @@ final class UsdaFoodDataProvider implements NutritionReferenceProvider
         }, $records);
     }
 
+    /** @return list<array{food: array<string, mixed>, retrieved_at: string}> */
+    public function listing(string $query): array
+    {
+        $query = trim($query);
+
+        return Cache::remember($this->cacheKey('listing:'.hash('sha256', mb_strtolower($query))), 86400, function () use ($query): array {
+            $foods = $this->request('POST', '/foods/search', [
+                'query' => $query, 'dataType' => ['Foundation', 'SR Legacy', 'Branded'], 'pageSize' => 10,
+            ])['foods'] ?? null;
+            if (! is_array($foods)) {
+                throw new ProviderUnavailable;
+            }
+
+            return array_values(array_map(static function (array $food): array {
+                // The listing spells an amount `nutrientNumber / unitName / value`; the full record nests it.
+                $food['foodNutrients'] = array_map(static fn (array $entry): array => [
+                    'nutrient' => ['number' => $entry['nutrientNumber'] ?? null, 'unitName' => $entry['unitName'] ?? ''],
+                    'amount' => $entry['value'] ?? null,
+                ], array_filter(is_array($food['foodNutrients'] ?? null) ? $food['foodNutrients'] : [], is_array(...)));
+
+                return ['food' => $food, 'retrieved_at' => now()->toIso8601String()];
+            }, array_filter($foods, static fn (mixed $food): bool => is_array($food) && is_numeric($food['fdcId'] ?? null))));
+        });
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return array<array-key, array{food: array<string, mixed>, retrieved_at: string}>
+     */
+    public function fetchMany(array $ids): array
+    {
+        $records = [];
+        $wanted = [];
+        foreach (array_unique($ids) as $id) {
+            $cached = Cache::get($this->cacheKey('food:'.$id));
+            if (is_array($cached) && is_array($cached['food'] ?? null) && is_string($cached['retrieved_at'] ?? null)) {
+                $records[$id] = ['food' => $cached['food'], 'retrieved_at' => $cached['retrieved_at']];
+            } else {
+                $wanted[] = (int) $id;
+            }
+        }
+        foreach (array_chunk($wanted, 20) as $chunk) {
+            foreach ($this->request('POST', '/foods', ['fdcIds' => $chunk, 'format' => 'full']) as $food) {
+                if (is_array($food) && is_numeric($food['fdcId'] ?? null)) {
+                    $id = (string) $food['fdcId'];
+                    $records[$id] = ['food' => $food, 'retrieved_at' => now()->toIso8601String()];
+                    Cache::put($this->cacheKey('food:'.$id), $records[$id], 2592000);
+                }
+            }
+        }
+
+        return $records;
+    }
+
     /** @return array{food: array<string, mixed>, retrieved_at: string} */
     public function fetch(string $id, bool $fresh = false): array
     {

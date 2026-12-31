@@ -126,7 +126,9 @@ it('answers 422 on file for something that is not a workbook', function (): void
 it('counts unchanged rows without listing them', function (): void {
     $result = new ImportResult;
     $result->ignoredColumns(['Colour']);
-    $result->created(2, 'F-1');
+    $result->created(2, 'F-1', [['code' => 'missing_price', 'detail' => null]]);
+    $result->incomplete();
+    $result->aiQueued(1);
     $result->unchanged();
     $result->unchanged();
     $result->updated(4, 'H-1');
@@ -139,12 +141,14 @@ it('counts unchanged rows without listing them', function (): void {
         'unchanged' => 2,
         'skipped' => 1,
         'failed' => 1,
+        'incomplete' => 1,
+        'ai_queued' => 1,
         'ignored_columns' => ['Colour'],
         'rows' => [
-            ['row' => 2, 'outcome' => 'created', 'reference' => 'F-1', 'message' => null],
-            ['row' => 4, 'outcome' => 'updated', 'reference' => 'H-1', 'message' => null],
-            ['row' => 5, 'outcome' => 'skipped', 'reference' => null, 'message' => 'Example row.'],
-            ['row' => 6, 'outcome' => 'failed', 'reference' => 'X-1', 'message' => 'Price must be a number.'],
+            ['row' => 2, 'outcome' => 'created', 'reference' => 'F-1', 'message' => null, 'notes' => [['code' => 'missing_price', 'detail' => null]]],
+            ['row' => 4, 'outcome' => 'updated', 'reference' => 'H-1', 'message' => null, 'notes' => []],
+            ['row' => 5, 'outcome' => 'skipped', 'reference' => null, 'message' => 'Example row.', 'notes' => []],
+            ['row' => 6, 'outcome' => 'failed', 'reference' => 'X-1', 'message' => 'Price must be a number.', 'notes' => []],
         ],
     ])->and($result->count('unchanged'))->toBe(2);
 });

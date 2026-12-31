@@ -1,4 +1,4 @@
-import { AllergenCode, RecipeId } from '@healthy360/domain-types';
+import { AllergenCode, IngredientId, RecipeId } from '@healthy360/domain-types';
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '../contracts/failure.ts';
@@ -201,10 +201,16 @@ describe('importRecords', () => {
         unchanged: 300,
         skipped: 0,
         failed: 1,
+        incomplete: 1,
+        ai_queued: 1,
         ignored_columns: ['Notes'],
         rows: [
             { row: 4, outcome: 'failed', reference: 'ING-0004', message: 'Unit not recognised.' },
-            { row: 5, outcome: 'created' },
+            {
+                row: 5,
+                outcome: 'created',
+                notes: [{ code: 'missing_price', detail: null }],
+            },
         ],
     };
 
@@ -235,6 +241,8 @@ describe('importRecords', () => {
             unchanged: 300,
             skipped: 0,
             failed: 1,
+            incomplete: 1,
+            aiQueued: 1,
             ignoredColumns: ['Notes'],
             rows: [
                 {
@@ -242,8 +250,15 @@ describe('importRecords', () => {
                     outcome: 'failed',
                     reference: 'ING-0004',
                     message: 'Unit not recognised.',
+                    notes: [],
                 },
-                { row: 5, outcome: 'created', reference: null, message: null },
+                {
+                    row: 5,
+                    outcome: 'created',
+                    reference: null,
+                    message: null,
+                    notes: [{ code: 'missing_price', detail: null }],
+                },
             ],
         });
     });
@@ -258,6 +273,32 @@ describe('importRecords', () => {
         });
 
         expect(report.ignoredColumns).toEqual([]);
+    });
+});
+
+describe('ingredient suggestions', () => {
+    const ID = IngredientId.unsafe('0198c5f2-7d3a-7b1e-9c4d-2f6a8b0e3500');
+
+    it('confirms each row at the version it was read at', async () => {
+        const { writes, calls } = harness(() => ({
+            data: { results: [{ id: ID, outcome: 'changed', message: null }] },
+            meta: {},
+        }));
+
+        const results = await writes.confirmIngredientSuggestions([{ id: ID, lockVersion: 4 }]);
+
+        expect(calls[0]?.path).toBe('/catalogue/ingredients/confirm-suggestions');
+        expect(JSON.parse(calls[0]?.body as string)).toEqual({
+            ingredients: [{ id: ID, lock_version: 4 }],
+        });
+        expect(results).toEqual([{ id: ID, outcome: 'changed', message: null }]);
+    });
+
+    it('asks the assistant again and answers how many it took', async () => {
+        const { writes, calls } = harness(() => ({ data: { queued: 7 }, meta: {} }));
+
+        expect(await writes.fillIngredientGaps()).toBe(7);
+        expect(calls[0]?.path).toBe('/catalogue/ingredients/fill-gaps');
     });
 });
 

@@ -1231,9 +1231,11 @@ describe('the ingredient list — import and export', () => {
 
         await untilVisible(`${TOOLBAR}-import-dialog`);
         expect(screen.getByText('Name (EN)')).toBeTruthy();
-        // The top level of the tree only — the leaf `store-cupboard-grains` is not a Category.
+        // Both levels of the tree: the importer files a row under a leaf code as well.
         await waitFor(() => {
-            expect(screen.getByText('Accepted: store-cupboard')).toBeTruthy();
+            expect(
+                screen.getByText('Accepted: store-cupboard, store-cupboard-grains'),
+            ).toBeTruthy();
         });
     });
 });

@@ -47,7 +47,7 @@ final readonly class IngredientAssistService
      * The plausible mass of one unit, in grams. Outside it the estimate is dropped rather than
      * shown: a litre of anything a kitchen buys weighs 0.4–2.5 kg (oils ~0.9, honey ~1.4).
      */
-    private const array GRAMS_PER_UNIT_BOUNDS = ['l' => [400, 2500], 'piece' => [0.1, 20000]];
+    public const array GRAMS_PER_UNIT_BOUNDS = ['l' => [400, 2500], 'piece' => [0.1, 20000]];
 
     public function __construct(
         private NutritionReferenceService $references,
@@ -171,7 +171,7 @@ final readonly class IngredientAssistService
     }
 
     /** @return list<string> */
-    private function dietLines(): array
+    public function dietLines(): array
     {
         $names = DietClassification::query()->whereIn('code', IngredientDietService::CODES)->pluck('name_en', 'code');
 
@@ -236,7 +236,7 @@ final readonly class IngredientAssistService
      *
      * @return list<array{code: string, name: string, parent: string|null}>
      */
-    private function selectableCategories(): array
+    public function selectableCategories(): array
     {
         $rows = IngredientCategory::query()
             ->where('is_active', true)
@@ -268,7 +268,7 @@ final readonly class IngredientAssistService
      * @param  list<array{code: string, name: string, parent: string|null}>  $categories
      * @return array{0: string|null, 1: string|null}
      */
-    private function categoryPair(array $categories, ?string $categoryCode, ?string $subcategoryCode): array
+    public function categoryPair(array $categories, ?string $categoryCode, ?string $subcategoryCode): array
     {
         $isTopLevel = fn (array $row): bool => $row['code'] === $categoryCode && $row['parent'] === null;
         $isChild = fn (array $row): bool => $row['code'] === $subcategoryCode && $row['parent'] === $categoryCode;
@@ -352,7 +352,7 @@ final readonly class IngredientAssistService
      * @param  list<string>  $known
      * @return list<array{code: string, containment: string}>
      */
-    private function allergenCodes(mixed $answered, array $known): array
+    public function allergenCodes(mixed $answered, array $known): array
     {
         $codes = [];
 
@@ -368,7 +368,7 @@ final readonly class IngredientAssistService
         return array_values($codes);
     }
 
-    private function arabic(mixed $value): ?string
+    public function arabic(mixed $value): ?string
     {
         $value = $this->stringOrNull($value);
 

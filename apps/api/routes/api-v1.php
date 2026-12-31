@@ -203,10 +203,12 @@ use Healthy360\Ingredients\Http\Controllers\IngredientCategoryUpdateController;
 use Healthy360\Ingredients\Http\Controllers\IngredientDietAssistController;
 use Healthy360\Ingredients\Http\Controllers\IngredientExportController;
 use Healthy360\Ingredients\Http\Controllers\IngredientForkController;
+use Healthy360\Ingredients\Http\Controllers\IngredientGapFillController;
 use Healthy360\Ingredients\Http\Controllers\IngredientImportController;
 use Healthy360\Ingredients\Http\Controllers\IngredientIndexController;
 use Healthy360\Ingredients\Http\Controllers\IngredientShowController;
 use Healthy360\Ingredients\Http\Controllers\IngredientStoreController;
+use Healthy360\Ingredients\Http\Controllers\IngredientSuggestionConfirmController;
 use Healthy360\Ingredients\Http\Controllers\IngredientUpdateController;
 use Healthy360\Ingredients\Http\Controllers\NutritionReferenceSearchController;
 use Healthy360\Inventory\Http\Controllers\ConsumptionExceptionCountController;
@@ -1108,6 +1110,10 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
                 ->middleware('permission:catalogue.manage_organisation')->name('catalogue.ingredients.allergen-references');
             Route::post('/ingredients/assist', IngredientAssistController::class)
                 ->middleware(['permission:catalogue.manage_organisation', 'throttle:ingredient-assist'])->name('catalogue.ingredients.assist');
+            Route::post('/ingredients/fill-gaps', IngredientGapFillController::class)
+                ->middleware(['org.trading', 'permission:catalogue.manage_organisation', 'throttle:ingredient-assist'])->name('catalogue.ingredients.fill-gaps');
+            Route::post('/ingredients/confirm-suggestions', IngredientSuggestionConfirmController::class)
+                ->middleware(['org.trading', 'permission:catalogue.manage_organisation'])->name('catalogue.ingredients.confirm-suggestions');
             Route::post('/ingredients/{ingredient}/assist-diets', IngredientDietAssistController::class)
                 ->middleware(['permission:catalogue.manage_organisation', 'throttle:ingredient-assist'])->name('catalogue.ingredients.assist-diets');
             Route::middleware('permission:catalogue.view_organisation')->group(function (): void {

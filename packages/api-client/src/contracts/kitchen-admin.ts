@@ -471,6 +471,29 @@ export interface ImportRowOutcome {
     readonly outcome: ImportRowOutcomeKind;
     readonly reference: string | null;
     readonly message: string | null;
+    /** What to know about a row that did land. Only the ingredient import has any. */
+    readonly notes?: readonly ImportRowNote[] | undefined;
+}
+
+export const IMPORT_NOTE_CODES = [
+    'missing_nutrition',
+    'missing_allergens',
+    'missing_category',
+    'missing_name_ar',
+    'missing_price',
+    'missing_grams_per_unit',
+    'food_columns_ignored',
+    'copied_from_library',
+    'allergens_changed',
+    'allergens_kept',
+    'diets_changed',
+] as const;
+export type ImportNoteCode = (typeof IMPORT_NOTE_CODES)[number];
+
+/** `detail` is what the code cannot say: the blank figures, `milk → milk, sesame`. */
+export interface ImportRowNote {
+    readonly code: ImportNoteCode;
+    readonly detail: string | null;
 }
 
 /**
@@ -483,9 +506,24 @@ export interface ImportReport {
     readonly unchanged: number;
     readonly skipped: number;
     readonly failed: number;
+    /** Ingredients created still owing nutrition or allergens. */
+    readonly incomplete?: number | undefined;
+    /** Ingredients the assistant is completing in the background. */
+    readonly aiQueued?: number | undefined;
     /** Sheet headers the import did not recognise and left alone, verbatim. */
     readonly ignoredColumns: readonly string[];
     readonly rows: readonly ImportRowOutcome[];
+}
+
+export interface IngredientSuggestionRef {
+    readonly id: IngredientId;
+    readonly lockVersion: number;
+}
+
+export interface IngredientSuggestionResult {
+    readonly id: IngredientId;
+    readonly outcome: 'confirmed' | 'changed' | 'failed';
+    readonly message: string | null;
 }
 
 /** One recipe with its current version and, when this member may see money, its costed sheet. */
@@ -503,6 +541,24 @@ export interface IngredientAdmin {
      */
     readonly pendingNutrition?: {
         readonly suggestion: NutritionReferenceCandidate | null;
+    } | null;
+    /**
+     * Set while an imported row owes an allergen answer. The suggestion is the assistant's read; it
+     * counts for nothing until confirmed, and an empty `allergens` suggests that it carries none.
+     */
+    readonly pendingAllergens?: {
+        readonly suggestion: {
+            readonly allergens: readonly {
+                readonly allergenCode: AllergenCode;
+                readonly containment: AllergenContainment;
+            }[];
+            readonly reason: string | null;
+        } | null;
+    } | null;
+    /** The assistant's run over an imported row, and the fields it filled that nobody has edited. */
+    readonly aiFill?: {
+        readonly status: 'queued' | 'done' | 'failed';
+        readonly fields: readonly ('name_ar' | 'category' | 'grams_per_unit' | 'diets')[];
     } | null;
     readonly allergenReviewRequired?: boolean;
     readonly allergenReviewToken?: string | null;
@@ -790,6 +846,8 @@ export interface IngredientAdminFilter extends CursorPageRequest, OffsetPageRequ
     readonly allergenCodes?: readonly AllergenCode[] | undefined;
     /** Keep only the ingredients that fit this diet. */
     readonly diet?: IngredientDiet | undefined;
+    /** Keep only the ingredients still owing nutrition or allergens. */
+    readonly incomplete?: true | undefined;
     /** Only rows this organisation owns; omit for the library plus the kitchen's own forks. */
     readonly ownedOnly?: boolean | undefined;
     /**
@@ -2739,6 +2797,16 @@ export interface KitchenAdminRepository {
      * `ApiError` (`validation.failed` on `file`), a refused *row* is a line in the report.
      */
     importRecords(resource: TransferResource, upload: ImportUpload): Promise<ImportReport>;
+    /**
+     * Take the assistant's suggested nutrition and allergens as the kitchen's own answer, up to
+     * fifty ingredients at once. Each is settled on its own; one edited since it was read comes
+     * back `changed` and is left alone.
+     */
+    confirmIngredientSuggestions(
+        rows: readonly IngredientSuggestionRef[],
+    ): Promise<readonly IngredientSuggestionResult[]>;
+    /** Ask the assistant again for the incomplete ingredients without a suggestion. Answers how many. */
+    fillIngredientGaps(): Promise<number>;
     /** The ingredient list as a workbook, honouring the same filter `listIngredients` takes. */
     exportIngredients(filter?: IngredientAdminFilter): Promise<DownloadedFile>;
     /** The recipe list as a workbook — one row per ingredient line — honouring `listRecipes`' filter. */

@@ -29,6 +29,44 @@ final readonly class NutritionReferenceService
         return array_map(fn (array $record): array => $this->map($record)->candidate, $this->provider->search($query));
     }
 
+    /**
+     * What a bulk match chooses from: the listing's foods that carry a usable figure for every
+     * nutrient a roll-up needs. {@see suggestions()} reads the chosen ones in full.
+     *
+     * @return list<array{id: string, label: string, brand: string|null, data_type: string}>
+     */
+    public function choices(string $query): array
+    {
+        $choices = [];
+
+        foreach ($this->provider->listing($query) as $record) {
+            $candidate = $this->map($record)->candidate;
+
+            if ($candidate['suitable']) {
+                $choices[] = [
+                    'id' => (string) $record['food']['fdcId'], 'label' => (string) $candidate['label'],
+                    'brand' => is_string($candidate['brand']) ? $candidate['brand'] : null, 'data_type' => (string) $candidate['data_type'],
+                ];
+            }
+        }
+
+        return $choices;
+    }
+
+    /**
+     * Chosen foods as suggestions a person can confirm; one whose full record turns out unusable is absent.
+     *
+     * @param  list<string>  $ids
+     * @return array<array-key, array<string, mixed>> by USDA id
+     */
+    public function suggestions(array $ids): array
+    {
+        return array_filter(
+            array_map(fn (array $record): array => $this->map($record)->candidate, $this->provider->fetchMany($ids)),
+            static fn (array $candidate): bool => $candidate['suitable'] === true,
+        );
+    }
+
     public function resolve(string $ref, string $hash, bool $confirmed, bool $fresh = false): NutritionReference
     {
         if (! $confirmed) {

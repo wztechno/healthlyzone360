@@ -39,6 +39,8 @@ beforeEach(function (): void {
     $this->a = RecipeWorld::kitchen('sheet-a@kitchen.test', ['catalogue.view_organisation', 'catalogue.manage_organisation']);
     $this->headers = RecipeWorld::headers($this->a) + ['Accept' => 'application/json'];
     $this->actingAs($this->a->user);
+    // No assistant: a developer's own key must never be spent by a test.
+    config(['ai.providers.openai.key' => null]);
 });
 
 /**
@@ -99,23 +101,91 @@ it('creates a food row with its nutrition and allergens, numbered ING-, audited 
     expect($summary->metadata)->toMatchArray(['row_count' => 1, 'created' => 1, 'updated' => 0, 'failed' => 0]);
 });
 
-it('refuses a new food row without its nutrition or its allergens, naming what is missing', function (): void {
+it('adds a new food row with gaps as incomplete, naming what is missing', function (): void {
     $figures = [300, 4, 60, 11, 30, 0, 2, 40];
 
-    $rows = ingredientSheetImport($this->headers, [
-        ['Name (EN)', 'Unit', ...SHEET_NUTRITION, 'Allergens'],
-        ['Sheet no facts', 'kg', null, null, null, null, null, null, null, null, 'none'],
-        ['Sheet no fat', 'kg', 300, 4, 60, null, 30, 0, 2, 40, 'none'],
-        ['Sheet no answer', 'kg', ...[...$figures, null]],
-        ['Sheet typo', 'kg', ...[...$figures, 'mlik']],
-        ['Sheet clear', 'kg', ...[...$figures, 'None']],
-    ])->assertOk()->assertJsonPath('data.failed', 4)->assertJsonPath('data.created', 1)->json('data.rows');
+    $data = ingredientSheetImport($this->headers, [
+        ['Name (EN)', 'Name (AR)', 'Unit', 'Unit price', 'Price currency', ...SHEET_NUTRITION, 'Allergens'],
+        ['Sheet bare', null, 'piece', null, null, ...array_fill(0, 8, null), null],
+        ['Sheet no fat', 'س', 'kg', 1, 'USD', 300, 4, 60, null, 30, 0, 2, 40, 'none'],
+        ['Sheet no answer', 'س', 'kg', 1, 'USD', ...$figures, null],
+        ['Sheet clear', 'س', 'kg', 1, 'USD', ...$figures, 'None'],
+    ])->assertOk()->assertJsonPath('data.created', 4)->assertJsonPath('data.failed', 0)->assertJsonPath('data.incomplete', 3)
+        ->assertJsonPath('data.ai_queued', 0)->json('data');
+    $codes = array_map(fn (array $row): array => array_column($row['notes'], 'code'), $data['rows']);
 
-    expect($rows[0]['message'])->toContain('Energy (kcal/100 g)')
-        ->and($rows[1]['message'])->toContain('Fat (g/100 g)')->not->toContain('Energy')
-        ->and($rows[2]['message'])->toContain('Allergens is missing')
-        ->and($rows[3]['message'])->toContain('mlik')
-        ->and(Ingredient::withoutTenancy()->where('name_en', 'Sheet clear')->sole()->verification_status->value)->toBe('verified');
+    expect($codes[0])->toBe(['missing_nutrition', 'missing_allergens', 'missing_category', 'missing_name_ar', 'missing_price', 'missing_grams_per_unit'])
+        ->and($data['rows'][1]['notes'][0])->toBe(['code' => 'missing_nutrition', 'detail' => 'Fat (g/100 g)'])
+        ->and($codes[2])->toBe(['missing_allergens', 'missing_category'])
+        ->and($codes[3])->toBe(['missing_category']);
+
+    $row = fn (string $name): Ingredient => Ingredient::withoutTenancy()->where('name_en', $name)->sole();
+
+    expect($row('Sheet bare')->pending_nutrition)->toBe(['suggestion' => null])
+        ->and($row('Sheet bare')->pending_allergens)->toBe(['suggestion' => null])
+        ->and($row('Sheet bare')->verification_status->value)->toBe('unverified')
+        ->and($row('Sheet no fat')->nutrition_per_100g['amounts'])->toHaveCount(7)
+        ->and($row('Sheet no fat')->pending_allergens)->toBeNull()
+        ->and($row('Sheet clear')->pending_nutrition)->toBeNull()
+        ->and($row('Sheet clear')->verification_status->value)->toBe('verified');
+
+    $listed = $this->get('/api/v1/catalogue/ingredients?incomplete=1', $this->headers)->assertOk()->json('data');
+    expect(collect($listed)->pluck('name_en')->sort()->values()->all())->toBe(['Sheet bare', 'Sheet no answer', 'Sheet no fat']);
+});
+
+it('still refuses a typo in a figure, an allergen or a diet', function (): void {
+    $rows = ingredientSheetImport($this->headers, [
+        ['Name (EN)', 'Unit', 'Fat (g/100 g)', 'Allergens', 'Diets'],
+        ['Sheet comma', 'kg', '2,5', null, null],
+        ['Sheet heavy', 'kg', 140, null, null],
+        ['Sheet typo', 'kg', null, 'mlik', null],
+        ['Sheet fad', 'kg', null, null, 'paleo'],
+    ])->assertOk()->assertJsonPath('data.failed', 4)->json('data.rows');
+
+    expect($rows[0]['message'])->toContain('Fat (g/100 g)')
+        ->and($rows[1]['message'])->toContain('100')
+        ->and($rows[2]['message'])->toContain('mlik')
+        ->and($rows[3]['message'])->toContain('paleo')
+        ->and(Ingredient::withoutTenancy()->count())->toBe(0);
+});
+
+it('completes an incomplete row bit by bit from later sheets', function (): void {
+    ingredientSheetImport($this->headers, [['Name (EN)', 'Unit', 'Fat (g/100 g)'], ['Sheet slow', 'kg', 3]])->assertJsonPath('data.created', 1);
+    $row = Ingredient::withoutTenancy()->where('name_en', 'Sheet slow')->sole();
+
+    ingredientSheetImport($this->headers, [['Reference', 'Energy (kcal/100 g)'], [$row->source_ref, 90]])->assertJsonPath('data.updated', 1);
+    expect($row->refresh()->pending_nutrition)->toBe(['suggestion' => null])
+        ->and(array_column($row->nutrition_per_100g['amounts'], 'value', 'nutrient_id'))->toEqual(['energy' => 90, 'fat' => 3]);
+
+    ingredientSheetImport($this->headers, [
+        ['Reference', ...array_diff(SHEET_NUTRITION, ['Energy (kcal/100 g)', 'Fat (g/100 g)']), 'Allergens'],
+        [$row->source_ref, 1, 2, 0, 0, 0, 5, 'none'],
+    ])->assertJsonPath('data.updated', 1);
+    expect($row->refresh()->pending_nutrition)->toBeNull()
+        ->and($row->pending_allergens)->toBeNull()
+        ->and($row->verification_status->value)->toBe('verified')
+        ->and($row->nutrition_per_100g['amounts'])->toHaveCount(8);
+});
+
+it('writes changed allergens and diets on an existing row, and reports each change', function (): void {
+    RecipeWorld::allergen('sesame');
+    $row = RecipeWorld::mappedIngredient($this->a->organisation, 'Sheet halva', 'milk');
+    Ingredient::withoutTenancy()->whereKey($row->getKey())->update(['source_ref' => 'ING-030']);
+    $import = fn (string $allergens, string $diets): TestResponse => ingredientSheetImport($this->headers, [
+        ['Reference', 'Allergens', 'Diets'], ['ING-030', $allergens, $diets],
+    ])->assertOk();
+
+    $import('sesame, milk (may contain)', 'Vegetarian, halal friendly')->assertJsonPath('data.updated', 1)
+        ->assertJsonPath('data.rows.0.notes', [
+            ['code' => 'diets_changed', 'detail' => '– → vegetarian, halal_friendly'],
+            ['code' => 'allergens_changed', 'detail' => 'milk → milk (may contain), sesame'],
+        ]);
+    $import('milk (may contain), sesame', 'halal_friendly, vegetarian')->assertJsonPath('data.unchanged', 1);
+    $import('none', 'none')->assertJsonPath('data.rows.0.notes.1.detail', 'milk (may contain), sesame → –');
+
+    expect(IngredientAllergen::withoutTenancy()->where('ingredient_id', $row->getKey())->count())->toBe(0)
+        ->and($row->refresh()->verification_status->value)->toBe('verified')
+        ->and($row->diets_assessed_at)->not->toBeNull();
 });
 
 it('writes changed figures on an existing row as typed, and leaves unchanged ones alone', function (): void {
@@ -212,19 +282,32 @@ it('refuses a name two of the kitchen\'s rows share', function (): void {
     expect($response->json('data.rows.0.message'))->toContain('2 ingredients are named Sheet twin; add the Reference');
 });
 
-it('skips a changed platform row with the fork message and counts an untouched one unchanged', function (): void {
+it('puts a change to a shared-library row on the kitchen\'s own copy, once', function (): void {
+    RecipeWorld::allergen('milk');
+    RecipeWorld::allergen('sesame');
     $saffron = Ingredient::factory()->platform()->create(['name_en' => 'Sheet saffron', 'source_ref' => 'ING-500', 'notes' => null]);
+    IngredientAllergen::asPlatformRow(fn () => IngredientAllergen::factory()->create(['ingredient_id' => $saffron->getKey(), 'organisation_id' => null, 'allergen_code' => 'milk', 'containment' => 'contains', 'market_scope' => 'all']));
+    $import = fn (?string $notes, ?string $allergens = null): TestResponse => ingredientSheetImport($this->headers, [
+        ['Reference', 'Name (EN)', 'Notes', 'Allergens'], ['ING-500', 'Sheet saffron', $notes, $allergens],
+    ])->assertOk();
 
-    ingredientSheetImport($this->headers, [
-        ['Reference', 'Name (EN)', 'Notes'],
-        ['ING-500', 'Sheet saffron', 'Ours now'],
-        ['ING-500', 'Sheet saffron', null],
-    ])->assertOk()
-        ->assertJsonPath('data.skipped', 1)
-        ->assertJsonPath('data.unchanged', 1)
-        ->assertJsonPath('data.rows.0.message', 'Platform library row — fork it in the app to edit it');
+    $import(null, 'milk')->assertJsonPath('data.unchanged', 1);
+    expect(Ingredient::withoutTenancy()->count())->toBe(1);
 
-    expect($saffron->refresh()->notes)->toBeNull()
+    $import('Ours now')->assertJsonPath('data.updated', 1)
+        ->assertJsonPath('data.rows.0.reference', 'ING-501')
+        ->assertJsonPath('data.rows.0.notes', [['code' => 'copied_from_library', 'detail' => 'ING-500']]);
+    $import('Ours still')->assertJsonPath('data.updated', 1)->assertJsonPath('data.rows.0.notes', []);
+
+    // The library's own allergen stays, whatever the sheet says.
+    $import(null, 'sesame')->assertJsonPath('data.rows.0.notes', [
+        ['code' => 'allergens_changed', 'detail' => 'milk → milk, sesame'],
+        ['code' => 'allergens_kept', 'detail' => 'milk'],
+    ]);
+
+    expect(Ingredient::withoutTenancy()->count())->toBe(2)
+        ->and(Ingredient::withoutTenancy()->where('source_ref', 'ING-501')->sole()->notes)->toBe('Ours still')
+        ->and($saffron->refresh()->notes)->toBeNull()
         ->and($saffron->lock_version)->toBe(0);
 });
 
