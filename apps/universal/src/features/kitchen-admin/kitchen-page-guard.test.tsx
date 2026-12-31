@@ -64,6 +64,27 @@ describe('the kitchen address guard', () => {
         expect(mounted).not.toHaveBeenCalled();
     });
 
+    it('refuses a page the role hides, though its permission is held, and reads nothing', async () => {
+        mockPathname = '/kitchen/suppliers/abc';
+        const permissions = ['inventory.view_organisation'];
+        await renderStubScreen(
+            <KitchenPageGuard>
+                <Page />
+            </KitchenPageGuard>,
+            {
+                session: kitchenManagerSession({
+                    memberships: [testMembership({ branches: [testBranch()] })],
+                    activeContext: testActiveContext({
+                        permissions,
+                        rolePages: [{ permissions, hiddenPages: ['suppliers'] }],
+                    }),
+                }),
+            },
+        );
+        expect(await screen.findByTestId('kitchen-page-forbidden')).toBeTruthy();
+        expect(mounted).not.toHaveBeenCalled();
+    });
+
     it('refuses a new form to somebody who may only read, naming the edit code', async () => {
         await open('/kitchen/suppliers/new', 'inventory.view_organisation');
         expect(

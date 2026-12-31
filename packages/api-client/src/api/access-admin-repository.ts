@@ -100,6 +100,7 @@ function mapRole(wire: WireRole): OrganisationRole {
     return {
         ...mapRoleSummary(wire),
         permissions: wire.permissions,
+        hiddenPages: wire.hidden_pages,
         updatedByName: wire.updated_by_name,
     };
 }
@@ -277,6 +278,7 @@ export function createApiAccessAdminRepository(transport: Transport): AccessAdmi
                     description_en: request.descriptionEn,
                     description_ar: request.descriptionAr,
                     permissions: request.permissions,
+                    hidden_pages: request.hiddenPages,
                 },
             });
 
@@ -303,6 +305,7 @@ export function createApiAccessAdminRepository(transport: Transport): AccessAdmi
                     description_en: request.descriptionEn,
                     description_ar: request.descriptionAr,
                     permissions: request.permissions,
+                    hidden_pages: request.hiddenPages,
                 },
             });
 

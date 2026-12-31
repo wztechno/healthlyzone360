@@ -3,8 +3,8 @@ import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
-import { applyExtra, applyPageLevel, pageSections, unmappedCodes } from './page-permissions.ts';
-import type { PageLevel } from './page-permissions.ts';
+import { pageSections, setExtra, setPage, unmappedCodes } from './page-permissions.ts';
+import type { PageLevel, RoleAccess } from './page-permissions.ts';
 import {
     MatrixBand,
     MatrixCell,
@@ -24,21 +24,20 @@ import {
  * ──────────────────────────────────────────────────────
  * Orders                                         <- band
  * Order book              [✓]    [✓]    [✓ New sale]
- * Also opens: Calendar
+ * Edit is shared with: Cash
  * ```
  *
  * A row per page under its sidebar section, a tick for View and a tick for Edit. No access is
  * neither ticked — it has no column of its own. The ticks still set one level through
- * `applyPageLevel`: Edit on brings View with it, View off takes Edit with it, Edit off leaves View.
+ * `setPage`: Edit on brings View with it, View off takes Edit with it, Edit off leaves View.
  * A page that has no Edit level draws a dash in that column rather than a box that could never be
  * ticked; the supply-order book, whose one code opens and writes it, draws its dash under View. The
  * three extras (New sale, New customer, Unpriced receipts) are chips in the last column of the page
  * they belong to.
  *
- * It holds no state of its own. The whole matrix is derived from the code set on every render,
- * which is what makes shared codes honest: ten families are gated on
- * `catalogue.view_organisation`, so setting one of them moves the other ten, and the reader watches
- * the ticks move rather than discovering it after a save. Each row says what else it opens.
+ * It holds no state of its own. The whole matrix is derived from the role's access on every render.
+ * View moves one page alone; Edit moves every shown page on the same code, which the row names. A
+ * page hidden while others still read its data says so: the screen is gone, the data is not.
  *
  * The callout at the foot is the other half of that honesty. Twenty-odd codes — the publish three,
  * the customer-contact one, the own-scope six — are on no page and cannot be changed here. They are
@@ -47,8 +46,8 @@ import {
  */
 
 export interface RolePagesTabProps {
-    readonly codes: ReadonlySet<string>;
-    readonly onChange: (codes: ReadonlySet<string>) => void;
+    readonly access: RoleAccess;
+    readonly onChange: (access: RoleAccess) => void;
     readonly disabled?: boolean | undefined;
     readonly testID: string;
 }
@@ -61,11 +60,11 @@ const TICK_COLUMNS: readonly TickLevel[] = ['view', 'manage'];
 /** Also allowed holds named chips — up to two on one page — so it takes two tracks. */
 const EXTRAS_WEIGHT = 2;
 
-export function RolePagesTab({ codes, onChange, disabled = false, testID }: RolePagesTabProps) {
+export function RolePagesTab({ access, onChange, disabled = false, testID }: RolePagesTabProps) {
     const { t } = useTranslation();
 
-    const sections = pageSections(codes);
-    const unmapped = unmappedCodes(codes);
+    const sections = pageSections(access);
+    const unmapped = unmappedCodes(access.codes);
 
     const columns = [
         ...TICK_COLUMNS.map((level) => ({
@@ -105,8 +104,10 @@ export function RolePagesTab({ codes, onChange, disabled = false, testID }: Role
                                     page: pageName,
                                     level: t(`accessAdmin:pages.levels.${level}` as never),
                                 });
+                            const names = (pages: typeof row.dataUsedBy) =>
+                                pages.map((page) => t(page.nameKey as never)).join(', ');
                             const setLevel = (level: PageLevel) => {
-                                onChange(applyPageLevel(codes, row.family, level));
+                                onChange(setPage(access, row.family, level));
                             };
 
                             return (
@@ -115,21 +116,27 @@ export function RolePagesTab({ codes, onChange, disabled = false, testID }: Role
                                     testID={rowTestID}
                                     title={pageName}
                                     caption={
-                                        row.alsoOpens.length === 0 ? null : (
+                                        row.dataUsedBy.length > 0 ? (
                                             <Text
                                                 variant="caption"
                                                 tone="secondary"
-                                                testID={`${rowTestID}-also-opens`}
+                                                testID={`${rowTestID}-data-used-by`}
                                             >
-                                                {t('accessAdmin:pages.alsoOpens', {
-                                                    pages: row.alsoOpens
-                                                        .map((sibling) =>
-                                                            t(sibling.nameKey as never),
-                                                        )
-                                                        .join(', '),
+                                                {t('accessAdmin:pages.dataUsedBy', {
+                                                    pages: names(row.dataUsedBy),
                                                 })}
                                             </Text>
-                                        )
+                                        ) : row.sharesEditWith.length > 0 ? (
+                                            <Text
+                                                variant="caption"
+                                                tone="secondary"
+                                                testID={`${rowTestID}-shares-edit`}
+                                            >
+                                                {t('accessAdmin:pages.sharesEditWith', {
+                                                    pages: names(row.sharesEditWith),
+                                                })}
+                                            </Text>
+                                        ) : null
                                     }
                                 >
                                     <MatrixSlot>
@@ -188,9 +195,7 @@ export function RolePagesTab({ codes, onChange, disabled = false, testID }: Role
                                                     label={t(extra.nameKey as never)}
                                                     disabled={disabled}
                                                     onPress={() => {
-                                                        onChange(
-                                                            applyExtra(codes, extra, !enabled),
-                                                        );
+                                                        onChange(setExtra(access, extra, !enabled));
                                                     }}
                                                 />
                                             ))

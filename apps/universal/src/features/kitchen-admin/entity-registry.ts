@@ -271,7 +271,10 @@ export const ENTITY_GROUPS = [
 export type EntityGroup = (typeof ENTITY_GROUPS)[number];
 
 export interface EntityFamily {
-    /** Stable across slices — it is the test id suffix and the card key. */
+    /**
+     * Stable across slices — it is the test id suffix and the card key, and what a role that hides
+     * this page is stored with. Renaming one shows the page again to everybody it was hidden from.
+     */
     readonly key: string;
     readonly kind: EntityKind;
     /** Section this family belongs to in the ops shell and hub. */
@@ -1052,11 +1055,32 @@ export function familyAccess(codes: ReadonlySet<string>, family: EntityFamily): 
         : 'view';
 }
 
+/** Whether these codes reach a family's address at all: its own code, or an extra's on that address. */
+function reaches(codes: ReadonlySet<string>, family: EntityFamily): boolean {
+    return (
+        codes.has(family.permission) ||
+        PAGE_EXTRAS.some((extra) => extra.href === family.href && codes.has(extra.permission))
+    );
+}
+
 /**
- * {@link familyAccess} for a person. A family is also open to whoever holds an extra on its own
- * address: the Cash page serves settle-cash holders under the cash report's code.
+ * Whether an administrator switched this page off for this person.
+ *
+ * With several roles the page stays while one of them both reaches it and shows it. A role that
+ * does not reach it has no say: a driver's role must not bring back what the cook's role hides.
+ */
+function isHidden(state: AccessState, family: EntityFamily): boolean {
+    const reaching = (state.rolePages ?? []).filter((role) => reaches(role.permissions, family));
+    return reaching.length > 0 && reaching.every((role) => role.hiddenPages.has(family.key));
+}
+
+/**
+ * {@link familyAccess} for a person, less what their roles hide. A family is also open to whoever
+ * holds an extra on its own address: the Cash page serves settle-cash holders under the cash
+ * report's code.
  */
 export function pageAccess(state: AccessState, family: EntityFamily): FamilyAccess {
+    if (isHidden(state, family)) return 'none';
     const access = familyAccess(state.permissions, family);
     if (access !== 'none') return access;
     return PAGE_EXTRAS.some((extra) => extra.href === family.href && can(state, extra.permission))
@@ -1084,7 +1108,7 @@ export function canOpenPath(state: AccessState, path: string): boolean {
     if (!path.endsWith('/new')) return pageAccess(state, family) !== 'none';
     return family.createAnyOf === undefined
         ? pageAccess(state, family) === 'manage'
-        : can(state, family.createAnyOf, 'any');
+        : !isHidden(state, family) && can(state, family.createAnyOf, 'any');
 }
 
 /** The family's codes as a `<Gate>` requirement, so a screen's own gate cannot drift from its row. */
@@ -1122,6 +1146,7 @@ export function permittedFamilies(
 export function canOpenKitchen(state: AccessState): boolean {
     return (
         permittedFamilies(state).length > 0 ||
-        PAGE_EXTRAS.some((extra) => can(state, extra.permission))
+        // The address too: settle-cash opens nothing for somebody whose Cash page is hidden.
+        PAGE_EXTRAS.some((extra) => can(state, extra.permission) && canOpenPath(state, extra.href))
     );
 }

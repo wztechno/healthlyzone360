@@ -3,7 +3,7 @@
  * Source: packages/i18n/catalogues/en/*.json
  * Regenerate: pnpm --filter @healthy360/i18n gen:keys
  *
- * 11342 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
+ * 11343 keys across 21 namespaces. Plural variants (zero, one, two, few, many, other)
  * are collapsed to their base key, because that is the key t() is called with.
  */
 
@@ -206,12 +206,13 @@ export interface NamespaceKeys {
     | 'member.suspend'
     | 'member.suspended'
     | 'member.title'
-    | 'pages.alsoOpens'
     | 'pages.cellLabel'
     | 'pages.columns.extras'
     | 'pages.columns.page'
+    | 'pages.dataUsedBy'
     | 'pages.levels.manage'
     | 'pages.levels.view'
+    | 'pages.sharesEditWith'
     | 'pages.tableLabel'
     | 'pages.unmappedCount'
     | 'pages.unmappedHeading'
@@ -11578,12 +11579,13 @@ export const TRANSLATION_KEYS: readonly TranslationKey[] = [
   'accessAdmin:member.suspend',
   'accessAdmin:member.suspended',
   'accessAdmin:member.title',
-  'accessAdmin:pages.alsoOpens',
   'accessAdmin:pages.cellLabel',
   'accessAdmin:pages.columns.extras',
   'accessAdmin:pages.columns.page',
+  'accessAdmin:pages.dataUsedBy',
   'accessAdmin:pages.levels.manage',
   'accessAdmin:pages.levels.view',
+  'accessAdmin:pages.sharesEditWith',
   'accessAdmin:pages.tableLabel',
   'accessAdmin:pages.unmappedCount',
   'accessAdmin:pages.unmappedHeading',

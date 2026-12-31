@@ -10,6 +10,7 @@ import {
     canOpenKitchen,
     canOpenPath,
     familiesInGroup,
+    pageAccess,
     permittedFamilies,
 } from './entity-registry.ts';
 
@@ -209,6 +210,128 @@ describe('an address', () => {
             ...PAGE_EXTRAS.map((extra) => extra.permission),
         );
         expect(routePaths().filter((path) => !canOpenPath(everything, path))).toEqual([]);
+    });
+});
+
+describe('a page a role hides', () => {
+    const INVENTORY = 'inventory.view_organisation';
+    const person = (...roles: { permissions: string[]; hides?: string[] }[]) => ({
+        ...makeAccessState({ permissions: roles.flatMap((role) => role.permissions) }),
+        rolePages: roles.map((role) => ({
+            permissions: new Set(role.permissions),
+            hiddenPages: new Set(role.hides ?? []),
+        })),
+    });
+    const opens = (state: ReturnType<typeof person>, key: string) =>
+        permittedFamilies(state).some((family) => family.key === key);
+
+    it('is gone from the list, its records and its new form, and nothing else is', () => {
+        const cook = person({
+            permissions: [INVENTORY, 'inventory.manage_organisation'],
+            hides: ['suppliers'],
+        });
+
+        expect(opens(cook, 'suppliers')).toBe(false);
+        for (const path of ['', '/abc', '/new']) {
+            expect(canOpenPath(cook, `/kitchen/suppliers${path}`)).toBe(false);
+        }
+        expect(canOpenPath(cook, '/kitchen/stock')).toBe(true);
+        expect(cook.permissions.has(INVENTORY)).toBe(true);
+    });
+
+    it('is not brought back by a role that has nothing to do with it', () => {
+        const cookWhoDrives = person(
+            { permissions: [INVENTORY], hides: ['suppliers'] },
+            { permissions: ['delivery.take_unassigned_organisation'] },
+        );
+        expect(opens(cookWhoDrives, 'suppliers')).toBe(false);
+    });
+
+    it('stays while one role both reaches it and shows it', () => {
+        expect(
+            opens(
+                person(
+                    { permissions: [INVENTORY], hides: ['suppliers'] },
+                    { permissions: [INVENTORY] },
+                ),
+                'suppliers',
+            ),
+        ).toBe(true);
+        expect(
+            opens(
+                person(
+                    { permissions: [INVENTORY], hides: ['suppliers'] },
+                    { permissions: [INVENTORY], hides: ['suppliers', 'stock'] },
+                ),
+                'suppliers',
+            ),
+        ).toBe(false);
+    });
+
+    it('never opens a page the permissions do not', () => {
+        expect(opens(person({ permissions: ['order.view_organisation'] }), 'stock')).toBe(false);
+    });
+
+    it('takes the new-member form with the Team page, whoever may invite', () => {
+        const state = person({
+            permissions: ['membership.view_organisation', 'membership.invite_organisation'],
+            hides: ['team'],
+        });
+        expect(canOpenPath(state, '/kitchen/team/new')).toBe(false);
+    });
+
+    it('closes Cash to settle-cash too, and the workspace when nothing is left', () => {
+        const state = person({ permissions: ['order.settle_cash_organisation'], hides: ['cash'] });
+        const cash = ENTITY_FAMILIES.find((family) => family.key === 'cash')!;
+
+        expect(pageAccess(state, cash)).toBe('none');
+        expect(canOpenKitchen(state)).toBe(false);
+    });
+
+    it('is stored by a key that may be added to and never renamed', () => {
+        // Renaming one silently shows the page again to everybody it was hidden from. If this
+        // fails on a rename, write a migration for `roles.hidden_pages` with it.
+        expect(ENTITY_FAMILIES.map((family) => family.key).sort()).toEqual([
+            'activity',
+            'allergen-classes',
+            'analytics',
+            'batch',
+            'branch-operating',
+            'cash',
+            'complaints',
+            'consumption-exceptions',
+            'cost-report',
+            'customers',
+            'delivery-windows',
+            'delivery-zones',
+            'dish-margins',
+            'ingredients',
+            'order-requirements',
+            'orders',
+            'packaging',
+            'plans',
+            'price-lists',
+            'procurement',
+            'production',
+            'production-batches',
+            'products',
+            'purchases',
+            'qc',
+            'quotations',
+            'recipes',
+            'review',
+            'roles',
+            'setup',
+            'stock',
+            'stock-duplicates',
+            'storefront',
+            'supplier-bills',
+            'suppliers',
+            'supplyOrders',
+            'team',
+            'temperatureLogs',
+            'wholesale',
+        ]);
     });
 });
 

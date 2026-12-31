@@ -180,6 +180,12 @@ describe('request headers (docs/api/conventions.md)', () => {
                         },
                         membership_id: 'membership-1',
                         permissions: ['organisation.view_current'],
+                        role_pages: [
+                            {
+                                permissions: ['organisation.view_current'],
+                                hidden_pages: ['stock'],
+                            },
+                        ],
                         entitlements: [],
                     },
                 },
@@ -196,6 +202,9 @@ describe('request headers (docs/api/conventions.md)', () => {
 
         const applied = await repositories.context.setContext({ organisationId: 'org-1' as never });
         expect(applied.branchId).toBe('branch-1');
+        expect(applied.rolePages).toEqual([
+            { permissions: ['organisation.view_current'], hiddenPages: ['stock'] },
+        ]);
 
         await repositories.devices.list();
         expect(calls[2]!.headers['X-Organisation-Id']).toBe('org-1');

@@ -92,6 +92,12 @@ export interface Device {
     readonly isCurrent: boolean;
 }
 
+/** One role as the page switch reads it: what it grants, and which kitchen pages it does not show. */
+export interface RolePages {
+    readonly permissions: readonly string[];
+    readonly hiddenPages: readonly string[];
+}
+
 /**
  * The server-validated context a request is executed in (plan §9). The client may *propose* a
  * context via `PUT /api/v1/me/context`, but only the server's echo is trusted.
@@ -101,6 +107,12 @@ export interface ActiveContext {
     readonly branchId: BranchId | null;
     readonly membershipId: MembershipId | null;
     readonly permissions: readonly string[];
+    /**
+     * Each role held today, with what it grants and the kitchen pages it hides. Empty while none
+     * hides one, and absent from a server that predates it. It decides what is shown; `permissions`
+     * is what is allowed.
+     */
+    readonly rolePages?: readonly RolePages[] | undefined;
     readonly entitlements: readonly string[];
     /** Bumped by the backend permission-version counter; invalidates cached permission sets. */
     readonly permissionVersion: number;

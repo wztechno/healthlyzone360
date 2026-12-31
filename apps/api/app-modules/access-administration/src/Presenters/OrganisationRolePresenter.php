@@ -67,6 +67,8 @@ final class OrganisationRolePresenter
         return [
             ...$this->summary($role, $holderCount, count($permissionCodes)),
             'permissions' => $permissionCodes,
+            // Kitchen pages this role does not show although its permissions would.
+            'hidden_pages' => $role->hidden_pages,
             // Who last changed what this role may reach — the one question an
             // access review asks that `created_by` cannot answer. Null on a
             // template, and on a role nobody has edited since AA1 added the

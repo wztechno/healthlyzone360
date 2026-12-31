@@ -77,7 +77,7 @@ final readonly class RoleWriter
      * platform-defined, and a request that could set the flag could create a
      * role it could then never edit.
      *
-     * @param  array{code: string, name_en: string, name_ar: string, description_en: ?string, description_ar: ?string, permissions: list<string>}  $input
+     * @param  array{code: string, name_en: string, name_ar: string, description_en: ?string, description_ar: ?string, permissions: list<string>, hidden_pages?: list<string>|null}  $input
      * @param  list<string>  $actorCodes
      *
      * @throws ApiException
@@ -98,6 +98,7 @@ final readonly class RoleWriter
                 'description_en' => $input['description_en'],
                 'description_ar' => $input['description_ar'],
                 'is_system' => false,
+                'hidden_pages' => $input['hidden_pages'] ?? [],
                 'created_by' => $actor->getKey(),
                 'updated_by' => $actor->getKey(),
                 'lock_version' => 0,
@@ -120,7 +121,7 @@ final readonly class RoleWriter
      * consequence nobody editing a permission list expects. Renaming is
      * `name_en`/`name_ar`, which is what a person means by it.
      *
-     * @param  array{name_en: string, name_ar: string, description_en: ?string, description_ar: ?string, permissions: list<string>}  $input
+     * @param  array{name_en: string, name_ar: string, description_en: ?string, description_ar: ?string, permissions: list<string>, hidden_pages?: list<string>|null}  $input
      * @param  list<string>  $actorCodes
      *
      * @throws ApiException
@@ -145,6 +146,10 @@ final readonly class RoleWriter
                 'description_en' => $input['description_en'],
                 'description_ar' => $input['description_ar'],
                 'updated_by' => $actor->getKey(),
+                // Not named in the request, not touched: a client that predates the
+                // field must not show every page a kitchen has hidden. Encoded here
+                // because a conditional update goes past the model's cast.
+                ...(isset($input['hidden_pages']) ? ['hidden_pages' => json_encode($input['hidden_pages'], JSON_THROW_ON_ERROR)] : []),
             ], $expectedLockVersion);
 
             $this->reconcileGrants($role, $codes);
@@ -208,9 +213,9 @@ final readonly class RoleWriter
     }
 
     /**
-     * The role's own code and the grants it ends up with, in catalogue order:
-     * what an access review asks of a role change. Keyed `role` and
-     * `permissions`, never anything holding `code`, which the recorder redacts.
+     * The role's own code, the grants it ends up with in catalogue order and the
+     * pages it hides: what an access review asks of a role change. Keyed `role`,
+     * `permissions` and `hidden_pages`, never anything holding `code`, which the recorder redacts.
      *
      * @param  list<string>|null  $permissions
      */
@@ -220,6 +225,7 @@ final readonly class RoleWriter
 
         if ($permissions !== null) {
             $metadata['permissions'] = $permissions;
+            $metadata['hidden_pages'] = $role->hidden_pages;
         }
 
         $this->audit->record(

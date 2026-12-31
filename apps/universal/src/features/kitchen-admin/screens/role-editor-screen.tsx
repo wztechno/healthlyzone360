@@ -38,7 +38,7 @@ import { useReturnTo } from '../../../navigation/use-return-to.ts';
 import { ROLE_MANAGE_PERMISSION, ROLE_VIEW_PERMISSION } from '../entity-registry.ts';
 import { focusField } from '../field-focus.ts';
 import { useKitchenTrailLeaf } from '../kitchen-ops-shell.tsx';
-import { toSavedCodes } from '../page-permissions.ts';
+import { toSavedCodes, toSavedPages } from '../page-permissions.ts';
 import { EditorGuardDialogs, RecordFormOpening } from '../record-form-opening.tsx';
 import { RolePagesTab } from '../role-pages-tab.tsx';
 import { RolePermissionsTab } from '../role-permissions-tab.tsx';
@@ -70,7 +70,7 @@ import { useUnsavedGuard } from '../use-unsaved-guard.ts';
  *
  * ## Pages and Advanced write the same state
  *
- * Both edit one `Set` of codes held here. Pages owns only the codes the registry names, so a save
+ * Both edit one `Set` of codes held here; Pages also keeps the pages the role hides. Pages owns only the codes the registry names, so a save
  * made entirely on that step keeps the publish codes and the own-scope six — the invariant
  * `page-permissions.ts` states and its test pins. Advanced can reach everything. Switching between
  * them mid-edit loses nothing, because there is nothing to lose: one set, two views of it.
@@ -125,6 +125,7 @@ interface Draft {
     readonly descriptionEn: string;
     readonly descriptionAr: string;
     readonly codes: ReadonlySet<string>;
+    readonly hiddenPages: ReadonlySet<string>;
 }
 
 interface Issue {
@@ -200,6 +201,7 @@ function RoleEditor() {
                 descriptionEn: '',
                 descriptionAr: '',
                 codes: new Set(),
+                hiddenPages: new Set(),
             };
         }
 
@@ -212,6 +214,7 @@ function RoleEditor() {
             descriptionEn: record.descriptionEn ?? '',
             descriptionAr: record.descriptionAr ?? '',
             codes: new Set(record.permissions),
+            hiddenPages: new Set(record.hiddenPages),
         };
     }, [draft, record]);
 
@@ -404,6 +407,7 @@ function RoleEditor() {
             descriptionAr:
                 current.descriptionAr.trim() === '' ? null : current.descriptionAr.trim(),
             permissions,
+            hiddenPages: toSavedPages(current),
         };
 
         if (isNew) {
@@ -757,10 +761,10 @@ function RoleEditor() {
                         <View className="z-auto rounded-[18px] border border-stroke-subtle bg-surface-raised p-4">
                             <RolePagesTab
                                 testID="kitchen-role-editor-pages"
-                                codes={current.codes}
+                                access={current}
                                 disabled={readOnly}
-                                onChange={(codes) => {
-                                    edit({ codes });
+                                onChange={(access) => {
+                                    edit({ codes: access.codes, hiddenPages: access.hiddenPages });
                                 }}
                             />
                         </View>

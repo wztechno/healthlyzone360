@@ -12,9 +12,14 @@ import {
     levelsFor,
     pageLevelFor,
     pageSections,
+    setExtra,
+    setPage,
+    shownLevel,
     toSavedCodes,
+    toSavedPages,
     unmappedCodes,
 } from './page-permissions.ts';
+import type { PageRow, RoleAccess } from './page-permissions.ts';
 
 /*
  * The Pages tab is a lossless projection over a role's permission codes, and these are the four
@@ -28,6 +33,31 @@ function family(key: string): EntityFamily {
     if (found === undefined) throw new Error(`No family ${key}`);
     return found;
 }
+
+const EMPTY: RoleAccess = { codes: new Set(), hiddenPages: new Set() };
+
+/** A role on codes alone, as every role was before a page could be hidden. */
+const holding = (...codes: string[]): RoleAccess => ({
+    codes: new Set(codes),
+    hiddenPages: new Set(),
+});
+
+function row(access: RoleAccess, key: string): PageRow {
+    const found = pageSections(access)
+        .flatMap((section) => section.rows)
+        .find((candidate) => candidate.family.key === key);
+    if (found === undefined) throw new Error(`No row ${key}`);
+    return found;
+}
+
+const shownKeys = (access: RoleAccess) =>
+    ENTITY_FAMILIES.filter((f) => shownLevel(f, access) !== 'none').map((f) => f.key);
+
+/** What a saved role reopens as. */
+const reopened = (access: RoleAccess): RoleAccess => ({
+    codes: new Set(toSavedCodes(access.codes)),
+    hiddenPages: new Set(toSavedPages(access)),
+});
 
 describe('levels a family offers', () => {
     it('offers None and View where nobody can write from this workspace', () => {
@@ -91,45 +121,24 @@ describe('reading a level off a code set', () => {
 });
 
 describe('the grid', () => {
-    it('names the siblings a shared code moves with it', () => {
-        // `catalogue.view_organisation` gates several families. The row has to say so, because
-        // setting one and watching the others move is otherwise indistinguishable from a bug.
-        const sections = pageSections(new Set());
-        const rows = sections.flatMap((section) => section.rows);
-        const ingredients = rows.find((row) => row.family.key === 'ingredients');
+    it('names the shown pages whose Edit is the same code, and only while this one is shown', () => {
+        const stock = setPage(
+            setPage(EMPTY, family('stock'), 'view'),
+            family('suppliers'),
+            'manage',
+        );
 
-        expect(ingredients).toBeDefined();
-        expect(ingredients?.alsoOpens.map((sibling) => sibling.key)).toEqual([
-            'packaging',
-            'products',
-            'allergen-classes',
-        ]);
-        for (const sibling of ingredients?.alsoOpens ?? []) {
-            expect(sibling.permission).toBe('catalogue.view_organisation');
-            expect(sibling.key).not.toBe('ingredients');
-        }
-    });
-
-    it('leaves a family that owns its code with no siblings', () => {
-        const rows = pageSections(new Set()).flatMap((section) => section.rows);
-
-        expect(rows.find((row) => row.family.key === 'supplyOrders')?.alsoOpens).toEqual([]);
-    });
-
-    it('moves the siblings when one of them is set', () => {
-        // The projection, stated. Setting Ingredients to View sets its siblings to View,
-        // because that is what the one code the backend checks actually does.
-        const next = applyPageLevel(new Set(), family('ingredients'), 'view');
-        const rows = pageSections(next).flatMap((row) => row.rows);
-
-        expect(rows.find((row) => row.family.key === 'products')?.level).toBe('view');
-        expect(rows.find((row) => row.family.key === 'packaging')?.level).toBe('view');
-        // And nothing on a different code moved.
-        expect(rows.find((row) => row.family.key === 'orders')?.level).toBe('none');
+        expect(row(stock, 'suppliers').sharesEditWith.map((page) => page.key)).toEqual(['stock']);
+        expect(row(stock, 'stock').sharesEditWith.map((page) => page.key)).toEqual(['suppliers']);
+        expect(row(stock, 'qc').sharesEditWith).toEqual([]);
+        // Cash opens with the code that edits Orders, so each names the other.
+        const desk = setPage(setPage(EMPTY, family('orders'), 'manage'), family('cash'), 'view');
+        expect(row(desk, 'orders').sharesEditWith.map((page) => page.key)).toEqual(['cash']);
+        expect(row(desk, 'cash').sharesEditWith.map((page) => page.key)).toEqual(['orders']);
     });
 
     it('covers every family exactly once, in group order', () => {
-        const rows = pageSections(new Set()).flatMap((section) => section.rows);
+        const rows = pageSections(EMPTY).flatMap((section) => section.rows);
 
         expect(rows).toHaveLength(ENTITY_FAMILIES.length);
         expect(rows.map((row) => row.family.key).sort()).toEqual(
@@ -138,7 +147,7 @@ describe('the grid', () => {
     });
 
     it('draws every extra under the family that owns it', () => {
-        const rows = pageSections(new Set()).flatMap((section) => section.rows);
+        const rows = pageSections(EMPTY).flatMap((section) => section.rows);
 
         for (const extra of PAGE_EXTRAS) {
             const parent = rows.find((row) => row.family.key === extra.familyKey);
@@ -150,7 +159,7 @@ describe('the grid', () => {
     it('draws the access group last', () => {
         // Not decoration: the group order is "how immediate is this", and nobody is waiting on
         // access administration.
-        const sections = pageSections(new Set());
+        const sections = pageSections(EMPTY);
 
         expect(sections.at(-1)?.group).toBe('access');
         expect(familiesInGroup('access').map((f) => f.key)).toEqual(['team', 'roles', 'customers']);
@@ -242,6 +251,102 @@ describe('writing back', () => {
         const off = applyExtra(on, extra!, false);
         expect(off.has(extra!.permission)).toBe(false);
         expect(off.has('order.view_organisation')).toBe(true);
+    });
+});
+
+describe('moving one page', () => {
+    it('hides one page of nine and leaves the code and the other eight', () => {
+        const before = holding('inventory.view_organisation');
+        const after = setPage(before, family('suppliers'), 'none');
+
+        expect(shownKeys(after)).toEqual(shownKeys(before).filter((key) => key !== 'suppliers'));
+        expect(after.codes).toEqual(before.codes);
+        expect(toSavedPages(after)).toEqual(['suppliers']);
+        expect(row(after, 'suppliers').dataUsedBy.map((page) => page.key)).toContain('stock');
+        expect(row(after, 'stock').dataUsedBy).toEqual([]);
+    });
+
+    it('takes the code out with the last page using it, and leaves no switch behind', () => {
+        let access = holding('inventory.view_organisation', 'inventory.manage_organisation');
+        for (const key of shownKeys(access)) access = setPage(access, family(key), 'none');
+
+        expect(toSavedCodes(access.codes)).toEqual([]);
+        expect(toSavedPages(access)).toEqual([]);
+    });
+
+    it('keeps a code another page only reads through', () => {
+        // Plans and Needs review read price lists without being the price list page.
+        const access = setPage(EMPTY, family('plans'), 'view');
+        const shown = setPage(access, family('price-lists'), 'view');
+        const hidden = setPage(shown, family('price-lists'), 'none');
+
+        expect(shownLevel(family('plans'), hidden)).toBe('view');
+        expect(shownLevel(family('price-lists'), hidden)).toBe('none');
+    });
+
+    it('opens the page asked for and not the others on its code', () => {
+        const access = setPage(EMPTY, family('stock'), 'view');
+
+        expect(shownKeys(access)).toEqual(['stock']);
+        expect(shownKeys(setPage(access, family('suppliers'), 'view'))).toEqual(
+            ENTITY_FAMILIES.map((f) => f.key).filter(
+                (key) => key === 'stock' || key === 'suppliers',
+            ),
+        );
+    });
+
+    it('moves no other page between shown and hidden, from any start, and saves what it shows', () => {
+        const everything = holding(
+            ...ENTITY_FAMILIES.flatMap((f) => [
+                f.permission,
+                ...(f.managePermission === null ? [] : [f.managePermission]),
+            ]),
+        );
+        for (const start of [EMPTY, everything, holding('inventory.view_organisation')]) {
+            for (const f of ENTITY_FAMILIES) {
+                for (const level of levelsFor(f)) {
+                    const next = setPage(start, f, level);
+                    // View takes the edit code away, and Cash and Storefront open with one. It is
+                    // the same code on the server, and the row names them under "shared with".
+                    const others = (access: RoleAccess) =>
+                        shownKeys(access).filter(
+                            (key) =>
+                                key !== f.key &&
+                                !(
+                                    level === 'view' &&
+                                    family(key).permission === f.managePermission
+                                ),
+                        );
+
+                    expect([f.key, level, others(next)]).toEqual([f.key, level, others(start)]);
+                    expect(shownLevel(f, next)).toBe(level);
+                    expect(shownKeys(reopened(next))).toEqual(shownKeys(next));
+                    // The server refuses it: nobody can hide the page that shows pages again.
+                    expect(toSavedPages(next)).not.toContain('roles');
+                }
+            }
+        }
+    });
+
+    it('closes Cash for good, and settle-cash opens it again', () => {
+        const settle = extrasForFamily('cash')[0]!;
+        const access = holding(
+            'order.view_organisation',
+            'order.manage_organisation',
+            settle.permission,
+        );
+        const closed = setPage(access, family('cash'), 'none');
+
+        expect(shownLevel(family('cash'), closed)).toBe('none');
+        expect(closed.codes.has(settle.permission)).toBe(false);
+        expect(shownLevel(family('orders'), closed)).toBe('manage');
+        expect(toSavedPages(setExtra(closed, settle, true))).toEqual([]);
+    });
+
+    it('keeps the key of a page this build does not know', () => {
+        expect(toSavedPages({ codes: new Set(), hiddenPages: new Set(['a-later-page']) })).toEqual([
+            'a-later-page',
+        ]);
     });
 });
 

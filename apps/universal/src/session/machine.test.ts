@@ -1,5 +1,6 @@
 import type { MeResponse } from '@healthy360/api-client';
 import type {
+    ActiveContext,
     BranchId,
     Membership,
     MembershipId,
@@ -249,6 +250,27 @@ describe('buildAccessState', () => {
         expect(state.permissions.has('catalogue.manage_organisation')).toBe(false);
         expect(state.permissions.has('order.manage_organisation')).toBe(false);
         expect([...state.entitlements].every((key) => key.startsWith('feature.'))).toBe(true);
+    });
+
+    it('carries what each role hides, and nothing while no role hides a page', () => {
+        const stateFor = (rolePages: ActiveContext['rolePages']) =>
+            buildAccessState({
+                mode: 'staff',
+                phase: 'ready',
+                me: testMeResponse({ activeContext: testActiveContext({ rolePages }) }),
+            });
+
+        expect(stateFor([]).rolePages).toBeUndefined();
+        expect(stateFor(undefined).rolePages).toBeUndefined();
+        expect(
+            stateFor([{ permissions: ['order.view_organisation'], hiddenPages: ['analytics'] }])
+                .rolePages,
+        ).toEqual([
+            {
+                permissions: new Set(['order.view_organisation']),
+                hiddenPages: new Set(['analytics']),
+            },
+        ]);
     });
 
     it('carries the forced password change straight from /me onto the access state', () => {
