@@ -8,6 +8,7 @@ import type {
     OwnerRevocation,
     PlatformKitchen,
     PlatformKitchenSummary,
+    RenameKitchenRequest,
     SuspendKitchenRequest,
 } from '@healthy360/api-client/contracts';
 import {
@@ -157,6 +158,48 @@ export function useReactivateKitchenMutation(): UseMutationResult<
     return useMutation({
         mutationFn: ({ kitchen, ...request }: ReactivateKitchenVariables) =>
             repositories.platformAdmin.reactivateKitchen(kitchen, request),
+        onSuccess: onWritten,
+    });
+}
+
+export interface RenameKitchenVariables extends RenameKitchenRequest {
+    readonly kitchen: string;
+}
+
+export function useRenameKitchenMutation(): UseMutationResult<
+    PlatformKitchenSummary,
+    unknown,
+    RenameKitchenVariables
+> {
+    const repositories = useRepositories();
+    const onWritten = usePlatformAdminWriteEffects();
+
+    return useMutation({
+        mutationFn: ({ kitchen, ...request }: RenameKitchenVariables) =>
+            repositories.platformAdmin.renameKitchen(kitchen, request),
+        onSuccess: onWritten,
+    });
+}
+
+export interface KitchenListingVariables extends LockedPlatformRequest {
+    readonly kitchen: string;
+    /** `true` lists the kitchen on the marketplace, `false` hides it. */
+    readonly shown: boolean;
+}
+
+export function useKitchenListingMutation(): UseMutationResult<
+    PlatformKitchenSummary,
+    unknown,
+    KitchenListingVariables
+> {
+    const repositories = useRepositories();
+    const onWritten = usePlatformAdminWriteEffects();
+
+    return useMutation({
+        mutationFn: ({ kitchen, shown, ...request }: KitchenListingVariables) =>
+            shown
+                ? repositories.platformAdmin.unhideKitchen(kitchen, request)
+                : repositories.platformAdmin.hideKitchen(kitchen, request),
         onSuccess: onWritten,
     });
 }

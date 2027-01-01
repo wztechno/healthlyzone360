@@ -15,8 +15,10 @@ import {
     ErrorState,
     Icon,
     LensBar,
+    Switch,
     TableSkeleton,
     Text,
+    useToast,
 } from '@healthy360/design-system';
 import type { DataTableColumn, LensFigure, LensTone, MenuItem } from '@healthy360/design-system';
 import { useFormatter } from '@healthy360/i18n';
@@ -28,6 +30,7 @@ import { View } from 'react-native';
 import { Gate } from '../../../access/gate.tsx';
 import { toFailure } from '../../../data/hooks.ts';
 import {
+    useKitchenListingMutation,
     usePlatformKitchenQuery,
     usePlatformKitchensQuery,
 } from '../../../data/platform-admin-hooks.ts';
@@ -36,6 +39,8 @@ import { RecordViewPage } from '../../kitchen-admin/catalogue/record-view-page.t
 import { kitchenRowTestId, ownerRowTestId, tenantStatusKey, tenantStatusTone } from '../format.ts';
 import {
     EndMembershipDialog,
+    HideKitchenDialog,
+    RenameKitchenDialog,
     InviteOwnerDialog,
     ReactivateKitchenDialog,
     SuspendKitchenDialog,
@@ -52,9 +57,10 @@ import { PLATFORM_NEW_KITCHEN_HREF } from '../platform-admin-chrome.tsx';
  * - **The table:** Kitchen (name over slug), Status, Owners, Branches and Published. A kitchen with
  *   no owner says so on its row in amber — it is the most actionable thing this list can tell an
  *   operator, and a `0` in a column is how it goes unnoticed for a month. A row opens the kitchen;
- *   its ⋯ menu has View, Invite an owner, and Suspend or Reactivate.
+ *   its ⋯ menu has View, Invite an owner, Hide from or Show on the marketplace, and Suspend or
+ *   Reactivate. A hidden kitchen carries a Hidden badge beside its status.
  * - **The kitchen** opens as the record pop-up over the list (`?view=<slug>`), as every admin View
- *   does: its catalogue as figures, its owners and branches as tables, Reactivate or Suspend at
+ *   does: its catalogue as figures, the marketplace switch, its owners and branches as tables, Reactivate or Suspend at
  *   its foot.
  *
  * ## The whole list is read, then filtered here
@@ -88,6 +94,8 @@ const FILTER_TONES: Readonly<Record<KitchenTenantStatus, LensTone>> = {
 type KitchenDialog =
     | { readonly kind: 'suspend'; readonly kitchen: KitchenTarget }
     | { readonly kind: 'reactivate'; readonly kitchen: KitchenTarget }
+    | { readonly kind: 'hide'; readonly kitchen: KitchenTarget }
+    | { readonly kind: 'rename'; readonly kitchen: KitchenTarget }
     | { readonly kind: 'invite'; readonly kitchen: KitchenTarget }
     | {
           readonly kind: 'end';
@@ -110,6 +118,31 @@ function KitchensList() {
     const [filter, setFilter] = useState<FilterKey>('all');
     const [search, setSearch] = useState('');
     const [dialog, setDialog] = useState<KitchenDialog | null>(null);
+
+    // Hiding is confirmed in a dialog, since it stops online orders; showing again is one press.
+    const toast = useToast();
+    const listing = useKitchenListingMutation();
+    const show = (kitchen: KitchenTarget) => {
+        listing.mutate(
+            { kitchen: kitchen.slug, lockVersion: kitchen.lockVersion, shown: true },
+            {
+                onSuccess: () => {
+                    toast.show({
+                        testID: 'platform-admin-shown-toast',
+                        tone: 'success',
+                        message: t('platformAdmin:marketplace.shown', { name: kitchen.name }),
+                    });
+                },
+                onError: (error) => {
+                    toast.show({
+                        testID: 'platform-admin-show-failed-toast',
+                        tone: 'danger',
+                        message: toFailure(error)?.message ?? '',
+                    });
+                },
+            },
+        );
+    };
 
     const kitchens = usePlatformKitchensQuery({});
     const { hasNextPage, isFetchingNextPage, fetchNextPage } = kitchens;
@@ -187,15 +220,24 @@ function KitchensList() {
             key: 'status',
             role: 'status',
             label: t('platformAdmin:kitchens.column.status'),
-            width: 140,
+            width: 180,
             priority: 90,
             value: (row) => t(tenantStatusKey(row.status)),
             render: (row) => (
-                <Badge
-                    testID={`${kitchenRowTestId(row.id)}-status`}
-                    tone={tenantStatusTone(row.status)}
-                    label={t(tenantStatusKey(row.status))}
-                />
+                <View className="flex-row items-center gap-1.5">
+                    <Badge
+                        testID={`${kitchenRowTestId(row.id)}-status`}
+                        tone={tenantStatusTone(row.status)}
+                        label={t(tenantStatusKey(row.status))}
+                    />
+                    {row.marketplaceHiddenAt === null ? null : (
+                        <Badge
+                            testID={`${kitchenRowTestId(row.id)}-hidden`}
+                            tone="neutral"
+                            label={t('platformAdmin:marketplace.badge')}
+                        />
+                    )}
+                </View>
             ),
         },
         {
@@ -363,6 +405,19 @@ function KitchensList() {
                                     open(row.slug);
                                 },
                             },
+                            ...(row.status === 'closed'
+                                ? []
+                                : [
+                                      {
+                                          key: 'rename',
+                                          label: t('platformAdmin:rename.action'),
+                                          icon: DATA_TABLE_ROW_ICONS.edit,
+                                          testID: `${kitchenRowTestId(row.id)}-rename`,
+                                          onSelect: () => {
+                                              setDialog({ kind: 'rename', kitchen: targetOf(row) });
+                                          },
+                                      },
+                                  ]),
                             {
                                 key: 'invite',
                                 label: t('platformAdmin:invite.title'),
@@ -372,6 +427,31 @@ function KitchensList() {
                                     setDialog({ kind: 'invite', kitchen: targetOf(row) });
                                 },
                             },
+                            ...(row.marketplaceHiddenAt !== null
+                                ? [
+                                      {
+                                          key: 'show',
+                                          label: t('platformAdmin:marketplace.show'),
+                                          icon: 'eye' as const,
+                                          testID: `${kitchenRowTestId(row.id)}-show`,
+                                          onSelect: () => {
+                                              show(targetOf(row));
+                                          },
+                                      },
+                                  ]
+                                : isTradingStatus(row.status)
+                                  ? [
+                                        {
+                                            key: 'hide',
+                                            label: t('platformAdmin:marketplace.hide'),
+                                            icon: 'eyeOff' as const,
+                                            testID: `${kitchenRowTestId(row.id)}-hide`,
+                                            onSelect: () => {
+                                                setDialog({ kind: 'hide', kitchen: targetOf(row) });
+                                            },
+                                        },
+                                    ]
+                                  : []),
                             ...(isReactivatable(row.status)
                                 ? [
                                       {
@@ -417,6 +497,8 @@ function KitchensList() {
                         open(null);
                     }}
                     onDialog={setDialog}
+                    onShow={show}
+                    showing={listing.isPending}
                     formatDate={(value) => formatter.formatDate(value, { dateStyle: 'medium' })}
                 />
             )}
@@ -430,6 +512,20 @@ function KitchensList() {
                 />
             ) : dialog.kind === 'reactivate' ? (
                 <ReactivateKitchenDialog
+                    kitchen={dialog.kitchen}
+                    onClose={() => {
+                        setDialog(null);
+                    }}
+                />
+            ) : dialog.kind === 'hide' ? (
+                <HideKitchenDialog
+                    kitchen={dialog.kitchen}
+                    onClose={() => {
+                        setDialog(null);
+                    }}
+                />
+            ) : dialog.kind === 'rename' ? (
+                <RenameKitchenDialog
                     kitchen={dialog.kitchen}
                     onClose={() => {
                         setDialog(null);
@@ -465,11 +561,16 @@ function KitchenSheet({
     slug,
     onClose,
     onDialog,
+    onShow,
+    showing,
     formatDate,
 }: {
     readonly slug: string;
     readonly onClose: () => void;
     readonly onDialog: (dialog: KitchenDialog) => void;
+    readonly onShow: (kitchen: KitchenTarget) => void;
+    /** Showing it again is on its way to the server. */
+    readonly showing: boolean;
     readonly formatDate: (value: string) => string;
 }) {
     const { t } = useTranslation();
@@ -488,6 +589,7 @@ function KitchenSheet({
     const testID = 'platform-admin-kitchen';
     const target = targetOf(record);
     const owners = record.owners;
+    const hiddenAt = record.marketplaceHiddenAt;
 
     const ownerColumns: readonly DataTableColumn<PlatformKitchenOwner>[] = [
         {
@@ -720,6 +822,35 @@ function KitchenSheet({
                 )
             }
             sections={[
+                // A kitchen that is not trading is off the marketplace anyway.
+                ...(isTradingStatus(record.status) || hiddenAt !== null
+                    ? [
+                          {
+                              key: 'marketplace',
+                              title: t('platformAdmin:marketplace.title'),
+                              icon: 'store' as const,
+                              content: (
+                                  <Switch
+                                      testID={`${testID}-marketplace`}
+                                      label={t('platformAdmin:marketplace.switch')}
+                                      checked={hiddenAt === null}
+                                      stateLabel={
+                                          hiddenAt === null
+                                              ? t('platformAdmin:marketplace.stateOn')
+                                              : t('platformAdmin:marketplace.stateOff', {
+                                                    date: formatDate(hiddenAt),
+                                                })
+                                      }
+                                      disabled={showing}
+                                      onChange={(shown) => {
+                                          if (shown) onShow(target);
+                                          else onDialog({ kind: 'hide', kitchen: target });
+                                      }}
+                                  />
+                              ),
+                          },
+                      ]
+                    : []),
                 {
                     key: 'branches',
                     title: t('platformAdmin:detail.branchesTitle'),
@@ -763,22 +894,35 @@ function KitchenSheet({
                             },
                         },
                     })}
-            {...(isTradingStatus(record.status)
-                ? {
+            {...(record.status === 'closed'
+                ? {}
+                : {
                       actions: [
                           {
-                              key: 'suspend',
-                              label: t('platformAdmin:lifecycle.suspend'),
-                              icon: 'pause' as const,
-                              tone: 'danger' as const,
-                              testID: `${testID}-suspend`,
+                              key: 'rename',
+                              label: t('platformAdmin:rename.action'),
+                              icon: DATA_TABLE_ROW_ICONS.edit,
+                              testID: `${testID}-rename`,
                               onSelect: () => {
-                                  onDialog({ kind: 'suspend', kitchen: target });
+                                  onDialog({ kind: 'rename', kitchen: target });
                               },
                           },
+                          ...(isTradingStatus(record.status)
+                              ? [
+                                    {
+                                        key: 'suspend',
+                                        label: t('platformAdmin:lifecycle.suspend'),
+                                        icon: 'pause' as const,
+                                        tone: 'danger' as const,
+                                        testID: `${testID}-suspend`,
+                                        onSelect: () => {
+                                            onDialog({ kind: 'suspend', kitchen: target });
+                                        },
+                                    },
+                                ]
+                              : []),
                       ],
-                  }
-                : {})}
+                  })}
         />
     );
 }

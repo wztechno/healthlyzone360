@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $suspended_at
  * @property string|null $suspension_reason
  * @property string|null $suspended_by
+ * @property CarbonImmutable|null $marketplace_hidden_at off the marketplace, still trading at the desk and with businesses
  * @property string|null $created_by
  * @property int $lock_version
  * @property string|null $tagline_en storefront copy, public on the marketplace
@@ -58,6 +59,7 @@ class Organisation extends BaseModel
         return [
             'status' => OrganisationStatus::class,
             'suspended_at' => 'immutable_datetime',
+            'marketplace_hidden_at' => 'immutable_datetime',
             'cuisines_en' => 'array',
             'cuisines_ar' => 'array',
         ];

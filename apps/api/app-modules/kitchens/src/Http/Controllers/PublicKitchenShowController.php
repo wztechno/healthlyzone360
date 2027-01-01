@@ -29,6 +29,11 @@ use Illuminate\Http\Request;
  * would tell an anonymous caller which organisations exist and what the
  * platform has done to them, which is nobody's business but the tenant's.
  *
+ * A kitchen the platform has hidden from the marketplace answers by identifier
+ * only, never by slug, and says so in `marketplace_hidden`: a business buyer and
+ * an existing subscriber still read its name and delivery windows here, and the
+ * storefront draws the flag as not found.
+ *
  * `paused_until` is the kitchen's own timed pause, for the storefront's banner.
  * It is the only setting that leaves here, and it is on this read rather than the
  * list. The settings row sits behind the kitchen's row policy, so it is read in
@@ -52,9 +57,11 @@ final class PublicKitchenShowController
         // Either the identifier or the slug: a client that walked the list holds
         // one, and a human reading a link holds the other. The same convention
         // the kitchen-admin surfaces already use for `{item}` and `{channel}`.
-        $found = $this->kitchens->visible()
+        $byIdentifier = preg_match('/^[0-9a-f-]{36}$/i', $kitchen) === 1;
+
+        $found = $this->kitchens->visible(includeHidden: $byIdentifier)
             ->where(fn ($query) => $query->where('slug', $kitchen)->when(
-                preg_match('/^[0-9a-f-]{36}$/i', $kitchen) === 1,
+                $byIdentifier,
                 fn ($scoped) => $scoped->orWhere('id', $kitchen),
             ))
             ->first();
@@ -64,7 +71,11 @@ final class PublicKitchenShowController
         }
 
         return ApiResponse::data(
-            [...$this->projector->kitchen($found, $locale), 'paused_until' => $this->pausedUntil($found)],
+            [
+                ...$this->projector->kitchen($found, $locale),
+                'paused_until' => $this->pausedUntil($found),
+                'marketplace_hidden' => $found->marketplace_hidden_at !== null,
+            ],
             ['locale' => $locale],
         );
     }

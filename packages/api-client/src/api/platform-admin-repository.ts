@@ -17,6 +17,7 @@ import type {
     PlatformKitchenBranch,
     PlatformKitchenOwner,
     PlatformKitchenSummary,
+    RenameKitchenRequest,
     SuspendKitchenRequest,
 } from '../contracts/platform-admin.ts';
 import type {
@@ -77,6 +78,7 @@ function mapSummary(wire: WireSummary): PlatformKitchenSummary {
         ownerCount: wire.owner_count,
         catalogue: mapCatalogueCounts(wire.catalogue),
         suspendedAt: (wire.suspended_at ?? null) as IsoDateTime | null,
+        marketplaceHiddenAt: (wire.marketplace_hidden_at ?? null) as IsoDateTime | null,
         lockVersion: wire.lock_version,
         createdAt: (wire.created_at ?? null) as IsoDateTime | null,
     };
@@ -202,6 +204,46 @@ export function createApiPlatformAdminRepository(transport: Transport): Platform
             const payload = await transport.request<{ readonly kitchen: WireSummary }>({
                 method: 'POST',
                 path: `${BASE}/${encodeURIComponent(kitchen)}/reactivate`,
+                headers: { 'If-Match': `"${request.lockVersion}"` },
+            });
+
+            return mapSummary(payload.kitchen);
+        },
+
+        async renameKitchen(
+            kitchen: OrganisationId | string,
+            request: RenameKitchenRequest,
+        ): Promise<PlatformKitchenSummary> {
+            const payload = await transport.request<{ readonly kitchen: WireSummary }>({
+                method: 'POST',
+                path: `${BASE}/${encodeURIComponent(kitchen)}/rename`,
+                headers: { 'If-Match': `"${request.lockVersion}"` },
+                body: { name: request.name },
+            });
+
+            return mapSummary(payload.kitchen);
+        },
+
+        async hideKitchen(
+            kitchen: OrganisationId | string,
+            request: LockedPlatformRequest,
+        ): Promise<PlatformKitchenSummary> {
+            const payload = await transport.request<{ readonly kitchen: WireSummary }>({
+                method: 'POST',
+                path: `${BASE}/${encodeURIComponent(kitchen)}/hide`,
+                headers: { 'If-Match': `"${request.lockVersion}"` },
+            });
+
+            return mapSummary(payload.kitchen);
+        },
+
+        async unhideKitchen(
+            kitchen: OrganisationId | string,
+            request: LockedPlatformRequest,
+        ): Promise<PlatformKitchenSummary> {
+            const payload = await transport.request<{ readonly kitchen: WireSummary }>({
+                method: 'POST',
+                path: `${BASE}/${encodeURIComponent(kitchen)}/unhide`,
                 headers: { 'If-Match': `"${request.lockVersion}"` },
             });
 

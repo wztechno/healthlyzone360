@@ -293,13 +293,16 @@ use Healthy360\Organisations\Http\Controllers\CurrentOrganisationController;
 use Healthy360\Payments\Http\Controllers\PaymentIntentCaptureController;
 use Healthy360\Payments\Http\Controllers\PaymentIntentStoreController;
 use Healthy360\Payments\Http\Controllers\PaymentRefundStoreController;
+use Healthy360\PlatformAdministration\Http\Controllers\PlatformKitchenHideController;
 use Healthy360\PlatformAdministration\Http\Controllers\PlatformKitchenIndexController;
 use Healthy360\PlatformAdministration\Http\Controllers\PlatformKitchenOwnerInvitationController;
 use Healthy360\PlatformAdministration\Http\Controllers\PlatformKitchenOwnerRevokeController;
 use Healthy360\PlatformAdministration\Http\Controllers\PlatformKitchenReactivateController;
+use Healthy360\PlatformAdministration\Http\Controllers\PlatformKitchenRenameController;
 use Healthy360\PlatformAdministration\Http\Controllers\PlatformKitchenShowController;
 use Healthy360\PlatformAdministration\Http\Controllers\PlatformKitchenStoreController;
 use Healthy360\PlatformAdministration\Http\Controllers\PlatformKitchenSuspendController;
+use Healthy360\PlatformAdministration\Http\Controllers\PlatformKitchenUnhideController;
 use Healthy360\Pricing\Http\Controllers\ItemChannelPricesSetController;
 use Healthy360\Pricing\Http\Controllers\ItemChannelPricesShowController;
 use Healthy360\Pricing\Http\Controllers\ItemPacksSetController;
@@ -3580,6 +3583,19 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
                 Route::post('/{organisation}/reactivate', PlatformKitchenReactivateController::class)
                     ->middleware('precondition')
                     ->name('platform.organisations.kitchens.reactivate');
+
+                Route::post('/{organisation}/rename', PlatformKitchenRenameController::class)
+                    ->middleware('precondition')
+                    ->name('platform.organisations.kitchens.rename');
+
+                // Off the marketplace, still trading at the desk and with businesses.
+                Route::post('/{organisation}/hide', PlatformKitchenHideController::class)
+                    ->middleware('precondition')
+                    ->name('platform.organisations.kitchens.hide');
+
+                Route::post('/{organisation}/unhide', PlatformKitchenUnhideController::class)
+                    ->middleware('precondition')
+                    ->name('platform.organisations.kitchens.unhide');
 
                 Route::post('/{organisation}/owners/invitations', PlatformKitchenOwnerInvitationController::class)
                     ->name('platform.organisations.kitchens.owners.invitations.store');

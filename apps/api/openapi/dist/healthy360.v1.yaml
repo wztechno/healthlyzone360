@@ -11046,7 +11046,8 @@ paths:
         `window_ended` (the slot asked for today is over), `lead_time_not_met`
         (with `earliest_at` and `lead_minutes`), `below_zone_minimum` (with
         `minimum_minor` and `currency_code`), `kitchen_paused` (with
-        `paused_until`), `window_full` (with `requested_date` and
+        `paused_until`), `kitchen_hidden` (the platform has taken the kitchen off
+        the marketplace), `window_full` (with `requested_date` and
         `delivery_window_code`), `phone_required` (a delivery with no live phone
         on the address or the account, so the driver has nobody to ring),
         plus the whole line vocabulary,
@@ -25523,6 +25524,148 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /platform/organisations/kitchens/{organisation}/rename:
+    post:
+      operationId: renamePlatformKitchen
+      tags:
+        - Platform administration
+      summary: Rename a kitchen
+      description: |
+        Changes the kitchen's name everywhere it is shown. Its slug, and so every
+        link to it, stays as it is.
+
+        `409` with `details.status` when the kitchen is `closed`. **`If-Match` is
+        required**, for the reason suspend gives.
+
+        Requires `organisation.manage_platform`.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - $ref: '#/components/parameters/PlatformKitchenPath'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XClientRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenamePlatformKitchenRequest'
+      responses:
+        '200':
+          description: The renamed kitchen, with its new validator.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformKitchenSummaryEnvelope'
+        '400':
+          $ref: '#/components/responses/RequestInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/PlatformKitchenLifecycleConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /platform/organisations/kitchens/{organisation}/hide:
+    post:
+      operationId: hidePlatformKitchen
+      tags:
+        - Platform administration
+      summary: Hide a kitchen from the marketplace
+      description: |
+        Takes a live kitchen off the marketplace without suspending it. Its page,
+        meals and plans leave every public list, and a customer is refused with
+        `kitchen_hidden` at checkout and on a new subscription. The order desk,
+        business sales and subscriptions already running carry on.
+
+        `409` with `details.status` when the kitchen is not `active` or is already
+        hidden. **`If-Match` is required**, for the reason suspend gives.
+
+        Requires `organisation.manage_platform`.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - $ref: '#/components/parameters/PlatformKitchenPath'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XClientRequestId'
+      responses:
+        '200':
+          description: The kitchen, hidden, with its new validator.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformKitchenSummaryEnvelope'
+        '400':
+          $ref: '#/components/responses/RequestInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/PlatformKitchenLifecycleConflict'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /platform/organisations/kitchens/{organisation}/unhide:
+    post:
+      operationId: unhidePlatformKitchen
+      tags:
+        - Platform administration
+      summary: Show a hidden kitchen on the marketplace again
+      description: |
+        The twin of hide. `409` when the kitchen is not hidden. **`If-Match` is
+        required**.
+
+        Requires `organisation.manage_platform`.
+      parameters:
+        - $ref: '#/components/parameters/XOrganisationIdRequired'
+        - $ref: '#/components/parameters/PlatformKitchenPath'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XClientRequestId'
+      responses:
+        '200':
+          description: The kitchen, listed again, with its new validator.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformKitchenSummaryEnvelope'
+        '400':
+          $ref: '#/components/responses/RequestInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ContextOrPermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/PlatformKitchenLifecycleConflict'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /platform/organisations/kitchens/{organisation}/owners/invitations:
     post:
       operationId: invitePlatformKitchenOwner
@@ -38130,6 +38273,9 @@ components:
             - 'null'
           format: date-time
           description: On the single kitchen read only. When the kitchen's timed pause on new orders ends; null when it is taking orders.
+        marketplace_hidden:
+          type: boolean
+          description: On the single kitchen read only. True when the platform has hidden the kitchen from the marketplace. Such a kitchen answers by identifier, never by slug, for a business buyer or an existing subscriber; a storefront draws it as not found.
         id:
           $ref: '#/components/schemas/Uuid'
         name:
@@ -40556,8 +40702,8 @@ components:
             `area_not_served`, `zone_suspended`, `currency_mismatch`,
             `window_not_offered`, `allergen_conflict`, `closed`, `date_in_the_past`,
             `cut_off_passed`, `kitchen_closed`, `window_ended`, `lead_time_not_met`,
-            `below_zone_minimum`, `kitchen_paused`, `window_full`, `phone_required`,
-            plus the line-probe vocabulary. Deduplicated — three lines refused for the
+            `below_zone_minimum`, `kitchen_paused`, `kitchen_hidden`, `window_full`,
+            `phone_required`, plus the line-probe vocabulary. Deduplicated — three lines refused for the
             same reason read as one fact, not three repeats of it.
             `stock_short` alone is not a refusal: a line needs more than the
             free stock, and stock on quality hold never counts as free. The
@@ -59112,6 +59258,7 @@ components:
         - owner_count
         - catalogue
         - suspended_at
+        - marketplace_hidden_at
         - lock_version
         - created_at
       properties:
@@ -59177,6 +59324,12 @@ components:
             - 'null'
           format: date-time
           description: When the platform withdrew this kitchen from trading. Null whenever it is not suspended — reactivation clears it.
+        marketplace_hidden_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: When the platform hid this kitchen from the marketplace. Null while it is listed. Independent of `status` — a hidden kitchen still trades at its desk and with businesses.
         lock_version:
           type: integer
           minimum: 0
@@ -59380,6 +59533,16 @@ components:
             - 'null'
           maxLength: 120
           description: The branch's city. The only optional field here.
+    RenamePlatformKitchenRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
     SuspendPlatformKitchenRequest:
       type: object
       description: |

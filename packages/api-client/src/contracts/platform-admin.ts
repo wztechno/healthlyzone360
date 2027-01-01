@@ -120,6 +120,11 @@ export interface PlatformKitchenSummary {
     readonly catalogue: KitchenCatalogueCounts;
     /** When the platform suspended it. `null` whenever the status is not `suspended`. */
     readonly suspendedAt: IsoDateTime | null;
+    /**
+     * When the platform hid it from the marketplace, `null` while listed. Not a status: a hidden
+     * kitchen still sells at its order desk and to businesses.
+     */
+    readonly marketplaceHiddenAt: IsoDateTime | null;
     readonly lockVersion: number;
     readonly createdAt: IsoDateTime | null;
 }
@@ -210,6 +215,10 @@ export interface SuspendKitchenRequest extends LockedPlatformRequest {
     readonly reason?: string | undefined;
 }
 
+export interface RenameKitchenRequest extends LockedPlatformRequest {
+    readonly name: string;
+}
+
 export interface InviteOwnerRequest {
     readonly email: string;
     /** Used in the email greeting and nowhere else — never stored. */
@@ -266,6 +275,22 @@ export interface PlatformAdminRepository {
         request: SuspendKitchenRequest,
     ): Promise<PlatformKitchenSummary>;
     reactivateKitchen(
+        kitchen: OrganisationId | string,
+        request: LockedPlatformRequest,
+    ): Promise<PlatformKitchenSummary>;
+
+    /** The name only; the slug, and so every link, stays. */
+    renameKitchen(
+        kitchen: OrganisationId | string,
+        request: RenameKitchenRequest,
+    ): Promise<PlatformKitchenSummary>;
+
+    /** Off the marketplace and closed to online orders; the desk and business sales carry on. */
+    hideKitchen(
+        kitchen: OrganisationId | string,
+        request: LockedPlatformRequest,
+    ): Promise<PlatformKitchenSummary>;
+    unhideKitchen(
         kitchen: OrganisationId | string,
         request: LockedPlatformRequest,
     ): Promise<PlatformKitchenSummary>;

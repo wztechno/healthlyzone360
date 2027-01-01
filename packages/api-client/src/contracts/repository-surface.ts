@@ -459,11 +459,14 @@ export const REPOSITORY_SURFACE = {
     platformAdmin: [
         'createKitchen',
         'getKitchen',
+        'hideKitchen',
         'inviteOwner',
         'listKitchens',
         'reactivateKitchen',
+        'renameKitchen',
         'revokeOwner',
         'suspendKitchen',
+        'unhideKitchen',
     ],
     platformB2b: [
         'approve',

@@ -22,6 +22,7 @@ import { kitchenWhere } from '../kitchen-card-facts.ts';
 import { QueryStates } from '../query-states.tsx';
 import { hoursToday } from '../storefront-facts.ts';
 import { OTHER_SHELF, menuShelves } from '../storefront/storefront-menu.ts';
+import { KitchenProfileScreen } from './kitchen-profile-screen.tsx';
 
 const GROUP_KEYS = ['itemType', 'category', 'mealType'] as const;
 
@@ -176,6 +177,11 @@ export function KitchenMenuScreen({ kitchenId }: KitchenMenuScreenProps) {
     const goUp = () => {
         if (parsed !== null) navigateUp(`/kitchens/${String(parsed)}`);
     };
+
+    // Hidden by the platform: the storefront's own "not on the marketplace".
+    if (kitchen.data?.marketplaceHidden === true) {
+        return <KitchenProfileScreen kitchenId={kitchenId} />;
+    }
 
     return (
         <View testID="kitchen-menu-screen" className="flex-col pb-10 pt-1">

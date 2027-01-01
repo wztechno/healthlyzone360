@@ -8,13 +8,15 @@ import { View } from 'react-native';
 import { toFailure } from '../../data/hooks.ts';
 import {
     useInviteOwnerMutation,
+    useKitchenListingMutation,
     useReactivateKitchenMutation,
+    useRenameKitchenMutation,
     useRevokeOwnerMutation,
     useSuspendKitchenMutation,
 } from '../../data/platform-admin-hooks.ts';
 
 /**
- * The four things the platform does to a kitchen, each as the desk's card dialog (Platform admin
+ * The six things the platform does to a kitchen, each as the desk's card dialog (Platform admin
  * canvas, 2026-11-23). Opened from a row's ⋯ menu and from the kitchen's pop-up alike, so each one
  * carries its own mutation and toast.
  *
@@ -171,6 +173,148 @@ export function ReactivateKitchenDialog({
         >
             {failure === null ? null : (
                 <Failure testID="platform-admin-reactivate-failure" message={failure.message} />
+            )}
+        </Dialog>
+    );
+}
+
+export function RenameKitchenDialog({
+    kitchen,
+    onClose,
+}: {
+    readonly kitchen: KitchenTarget;
+    readonly onClose: () => void;
+}) {
+    const { t } = useTranslation();
+    const toast = useToast();
+    const rename = useRenameKitchenMutation();
+    const [name, setName] = useState(kitchen.name);
+    const next = name.trim();
+    const failure = toFailure(rename.error);
+
+    return (
+        <Dialog
+            open
+            look="card"
+            onClose={onClose}
+            testID="platform-admin-rename-dialog"
+            title={t('platformAdmin:rename.dialogTitle', { name: kitchen.name })}
+            actions={
+                <>
+                    <Button
+                        testID="platform-admin-rename-cancel"
+                        variant="quiet"
+                        label={t('platformAdmin:common.cancel')}
+                        onPress={onClose}
+                    />
+                    <Button
+                        testID="platform-admin-rename-confirm"
+                        label={t('platformAdmin:rename.confirm')}
+                        disabled={next === '' || next === kitchen.name}
+                        loading={rename.isPending}
+                        onPress={() => {
+                            rename.mutate(
+                                {
+                                    kitchen: kitchen.slug,
+                                    lockVersion: kitchen.lockVersion,
+                                    name: next,
+                                },
+                                {
+                                    onSuccess: () => {
+                                        onClose();
+                                        toast.show({
+                                            testID: 'platform-admin-renamed-toast',
+                                            tone: 'success',
+                                            message: t('platformAdmin:rename.renamed', {
+                                                name: next,
+                                            }),
+                                        });
+                                    },
+                                },
+                            );
+                        }}
+                    />
+                </>
+            }
+        >
+            <View className="flex-col gap-3.5">
+                <TextInputField
+                    testID="platform-admin-rename-name"
+                    id="platform-admin-rename-name"
+                    size="sm"
+                    label={t('platformAdmin:create.nameLabel')}
+                    hint={t('platformAdmin:rename.nameHint')}
+                    value={name}
+                    onChangeText={setName}
+                    maxLength={160}
+                />
+                {failure === null ? null : (
+                    <Failure testID="platform-admin-rename-failure" message={failure.message} />
+                )}
+            </View>
+        </Dialog>
+    );
+}
+
+export function HideKitchenDialog({
+    kitchen,
+    onClose,
+}: {
+    readonly kitchen: KitchenTarget;
+    readonly onClose: () => void;
+}) {
+    const { t } = useTranslation();
+    const toast = useToast();
+    const listing = useKitchenListingMutation();
+    const failure = toFailure(listing.error);
+
+    return (
+        <Dialog
+            open
+            look="card"
+            onClose={onClose}
+            testID="platform-admin-hide-dialog"
+            title={t('platformAdmin:marketplace.hideTitle', { name: kitchen.name })}
+            description={t('platformAdmin:marketplace.hideBody')}
+            actions={
+                <>
+                    <Button
+                        testID="platform-admin-hide-cancel"
+                        variant="quiet"
+                        label={t('platformAdmin:common.cancel')}
+                        onPress={onClose}
+                    />
+                    <Button
+                        testID="platform-admin-hide-confirm"
+                        label={t('platformAdmin:marketplace.hideConfirm')}
+                        loading={listing.isPending}
+                        onPress={() => {
+                            listing.mutate(
+                                {
+                                    kitchen: kitchen.slug,
+                                    lockVersion: kitchen.lockVersion,
+                                    shown: false,
+                                },
+                                {
+                                    onSuccess: () => {
+                                        onClose();
+                                        toast.show({
+                                            testID: 'platform-admin-hidden-toast',
+                                            tone: 'success',
+                                            message: t('platformAdmin:marketplace.hidden', {
+                                                name: kitchen.name,
+                                            }),
+                                        });
+                                    },
+                                },
+                            );
+                        }}
+                    />
+                </>
+            }
+        >
+            {failure === null ? null : (
+                <Failure testID="platform-admin-hide-failure" message={failure.message} />
             )}
         </Dialog>
     );

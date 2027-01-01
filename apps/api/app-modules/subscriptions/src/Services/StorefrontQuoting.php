@@ -14,6 +14,7 @@ use Healthy360\Catalogues\Models\SalesChannel;
 use Healthy360\Catalogues\Models\SubscriptionPlanProfile;
 use Healthy360\Delivery\Models\DeliveryWindow;
 use Healthy360\Orders\Contracts\OrderSchedulingLookup;
+use Healthy360\Orders\Services\OrderTimingRules;
 use Healthy360\Orders\Services\SalesTva;
 use Healthy360\Organisations\Services\OrganisationTradingGuard;
 use Healthy360\Subscriptions\Models\Subscription;
@@ -93,6 +94,7 @@ final readonly class StorefrontQuoting
         private ChangeWindow $window,
         private OrderSchedulingLookup $scheduling,
         private SalesTva $tva,
+        private OrderTimingRules $timing,
     ) {}
 
     /**
@@ -170,6 +172,13 @@ final readonly class StorefrontQuoting
                 $profile,
                 $duration,
             );
+        }
+
+        // Hidden from the marketplace: priced nowhere, though a plan's id still resolves.
+        $hidden = $this->timing->hiddenRefusals($channels[0]);
+
+        if ($hidden !== []) {
+            return $this->refusal($hidden, $profile, $duration);
         }
 
         // The RLS policy on `price_list_items` is the outer layer and stays

@@ -3067,6 +3067,7 @@ export const zMarketplaceDeliveryWindow = z.object({
 
 export const zMarketplaceKitchen = z.object({
     paused_until: z.iso.datetime({ offset: true }).nullish(),
+    marketplace_hidden: z.boolean().optional(),
     id: zUuid,
     name: z.string(),
     slug: z.string(),
@@ -11169,6 +11170,7 @@ export const zPlatformKitchenSummary = z.object({
     owner_count: z.int().gte(0),
     catalogue: zPlatformKitchenCatalogueCounts,
     suspended_at: z.iso.datetime({ offset: true }).nullable(),
+    marketplace_hidden_at: z.iso.datetime({ offset: true }).nullable(),
     lock_version: z.int().gte(0),
     created_at: z.iso.datetime({ offset: true }).nullable()
 });
@@ -11245,6 +11247,10 @@ export const zCreatePlatformKitchenRequest = z.object({
     timezone: z.string().max(64),
     branch_name: z.string().max(160),
     city: z.string().max(120).nullish()
+});
+
+export const zRenamePlatformKitchenRequest = z.object({
+    name: z.string().min(1).max(160)
 });
 
 /**
@@ -19115,6 +19121,62 @@ export const zReactivatePlatformKitchenPath = z.object({
  * The kitchen, trading again, with its new validator.
  */
 export const zReactivatePlatformKitchenResponse = zPlatformKitchenSummaryEnvelope;
+
+export const zRenamePlatformKitchenBody = zRenamePlatformKitchenRequest;
+
+export const zRenamePlatformKitchenHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'If-Match': z.string(),
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+export const zRenamePlatformKitchenPath = z.object({
+    organisation: z.union([
+        zUuid,
+        z.string().max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    ])
+});
+
+/**
+ * The renamed kitchen, with its new validator.
+ */
+export const zRenamePlatformKitchenResponse = zPlatformKitchenSummaryEnvelope;
+
+export const zHidePlatformKitchenHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'If-Match': z.string(),
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+export const zHidePlatformKitchenPath = z.object({
+    organisation: z.union([
+        zUuid,
+        z.string().max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    ])
+});
+
+/**
+ * The kitchen, hidden, with its new validator.
+ */
+export const zHidePlatformKitchenResponse = zPlatformKitchenSummaryEnvelope;
+
+export const zUnhidePlatformKitchenHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'If-Match': z.string(),
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+export const zUnhidePlatformKitchenPath = z.object({
+    organisation: z.union([
+        zUuid,
+        z.string().max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    ])
+});
+
+/**
+ * The kitchen, listed again, with its new validator.
+ */
+export const zUnhidePlatformKitchenResponse = zPlatformKitchenSummaryEnvelope;
 
 export const zInvitePlatformKitchenOwnerBody = zInvitePlatformKitchenOwnerRequest;
 

@@ -7,14 +7,18 @@ namespace Healthy360\PlatformAdministration\Services;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Healthy360\Audit\Services\AuditRecorder;
+use Healthy360\Catalogues\Models\SalesChannel;
 use Healthy360\Organisations\Enums\OrganisationStatus;
 use Healthy360\Organisations\Models\Organisation;
 use Healthy360\Support\Api\ErrorCode;
 use Healthy360\Support\Api\Exceptions\ApiException;
 use Healthy360\Support\Api\Exceptions\StaleLockVersion;
+use Healthy360\Tenancy\Database\DatabaseTenantContext;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Suspending a kitchen and letting it trade again.
+ * Suspending a kitchen and letting it trade again, and hiding one from the
+ * marketplace while it goes on trading.
  *
  * ## Sub-resource actions, never `PATCH status`
  *
@@ -49,7 +53,10 @@ use Healthy360\Support\Api\Exceptions\StaleLockVersion;
  */
 final readonly class KitchenLifecycle
 {
-    public function __construct(private AuditRecorder $audit) {}
+    public function __construct(
+        private AuditRecorder $audit,
+        private DatabaseTenantContext $database,
+    ) {}
 
     /**
      * @throws ApiException
@@ -133,6 +140,106 @@ final readonly class KitchenLifecycle
         );
 
         return $kitchen;
+    }
+
+    /**
+     * Off the marketplace and closed to online orders, while the order desk and
+     * business sales carry on. Not a status: a hidden kitchen is still active, and
+     * one suspended while hidden comes back hidden.
+     *
+     * @throws ApiException
+     */
+    public function hide(Organisation $kitchen, User $actor, int $expectedLockVersion): Organisation
+    {
+        if ($kitchen->status !== OrganisationStatus::Active || $kitchen->marketplace_hidden_at !== null) {
+            throw new ApiException(
+                ErrorCode::ResourceConflict,
+                $kitchen->marketplace_hidden_at !== null
+                    ? 'This kitchen is already hidden from the marketplace.'
+                    : 'Only an active kitchen can be hidden from the marketplace.',
+                ['status' => $kitchen->status->value],
+            );
+        }
+
+        $this->compareAndSwap($kitchen, ['marketplace_hidden_at' => CarbonImmutable::now()], $expectedLockVersion);
+        $this->recordVisibility('platform.kitchen_hidden', $kitchen, $actor);
+
+        return $kitchen;
+    }
+
+    /**
+     * @throws ApiException
+     */
+    public function unhide(Organisation $kitchen, User $actor, int $expectedLockVersion): Organisation
+    {
+        if ($kitchen->marketplace_hidden_at === null) {
+            throw new ApiException(
+                ErrorCode::ResourceConflict,
+                'This kitchen is not hidden from the marketplace.',
+                ['status' => $kitchen->status->value],
+            );
+        }
+
+        $this->compareAndSwap($kitchen, ['marketplace_hidden_at' => null], $expectedLockVersion);
+        $this->recordVisibility('platform.kitchen_unhidden', $kitchen, $actor);
+
+        return $kitchen;
+    }
+
+    /**
+     * The name alone. The slug stays, so every link to the kitchen keeps working.
+     *
+     * The two channels opened with the kitchen carry its name too ("… web shop",
+     * "… order desk"); they follow it only while they still read the way
+     * `KitchenProvisioning` wrote them, so a channel renamed by hand is left alone.
+     *
+     * @throws ApiException
+     */
+    public function rename(Organisation $kitchen, User $actor, string $name, int $expectedLockVersion): Organisation
+    {
+        if ($kitchen->status === OrganisationStatus::Closed) {
+            throw new ApiException(
+                ErrorCode::ResourceConflict,
+                'A closed organisation cannot be renamed.',
+                ['status' => $kitchen->status->value],
+            );
+        }
+
+        $from = $kitchen->name;
+
+        DB::transaction(function () use ($kitchen, $actor, $name, $from, $expectedLockVersion): void {
+            $this->compareAndSwap($kitchen, ['name' => $name], $expectedLockVersion);
+
+            $this->database->during(null, (string) $kitchen->getKey(), null, function () use ($kitchen, $actor, $name, $from): void {
+                foreach ([' web shop', ' order desk'] as $suffix) {
+                    SalesChannel::withoutTenancy()
+                        ->where('organisation_id', $kitchen->getKey())
+                        ->where('name_en', $from.$suffix)
+                        ->update(['name_en' => $name.$suffix, 'updated_by' => (string) $actor->getKey()]);
+                }
+            });
+        });
+
+        $this->audit->record(
+            'platform.kitchen_renamed',
+            actorUserId: (string) $actor->getKey(),
+            subjectType: 'organisation',
+            subjectId: (string) $kitchen->getKey(),
+            metadata: ['slug' => $kitchen->slug, 'from_name' => $from, 'to_name' => $name],
+        );
+
+        return $kitchen;
+    }
+
+    private function recordVisibility(string $action, Organisation $kitchen, User $actor): void
+    {
+        $this->audit->record(
+            $action,
+            actorUserId: (string) $actor->getKey(),
+            subjectType: 'organisation',
+            subjectId: (string) $kitchen->getKey(),
+            metadata: ['slug' => $kitchen->slug],
+        );
     }
 
     /**

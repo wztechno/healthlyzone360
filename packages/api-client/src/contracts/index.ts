@@ -1058,6 +1058,7 @@ export type {
     PlatformKitchenBranch,
     PlatformKitchenOwner,
     PlatformKitchenSummary,
+    RenameKitchenRequest,
     SuspendKitchenRequest,
 } from './platform-admin.ts';
 

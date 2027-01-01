@@ -4688,6 +4688,10 @@ export type MarketplaceKitchen = {
      * On the single kitchen read only. When the kitchen's timed pause on new orders ends; null when it is taking orders.
      */
     paused_until?: string | null;
+    /**
+     * On the single kitchen read only. True when the platform has hidden the kitchen from the marketplace. Such a kitchen answers by identifier, never by slug, for a business buyer or an existing subscriber; a storefront draws it as not found.
+     */
+    marketplace_hidden?: boolean;
     id: Uuid;
     /**
      * The registered organisation name. Not localised — a business name is not translated.
@@ -5979,8 +5983,8 @@ export type CheckoutPreview = {
      * `area_not_served`, `zone_suspended`, `currency_mismatch`,
      * `window_not_offered`, `allergen_conflict`, `closed`, `date_in_the_past`,
      * `cut_off_passed`, `kitchen_closed`, `window_ended`, `lead_time_not_met`,
-     * `below_zone_minimum`, `kitchen_paused`, `window_full`, `phone_required`,
-     * plus the line-probe vocabulary. Deduplicated — three lines refused for the
+     * `below_zone_minimum`, `kitchen_paused`, `kitchen_hidden`, `window_full`,
+     * `phone_required`, plus the line-probe vocabulary. Deduplicated — three lines refused for the
      * same reason read as one fact, not three repeats of it.
      * `stock_short` alone is not a refusal: a line needs more than the
      * free stock, and stock on quality hold never counts as free. The
@@ -16568,6 +16572,10 @@ export type PlatformKitchenSummary = {
      */
     suspended_at: string | null;
     /**
+     * When the platform hid this kitchen from the marketplace. Null while it is listed. Independent of `status` — a hidden kitchen still trades at its desk and with businesses.
+     */
+    marketplace_hidden_at: string | null;
+    /**
      * The optimistic-concurrency validator, served as the `ETag` on the
      * single-kitchen read and required back as `If-Match` on suspend and
      * reactivate. Present on the row as well as in the header so a list
@@ -16704,6 +16712,10 @@ export type CreatePlatformKitchenRequest = {
      * The branch's city. The only optional field here.
      */
     city?: string | null;
+};
+
+export type RenamePlatformKitchenRequest = {
+    name: string;
 };
 
 /**
@@ -48918,6 +48930,334 @@ export type ReactivatePlatformKitchenResponses = {
 };
 
 export type ReactivatePlatformKitchenResponse = ReactivatePlatformKitchenResponses[keyof ReactivatePlatformKitchenResponses];
+
+export type RenamePlatformKitchenData = {
+    body: RenamePlatformKitchenRequest;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * The `ETag` the resource was last served with. Required on writes to
+         * lock-versioned resources: absent is **428**
+         * `request.precondition_required`, stale is **409** `resource.conflict`
+         * carrying `details.current_lock_version`. `*` is accepted and means
+         * "as long as the resource exists".
+         *
+         */
+        'If-Match': string;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path: {
+        /**
+         * The kitchen's identifier **or its slug**. Both are accepted because an
+         * operator reading a support ticket has the slug in front of them and not
+         * a UUID, and a slug is unique across the platform.
+         *
+         * An organisation that exists but is not a kitchen answers **404**, never
+         * 403: the kitchen console is not the place to confirm the existence of
+         * clinics. A malformed identifier is the same 404 rather than a driver
+         * error, because it is substituted rather than queried.
+         *
+         */
+        organisation: Uuid | string;
+    };
+    query?: never;
+    url: '/platform/organisations/kitchens/{organisation}/rename';
+};
+
+export type RenamePlatformKitchenErrors = {
+    /**
+     * The request could not be processed as sent — typically a session
+     * endpoint reached without a first-party `Origin`.
+     *
+     */
+    400: ErrorEnvelope;
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The resource does not exist, or is not the caller's to see.
+     */
+    404: ErrorEnvelope;
+    /**
+     * One code, `resource.conflict`, for two different things — and
+     * `details` tells them apart.
+     *
+     * **`details.status`** — the kitchen is not in the state this action
+     * starts from. Suspension insists on `active`; reactivation refuses one
+     * that is already `active`, and refuses a `closed` organisation outright,
+     * because closing is offboarding and its memberships were ended and its
+     * personal data purged. Reloading will not help; the state is the answer.
+     *
+     * **`details.current_lock_version`** — the write lost a race. Somebody
+     * else moved this kitchen since the validator was read, and the value to
+     * reload against comes back so a console can offer "reload" or "keep
+     * mine" without a second round trip.
+     *
+     */
+    409: ErrorEnvelope;
+    /**
+     * The submitted data is invalid.
+     */
+    422: ErrorEnvelope;
+    /**
+     * The resource is lock-versioned and the write carried no `If-Match`.
+     * **HTTP 428, not 409 and not 400**: the client has not lost a race — it
+     * never entered one — and the fix is to read the resource and retry with
+     * its validator.
+     *
+     */
+    428: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type RenamePlatformKitchenError = RenamePlatformKitchenErrors[keyof RenamePlatformKitchenErrors];
+
+export type RenamePlatformKitchenResponses = {
+    /**
+     * The renamed kitchen, with its new validator.
+     */
+    200: PlatformKitchenSummaryEnvelope;
+};
+
+export type RenamePlatformKitchenResponse = RenamePlatformKitchenResponses[keyof RenamePlatformKitchenResponses];
+
+export type HidePlatformKitchenData = {
+    body?: never;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * The `ETag` the resource was last served with. Required on writes to
+         * lock-versioned resources: absent is **428**
+         * `request.precondition_required`, stale is **409** `resource.conflict`
+         * carrying `details.current_lock_version`. `*` is accepted and means
+         * "as long as the resource exists".
+         *
+         */
+        'If-Match': string;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path: {
+        /**
+         * The kitchen's identifier **or its slug**. Both are accepted because an
+         * operator reading a support ticket has the slug in front of them and not
+         * a UUID, and a slug is unique across the platform.
+         *
+         * An organisation that exists but is not a kitchen answers **404**, never
+         * 403: the kitchen console is not the place to confirm the existence of
+         * clinics. A malformed identifier is the same 404 rather than a driver
+         * error, because it is substituted rather than queried.
+         *
+         */
+        organisation: Uuid | string;
+    };
+    query?: never;
+    url: '/platform/organisations/kitchens/{organisation}/hide';
+};
+
+export type HidePlatformKitchenErrors = {
+    /**
+     * The request could not be processed as sent — typically a session
+     * endpoint reached without a first-party `Origin`.
+     *
+     */
+    400: ErrorEnvelope;
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The resource does not exist, or is not the caller's to see.
+     */
+    404: ErrorEnvelope;
+    /**
+     * One code, `resource.conflict`, for two different things — and
+     * `details` tells them apart.
+     *
+     * **`details.status`** — the kitchen is not in the state this action
+     * starts from. Suspension insists on `active`; reactivation refuses one
+     * that is already `active`, and refuses a `closed` organisation outright,
+     * because closing is offboarding and its memberships were ended and its
+     * personal data purged. Reloading will not help; the state is the answer.
+     *
+     * **`details.current_lock_version`** — the write lost a race. Somebody
+     * else moved this kitchen since the validator was read, and the value to
+     * reload against comes back so a console can offer "reload" or "keep
+     * mine" without a second round trip.
+     *
+     */
+    409: ErrorEnvelope;
+    /**
+     * The resource is lock-versioned and the write carried no `If-Match`.
+     * **HTTP 428, not 409 and not 400**: the client has not lost a race — it
+     * never entered one — and the fix is to read the resource and retry with
+     * its validator.
+     *
+     */
+    428: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type HidePlatformKitchenError = HidePlatformKitchenErrors[keyof HidePlatformKitchenErrors];
+
+export type HidePlatformKitchenResponses = {
+    /**
+     * The kitchen, hidden, with its new validator.
+     */
+    200: PlatformKitchenSummaryEnvelope;
+};
+
+export type HidePlatformKitchenResponse = HidePlatformKitchenResponses[keyof HidePlatformKitchenResponses];
+
+export type UnhidePlatformKitchenData = {
+    body?: never;
+    headers: {
+        /**
+         * The active organisation. Never trusted without server-side validation
+         * against an active membership.
+         *
+         */
+        'X-Organisation-Id': Uuid;
+        /**
+         * The `ETag` the resource was last served with. Required on writes to
+         * lock-versioned resources: absent is **428**
+         * `request.precondition_required`, stale is **409** `resource.conflict`
+         * carrying `details.current_lock_version`. `*` is accepted and means
+         * "as long as the resource exists".
+         *
+         */
+        'If-Match': string;
+        /**
+         * An opaque client-generated identifier for support correlation. Logged
+         * and echoed back; never used as the correlation identifier.
+         *
+         */
+        'X-Client-Request-Id'?: string;
+    };
+    path: {
+        /**
+         * The kitchen's identifier **or its slug**. Both are accepted because an
+         * operator reading a support ticket has the slug in front of them and not
+         * a UUID, and a slug is unique across the platform.
+         *
+         * An organisation that exists but is not a kitchen answers **404**, never
+         * 403: the kitchen console is not the place to confirm the existence of
+         * clinics. A malformed identifier is the same 404 rather than a driver
+         * error, because it is substituted rather than queried.
+         *
+         */
+        organisation: Uuid | string;
+    };
+    query?: never;
+    url: '/platform/organisations/kitchens/{organisation}/unhide';
+};
+
+export type UnhidePlatformKitchenErrors = {
+    /**
+     * The request could not be processed as sent — typically a session
+     * endpoint reached without a first-party `Origin`.
+     *
+     */
+    400: ErrorEnvelope;
+    /**
+     * No usable credential was presented.
+     */
+    401: ErrorEnvelope;
+    /**
+     * The context was refused (`context.organisation_forbidden`,
+     * `context.branch_out_of_scope`) or the membership's roles do not grant
+     * the required permission (`authz.permission_denied`, with the denying
+     * RBAC step in `details.reason`).
+     *
+     */
+    403: ErrorEnvelope;
+    /**
+     * The resource does not exist, or is not the caller's to see.
+     */
+    404: ErrorEnvelope;
+    /**
+     * One code, `resource.conflict`, for two different things — and
+     * `details` tells them apart.
+     *
+     * **`details.status`** — the kitchen is not in the state this action
+     * starts from. Suspension insists on `active`; reactivation refuses one
+     * that is already `active`, and refuses a `closed` organisation outright,
+     * because closing is offboarding and its memberships were ended and its
+     * personal data purged. Reloading will not help; the state is the answer.
+     *
+     * **`details.current_lock_version`** — the write lost a race. Somebody
+     * else moved this kitchen since the validator was read, and the value to
+     * reload against comes back so a console can offer "reload" or "keep
+     * mine" without a second round trip.
+     *
+     */
+    409: ErrorEnvelope;
+    /**
+     * The resource is lock-versioned and the write carried no `If-Match`.
+     * **HTTP 428, not 409 and not 400**: the client has not lost a race — it
+     * never entered one — and the fix is to read the resource and retry with
+     * its validator.
+     *
+     */
+    428: ErrorEnvelope;
+    /**
+     * The rate limit for this endpoint was exceeded.
+     */
+    429: ErrorEnvelope;
+};
+
+export type UnhidePlatformKitchenError = UnhidePlatformKitchenErrors[keyof UnhidePlatformKitchenErrors];
+
+export type UnhidePlatformKitchenResponses = {
+    /**
+     * The kitchen, listed again, with its new validator.
+     */
+    200: PlatformKitchenSummaryEnvelope;
+};
+
+export type UnhidePlatformKitchenResponse = UnhidePlatformKitchenResponses[keyof UnhidePlatformKitchenResponses];
 
 export type InvitePlatformKitchenOwnerData = {
     body: InvitePlatformKitchenOwnerRequest;

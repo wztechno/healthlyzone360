@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Healthy360\Orders\Services;
 
 use Carbon\CarbonImmutable;
+use Healthy360\Catalogues\Models\SalesChannel;
 use Healthy360\Delivery\Models\DeliveryWindow;
 use Healthy360\Delivery\Models\DeliveryZone;
 use Healthy360\Kitchens\Services\KitchenServiceSettingsLookup;
@@ -12,6 +13,7 @@ use Healthy360\Orders\Contracts\OrderSchedulingLookup;
 use Healthy360\Orders\Enums\OrderStatus;
 use Healthy360\Orders\Exceptions\PlacementRefused;
 use Healthy360\Orders\Models\Order;
+use Healthy360\Organisations\Models\Organisation;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -31,6 +33,7 @@ use Illuminate\Support\Facades\DB;
  * | `lead_time_not_met` | yes | no | no |
  * | `below_zone_minimum` | yes | no | no |
  * | `kitchen_not_open`, `kitchen_paused` | yes | warned | no |
+ * | `kitchen_hidden` | yes, on a public channel | no | a new subscription only |
  * | `window_full` | yes | warned | no |
  *
  * **The desk's override of the two brakes is the desk itself.** A cashier is
@@ -194,6 +197,28 @@ final readonly class OrderTimingRules
         }
 
         return [['reason' => 'kitchen_paused', 'paused_until' => $pausedUntil->toIso8601String()]];
+    }
+
+    /**
+     * `kitchen_hidden` while the platform keeps the kitchen off the marketplace.
+     *
+     * Public channels only: a business buying at its agreed prices is not the
+     * marketplace. The desk is not asked, since hiding changes nothing there.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function hiddenRefusals(?SalesChannel $channel): array
+    {
+        if (! $channel instanceof SalesChannel || $channel->channel_kind->hasPrivatePricing()) {
+            return [];
+        }
+
+        $hidden = Organisation::query()
+            ->whereKey($channel->organisation_id)
+            ->whereNotNull('marketplace_hidden_at')
+            ->exists();
+
+        return $hidden ? [['reason' => 'kitchen_hidden']] : [];
     }
 
     /**
