@@ -32,7 +32,11 @@ return new class extends Migration
                     ->whereColumn('ingredient_weekly_prices.ingredient_id', 'ingredients.id')
                     ->orWhereColumn('ingredient_weekly_prices.ingredient_id', 'ingredients.forked_from_ingredient_id')))
             ->eachById(function (Ingredient $ingredient) use ($typed): void {
-                $typed->record((string) $ingredient->organisation_id, $ingredient, (string) $ingredient->unit_price_amount, (string) $ingredient->price_currency_code);
+                if ($ingredient->unit_price_amount === null) {
+                    return;
+                }
+
+                $typed->record((string) $ingredient->organisation_id, $ingredient, $ingredient->unit_price_amount, (string) $ingredient->price_currency_code);
             });
     }
 

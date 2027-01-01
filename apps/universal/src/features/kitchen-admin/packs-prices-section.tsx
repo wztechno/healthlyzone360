@@ -15,6 +15,7 @@ import {
     Checkbox,
     DataTable,
     Dialog,
+    ErrorState,
     FailureToast,
     FormSection,
     Icon,
@@ -686,6 +687,10 @@ export function PacksPricesSection({
         [packaging.data],
     );
     const data = query.data;
+    // A saved item's packs have to be read before any is added: Save writes the whole set, and a
+    // pack left out of it is archived. A new item has none to read.
+    const ready = itemId === null || data !== undefined;
+    const loadFailure = toFailure(query.error);
 
     /*
      * The draft and what it was seeded from. A fresh read replaces the draft only while it holds
@@ -965,7 +970,17 @@ export function PacksPricesSection({
                                 : money(only.unitCost)}
                         </Text>
                     </View>
-                ) : !canView ? null : (
+                ) : !canView ? null : !ready ? (
+                    loadFailure !== null ? (
+                        <ErrorState
+                            testID={`${testID}-error`}
+                            failure={loadFailure}
+                            onRetry={() => {
+                                void query.refetch();
+                            }}
+                        />
+                    ) : null
+                ) : (
                     <Stack space="sm">
                         {serverError('places') === undefined ? null : (
                             <Text testID={`${testID}-places-error`} variant="caption" tone="danger">
