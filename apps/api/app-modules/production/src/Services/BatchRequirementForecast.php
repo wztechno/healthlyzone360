@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Healthy360\Production\Services;
 
 use Carbon\CarbonImmutable;
+use Healthy360\Inventory\Enums\ReservationStatus;
 use Healthy360\Inventory\Models\StockItem;
 use Healthy360\Inventory\Models\StockLevel;
 use Healthy360\Inventory\Models\StockReservation;
@@ -12,7 +13,6 @@ use Healthy360\Inventory\Services\MealExplosion;
 use Healthy360\Inventory\Services\RequirementForecast;
 use Healthy360\Inventory\Services\RequirementForecastResult;
 use Healthy360\Inventory\Services\ReservationService;
-use Healthy360\Inventory\Enums\ReservationStatus;
 use Healthy360\Production\Enums\ProductionOrderStatus;
 use Healthy360\Production\Models\ProductionOrder;
 use Healthy360\Recipes\Models\RecipeVersion;

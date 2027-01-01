@@ -316,13 +316,13 @@ final readonly class ReceiptPriceCompletionService
      */
     private function applyTva(GoodsReceipt $receipt, Collection $existing, string $currency): void
     {
-        $lines = $existing->values();
+        $lines = array_values($existing->all());
 
         $tva = $this->tva->compute(
-            $lines->map(static fn (GoodsReceiptLine $line): array => [
+            array_map(static fn (GoodsReceiptLine $line): array => [
                 'line_total_amount' => $line->line_total_amount,
                 'tva_applies' => $line->tva_applies,
-            ])->all(),
+            ], $lines),
             $receipt->discount_amount ?? '0',
             (string) ($receipt->tva_rate_percent ?? '0'),
             $currency,

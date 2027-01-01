@@ -207,6 +207,7 @@ use Healthy360\Ingredients\Http\Controllers\IngredientForkController;
 use Healthy360\Ingredients\Http\Controllers\IngredientGapFillController;
 use Healthy360\Ingredients\Http\Controllers\IngredientImportController;
 use Healthy360\Ingredients\Http\Controllers\IngredientIndexController;
+use Healthy360\Ingredients\Http\Controllers\IngredientPriceController;
 use Healthy360\Ingredients\Http\Controllers\IngredientShowController;
 use Healthy360\Ingredients\Http\Controllers\IngredientStoreController;
 use Healthy360\Ingredients\Http\Controllers\IngredientSuggestionConfirmController;
@@ -1154,6 +1155,8 @@ Route::middleware(['auth:sanctum', 'db.context', 'device.touch'])->group(functio
                 Route::post('/ingredients/imports', IngredientImportController::class)
                     ->middleware('throttle:catalogue-import')->name('catalogue.ingredients.imports.store');
 
+                // The kitchen's own price, on a library row too: it never writes the ingredient, so no If-Match.
+                Route::put('/ingredients/{ingredient}/price', IngredientPriceController::class)->name('catalogue.ingredients.price.update');
                 Route::patch('/ingredients/{ingredient}', IngredientUpdateController::class)
                     ->middleware('precondition')
                     ->name('catalogue.ingredients.update');

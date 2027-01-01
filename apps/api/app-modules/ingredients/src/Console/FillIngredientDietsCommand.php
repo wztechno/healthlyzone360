@@ -70,12 +70,11 @@ final class FillIngredientDietsCommand extends Command
                 $skipped = 0;
 
                 foreach ($query->get() as $ingredient) {
-                    $allergenCodes = IngredientAllergen::withoutTenancy()
+                    $allergenCodes = array_values(IngredientAllergen::withoutTenancy()
                         ->where('ingredient_id', $ingredient->getKey())
                         ->pluck('allergen_code')
                         ->unique()
-                        ->values()
-                        ->all();
+                        ->all());
 
                     $answer = $assistant->assistDiets($ingredient->name_en, $allergenCodes);
 

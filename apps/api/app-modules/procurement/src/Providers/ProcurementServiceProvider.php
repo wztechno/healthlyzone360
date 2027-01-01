@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Healthy360\Procurement\Providers;
 
 use Healthy360\Ingredients\Contracts\IngredientWeeklyPriceLookup;
+use Healthy360\Ingredients\Contracts\TypedIngredientPrices;
 use Healthy360\Procurement\Console\PublishWeeklyPricesCommand;
+use Healthy360\Procurement\Services\TypedPriceService;
 use Healthy360\Procurement\Services\WeeklyPriceLookup;
 use Illuminate\Support\ServiceProvider;
 
@@ -25,6 +27,7 @@ class ProcurementServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->app->bind(IngredientWeeklyPriceLookup::class, WeeklyPriceLookup::class);
+        $this->app->bind(TypedIngredientPrices::class, TypedPriceService::class);
 
         if ($this->app->runningInConsole()) {
             $this->commands([

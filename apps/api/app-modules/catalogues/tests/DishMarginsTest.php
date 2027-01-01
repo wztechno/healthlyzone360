@@ -249,13 +249,19 @@ it('withholds a pack with no container as packaging_unknown, showing its price a
         ->withheld_reason->toBe('packaging_unknown');
 });
 
-it('withholds an incomplete cost rather than guess', function (): void {
+it('counts an ingredient with no price as zero, and says the margin reads high', function (): void {
     costedAt($this, null);
 
+    // Only the bottle's packaging has a price: (5.00 − 0.40) ÷ 5.00.
     expect(refreshMargins($this))
         ->price_amount->toBe('5.000000')
-        ->margin_percent->toBeNull()
-        ->withheld_reason->toBe('cost_incomplete');
+        ->cost_amount->toBe('0.400000')
+        ->margin_percent->toBe('92.00')
+        ->withheld_reason->toBeNull()
+        ->has_missing_prices->toBeTrue();
+
+    costedAt($this, '6.000000');
+    expect(refreshMargins($this)->has_missing_prices)->toBeFalse();
 });
 
 it('withholds a price and a cost in two currencies', function (): void {

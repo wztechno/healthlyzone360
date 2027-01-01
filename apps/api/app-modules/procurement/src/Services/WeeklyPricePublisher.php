@@ -186,7 +186,7 @@ final readonly class WeeklyPricePublisher
                 match ($row->source) {
                     WeeklyPriceSource::Computed => $computed++,
                     WeeklyPriceSource::CarriedForward => $carried++,
-                    WeeklyPriceSource::Unpriced => $unpriced++,
+                    default => $unpriced++,
                 };
             }
 
@@ -302,9 +302,7 @@ final readonly class WeeklyPricePublisher
             ->where('ingredient_weekly_prices.organisation_id', $organisationId)
             ->where('ingredient_weekly_prices.ingredient_id', $ingredientId)
             ->whereNotNull('ingredient_weekly_prices.average_unit_amount')
-            ->orderByDesc('ingredient_weekly_prices.effective_from_date')
-            ->orderByDesc('weekly_price_publications.published_at')
-            ->orderByDesc('ingredient_weekly_prices.id')
+            ->orderByRaw(WeeklyPricePublication::NEWEST_FIRST)
             ->first(['ingredient_weekly_prices.*']);
 
         return $price;
@@ -373,6 +371,7 @@ final readonly class WeeklyPricePublisher
     {
         return WeeklyPricePublication::withoutTenancy()
             ->where('organisation_id', $organisationId)
+            ->where('kind', WeeklyPricePublication::KIND_WEEKLY)
             ->whereDate('purchase_week_start_date', $weekStartDate->toDateString())
             ->exists();
     }

@@ -526,6 +526,28 @@ describe('Packs & prices', () => {
         expect(screen.getByText('A margin is between 0 and 100.')).toBeTruthy();
     });
 
+    it('states a cost short of a price and marks it, but works no price out from it', async () => {
+        await renderSection(
+            {
+                getItemPacks: async () =>
+                    itemPacks({
+                        packs: [
+                            savedPack({
+                                prices: { home: null, business: null, counter: null },
+                                margins: { home: 40, business: null, counter: null },
+                            }),
+                        ],
+                    }),
+            },
+            { computed: [{ ...COMPLETE, hasMissingPrices: true }] },
+        );
+
+        await untilVisible(`${PACK}-price-home-waiting`);
+        expect(screen.queryByTestId(`${PACK}-price-home-result`)).toBeNull();
+        expect(screen.getByTestId(`${PACK}-cost`)).toHaveTextContent(/\$1\.30/);
+        expect(screen.getByTestId(`${PACK}-cost-missing-prices`)).toBeTruthy();
+    });
+
     it('puts the packs away and states the cost of one unit when only recipes use it', async () => {
         const turned = jest.fn();
         await renderSection(

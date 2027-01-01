@@ -536,6 +536,31 @@ it('withholds the unit cost and leaves the average alone when an input is unvalu
     expect(IngredientStockCost::withoutTenancy()->where('ingredient_id', $dressing->ingredient_id)->exists())->toBeFalse();
 });
 
+it('counts an input with no price as zero, says so, and gives a first cost but never moves a real one', function (): void {
+    $batch = function (): ProductionOrder {
+        $order = $this->orders->confirm($this->orders->draft($this->organisationId, $this->branchId, $this->mixed, '40'));
+
+        return $this->orders->complete($this->orders->start($order), new BatchReport(producedQuantity: '40', expiryDate: batchUseBy()));
+    };
+    $flour = batchIngredient($this, $this->kg, '2.000000', '100');
+    $salt = batchIngredient($this, $this->kg, null, '100', 'salt');
+    $dressing = batchIngredient($this, $this->litre, null, '0', 'dressing');
+    $this->mixed = batchRecipe($this, $dressing, '20', $this->litre, [[$flour, '5', $this->kg], [$salt, '1', $this->kg]]);
+
+    // 10 kg of flour at 2.00 over 40 litres, with the salt at zero.
+    $first = $batch();
+    expect($first->actual_cost_status)->toBe(ProductionOrder::COST_PARTIAL)
+        ->and($first->actual_unit_cost_amount)->toBe('0.500000')
+        ->and($first->valuation_note)->toContain('No cost is recorded');
+
+    $average = fn (): IngredientStockCost => IngredientStockCost::withoutTenancy()->where('ingredient_id', $dressing->ingredient_id)->sole();
+    expect($average()->moving_average_cost_amount)->toBe('0.500000');
+
+    $average()->forceFill(['moving_average_cost_amount' => '3'])->save();
+    $batch();
+    expect($average()->moving_average_cost_amount)->toBe('3.000000');
+});
+
 it('closes the claims as consumed when the batch finishes', function (): void {
     [$order] = startedBatch($this);
 

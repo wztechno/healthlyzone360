@@ -99,6 +99,7 @@ import {
     useNextReferenceQuery,
     useRecipeQuery,
     useSaveRecordPhotoMutation,
+    useSetIngredientPriceMutation,
     useUpdateIngredientMutation,
 } from '../../../data/kitchen-admin-hooks.ts';
 import { resolveEntityImage } from '../../../media/entity-image.tsx';
@@ -126,6 +127,7 @@ import {
     amountToInput,
     dietClassificationKey,
     displayName,
+    formatMoney,
     humaniseCode,
     marginPercent,
     parseAmount,
@@ -396,6 +398,16 @@ const EMPTY_DETAILS: DetailsDraft = {
     diets: null,
 };
 
+/**
+ * The unit price as its field shows it. Blank when it was bought in a unit the stock unit does not
+ * convert to: the field asks for a figure of its own, and the hint says what was paid.
+ */
+function priceToInput(ingredient: IngredientAdmin): string {
+    return ingredient.unitPriceSource?.perStockUnit === false
+        ? ''
+        : amountToInput(ingredient.unitPrice);
+}
+
 /** Two diet answers are the same answer: both unsaid, or the same set. */
 function detailsFrom(ingredient: IngredientAdmin): DetailsDraft {
     return {
@@ -408,7 +420,7 @@ function detailsFrom(ingredient: IngredientAdmin): DetailsDraft {
         purchaseUnit: ingredient.purchaseUnit ?? '',
         itemsPerUnit: ingredient.itemsPerUnit === null ? '' : String(ingredient.itemsPerUnit),
         gramsPerUnit: ingredient.gramsPerUnit === null ? '' : String(ingredient.gramsPerUnit),
-        unitPrice: amountToInput(ingredient.unitPrice),
+        unitPrice: priceToInput(ingredient),
         b2bPrice: amountToInput(ingredient.b2bPrice),
         b2cPrice: amountToInput(ingredient.b2cPrice),
         isSellable: ingredient.isSellable,
@@ -715,6 +727,7 @@ function IngredientEditor({
     const update = useUpdateIngredientMutation();
     const fork = useForkIngredientMutation();
     const photoSave = useSaveRecordPhotoMutation();
+    const priceSave = useSetIngredientPriceMutation();
     /*
      * "This ingredient has no allergens", ticked on the new-ingredient form. The empty set needs the
      * record's id and version, so it is written right after the record is created — the same write
@@ -826,6 +839,9 @@ function IngredientEditor({
     );
     const [detailsKey, setDetailsKey] = useState<string | null>(null);
     const [detailsDirty, setDetailsDirty] = useState(false);
+    /** The unit price is the kitchen's own figure, saved apart from the record it stands on. */
+    const [priceDirty, setPriceDirty] = useState(false);
+    const [priceShown, setPriceShown] = useState<string | undefined>(undefined);
     /*
      * The USDA food and the allergen answer. The search applies its best match by itself and the
      * match is the answer — no tick to confirm it (boards, 2026-12-06) — so both are sent as
@@ -936,10 +952,9 @@ function IngredientEditor({
     const data = record.data;
 
     /*
-     * The unit price shown on this screen is what the kitchen last paid a supplier — the same
-     * figure the Stock page's "Last purchase" column reads — and it is shown, never typed. A receipt
-     * moves it; this screen does not. The stock item is the link: a purchase is recorded against
-     * the shelf, and the shelf names the ingredient it holds.
+     * The unit price is what recipes cost with today: typed here, or bought. The last purchase is
+     * read beside it only to name the delivery a bought price came from. The stock item is the
+     * link: a purchase is recorded against the shelf, and the shelf names the ingredient it holds.
      */
     const canViewCosts = useCan(INVENTORY_VIEW_COSTS_PERMISSION);
     const stockItems = useStockItemsQuery(family.food && !isCreating && canViewCosts);
@@ -957,8 +972,7 @@ function IngredientEditor({
     const latestPurchases = useItemLatestPurchasesQuery(latestPurchaseIds, canViewCosts);
     const latestPurchase = latestPurchases.data?.[0] ?? null;
     /*
-     * Since the price is not typed here, "No price yet" is fixed by posting what was bought: the
-     * receipt form, opened on this ingredient, which goes back to the recipe that asked once it is
+     * "No price yet" is fixed by typing one here, or by posting what was bought: the receipt form, opened on this ingredient, which goes back to the recipe that asked once it is
      * posted — or to this page, sent here some other way. Only for someone who may post one.
      */
     const canPostReceipt = useCan(INVENTORY_MANAGE_PERMISSION);
@@ -1013,7 +1027,7 @@ function IngredientEditor({
             setDraftRestored(true);
         }
     }
-    if (data !== undefined && serverKey !== detailsKey && !detailsDirty) {
+    if (data !== undefined && serverKey !== detailsKey && !detailsDirty && !priceDirty) {
         setDetailsKey(serverKey);
         const kept = draftChecked || draftKey === null ? null : ingredientDrafts.read(draftKey);
         if (kept !== null && kept.serverKey === serverKey) {
@@ -1026,6 +1040,15 @@ function IngredientEditor({
             setPackaging(packagingFrom(data));
         }
         if (!draftChecked) setDraftChecked(true);
+    }
+    /*
+     * The price moves without the record: a delivery posted elsewhere, or the re-read after its own
+     * save. So it follows the served figure by itself, unless the reader is typing one.
+     */
+    const savedPrice = data === undefined ? undefined : priceToInput(data);
+    if (savedPrice !== undefined && savedPrice !== priceShown && !priceDirty) {
+        setPriceShown(savedPrice);
+        if (!draftRestored) setDetails((previous) => ({ ...previous, unitPrice: savedPrice }));
     }
     const savedPhotoKey =
         data === undefined ? undefined : `${data.photoUrl ?? ''}|${String(data.stockPhotoHidden)}`;
@@ -1153,15 +1176,17 @@ function IngredientEditor({
      */
     const [allergensDirty, setAllergensDirty] = useState(false);
     useEffect(() => {
-        draftKeepable.current = !photoDirty && !allergensDirty && pendingBarcodes.length === 0;
-    }, [photoDirty, allergensDirty, pendingBarcodes]);
+        draftKeepable.current =
+            !photoDirty && !priceDirty && !allergensDirty && pendingBarcodes.length === 0;
+    }, [photoDirty, priceDirty, allergensDirty, pendingBarcodes]);
     const allergensWereDirty = useRef(false);
     useEffect(() => {
         // Clean only on the allergens' own true → false, and only when nothing else is unsaved.
         if (allergensDirty) guard.markDirty();
-        else if (allergensWereDirty.current && !detailsDirty && !photoDirty) guard.markClean();
+        else if (allergensWereDirty.current && !detailsDirty && !photoDirty && !priceDirty)
+            guard.markClean();
         allergensWereDirty.current = allergensDirty;
-    }, [allergensDirty, detailsDirty, photoDirty, guard]);
+    }, [allergensDirty, detailsDirty, photoDirty, priceDirty, guard]);
 
     const settle = (nextDirty: boolean) => {
         setDetailsDirty(nextDirty);
@@ -1178,6 +1203,8 @@ function IngredientEditor({
         setDetailsKey(null);
         setPhotoDirty(false);
         setPhotoKey(undefined);
+        setPriceDirty(false);
+        setPriceShown(undefined);
         guard.markClean();
         void record.refetch();
     }, [guard, record]);
@@ -1253,11 +1280,7 @@ function IngredientEditor({
                               section: t('kitchen:editor.sectionMeasurement'),
                               message: t('kitchen:ingredientFix.priceFood'),
                               targetId: 'kitchen-ingredient-unit-price',
-                              resolved:
-                                  data !== undefined &&
-                                  (data.purchasePrice !== null ||
-                                      data.costPer100g !== null ||
-                                      (latestPurchase?.unitPriceAmount ?? null) !== null),
+                              resolved: data !== undefined && data.unitPrice !== null,
                           }
                         : {
                               key: need,
@@ -1514,6 +1537,8 @@ function IngredientEditor({
     // form is disabled behind a skeleton at that point anyway. A *new* record is editable on
     // permission alone, because there is no row to ask about.
     const editable = canManage && (isCreating || (data?.isEditable ?? false));
+    // On a shared library row too: the price is this kitchen's, and typing one copies nothing.
+    const priceEditable = family.food && canManage && canViewCosts;
     // The callout explains a read-only record. An operator who can edit this row does not need to
     // be told it is shared — the meta line already says so, and a banner over a working form reads
     // as a refusal.
@@ -1668,6 +1693,16 @@ function IngredientEditor({
                   },
               ]
             : []),
+        ...(unitPriceValue === undefined
+            ? [
+                  {
+                      key: 'unit-price',
+                      label: t('kitchen:fields.unitPrice'),
+                      fieldId: 'kitchen-ingredient-unit-price',
+                      required: false,
+                  },
+              ]
+            : []),
         ...(b2bPriceValue === undefined
             ? [
                   {
@@ -1763,10 +1798,7 @@ function IngredientEditor({
         : [];
 
     /*
-     * The denominator is `unitPrice`, which reads oddly beside the label until you read the
-     * contract: `IngredientAdmin.unitPrice` is documented as "the denominator the editor's margin
-     * readout divides `b2bPrice` by". `costPer100g` is what a kitchen actually *paid* and moves
-     * with every receipt, so a margin against it would change without anybody editing this record.
+     * Over what one stock unit costs today, typed or bought, so it moves with the deliveries.
      */
     const margin = marginPercent(b2bPriceValue, unitPriceValue);
     const marginB2c = marginPercent(b2cPriceValue, unitPriceValue);
@@ -1904,9 +1936,38 @@ function IngredientEditor({
         });
     };
 
+    /** Write the typed unit price, or say why not. True when there was nothing to write, or it is. */
+    const writePrice = async (ingredientId: IngredientId): Promise<boolean> => {
+        const typed = costOf(unitPriceValue);
+        if (!priceDirty) return true;
+        // Emptied: a price is replaced, never taken away, so the field goes back to it.
+        if (typed === null) {
+            setPriceDirty(false);
+            setPriceShown(undefined);
+            return true;
+        }
+        try {
+            await priceSave.mutateAsync({ ingredientId, price: typed });
+            setPriceDirty(false);
+            return true;
+        } catch {
+            return false;
+        }
+    };
+
     const save = () => {
-        if (!editable || currencyMissing) return;
+        if (!(editable || (priceEditable && priceDirty)) || currencyMissing) return;
         setAttempted(true);
+        // A shared library row: its price is the one thing on it this kitchen can write.
+        if (!editable) {
+            if (data === undefined || unitPriceValue === undefined) return;
+            void writePrice(data.id).then((saved) => {
+                if (!saved) return;
+                settle(false);
+                showSaved();
+            });
+            return;
+        }
         // A notice names what stops it, from the tray's cards; its "Show me" runs the first Fix.
         if (blockers.length > 0) {
             explainBlocked({ action: 'save', groups: ['save'] });
@@ -2028,12 +2089,16 @@ function IngredientEditor({
         const savedPhoto = data.photoUrl;
 
         /*
-         * Only the photo changed: the record write would be an audited act that changed nothing.
+         * Only the photo or the price changed: the record write would be an audited act that
+         * changed nothing. A refused one leaves its part dirty, with the callout below saying why.
          * A refused photo leaves the slot dirty, with the callout below saying why.
          */
-        if (!detailsDirty && photoDirty) {
-            void writePhoto(data.id, savedPhoto).then((photoError) => {
-                if (photoError === null) {
+        if (!detailsDirty && (photoDirty || priceDirty)) {
+            void Promise.all([
+                photoDirty ? writePhoto(data.id, savedPhoto) : null,
+                writePrice(data.id),
+            ]).then(([photoError, priceSaved]) => {
+                if (photoError === null && priceSaved) {
                     settle(false);
                     showSaved();
                 }
@@ -2063,7 +2128,6 @@ function IngredientEditor({
                     ...(nutritionDerived === null
                         ? { gramsPerUnit: positiveNumberOf(details.gramsPerUnit) }
                         : {}),
-                    unitPrice: costOf(unitPriceValue),
                     b2bPrice: costOf(b2bPriceValue),
                     b2cPrice: costOf(b2cPriceValue),
                     ...packagingWrite,
@@ -2078,15 +2142,17 @@ function IngredientEditor({
             },
             {
                 onSuccess: () => {
-                    void writePhoto(data.id, savedPhoto).then((photoError) => {
-                        settle(false);
-                        if (photoError === null) {
-                            showSaved();
-                            return;
-                        }
-                        // The record is saved; only the photo is left to try again.
-                        guard.markDirty();
-                    });
+                    void Promise.all([writePhoto(data.id, savedPhoto), writePrice(data.id)]).then(
+                        ([photoError, priceSaved]) => {
+                            settle(false);
+                            if (photoError === null && priceSaved) {
+                                showSaved();
+                                return;
+                            }
+                            // The record is saved; only the photo or the price is left to try again.
+                            guard.markDirty();
+                        },
+                    );
                 },
                 onError: (error) => {
                     if (!concurrency.capture(error)) focusFirstRefusal(error, serverTargets);
@@ -2350,28 +2416,10 @@ function IngredientEditor({
             ? null
             : halfSavedNote;
 
-    const busy = create.isPending || update.isPending || photoSave.isPending;
+    const busy = create.isPending || update.isPending || photoSave.isPending || priceSave.isPending;
+    const priceFailure = toFailure(priceSave.error);
     const priceUnit = currency === null ? {} : { unit: currency };
 
-    /*
-     * The read-only unit price: the last purchase's amount when there is one, otherwise a word in
-     * the placeholder for why there is none — still loading, nothing bought yet, or a figure this
-     * member may not see. Never a zero: an unbought ingredient and a free one are different facts.
-     */
-    const currentPriceValue =
-        latestPurchase === null || latestPurchase.unitPriceAmount === null
-            ? ''
-            : formatter.formatNumber(Number(latestPurchase.unitPriceAmount), {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-              });
-    const currentPricePlaceholder = !canViewCosts
-        ? t('kitchen:ops.stock.lastPurchaseHidden')
-        : stockItems.isPending || latestPurchases.isPending
-          ? isCreating || stockItemId === null
-              ? t('kitchen:ops.stock.neverBought')
-              : t('kitchen:ops.stock.lastPurchaseLoading')
-          : t('kitchen:ops.stock.neverBought');
     const currentPriceSource =
         latestPurchase === null
             ? undefined
@@ -2386,6 +2434,30 @@ function IngredientEditor({
                             : latestPurchase.supplier.nameEn,
                     date: formatter.formatDate(latestPurchase.receivedAt, { dateStyle: 'medium' }),
                 });
+
+    /*
+     * Where the unit price stands, under its field: typed, averaged over a week, or the delivery it
+     * was bought in. An empty field says what empty costs a recipe.
+     */
+    const priceSource = data?.unitPriceSource ?? null;
+    const priceHint = !canViewCosts
+        ? undefined
+        : priceSource === null
+          ? t('kitchen:fields.unitPriceNone')
+          : !priceSource.perStockUnit && data?.unitPrice != null
+            ? t('kitchen:fields.unitPriceBoughtPer', {
+                  price: formatMoney(formatter, data.unitPrice.amount, data.unitPrice.currency),
+                  unit: priceSource.unitCode === null ? '' : unitCodeLabel(priceSource.unitCode, t),
+              })
+            : priceSource.kind === 'typed'
+              ? t('kitchen:fields.unitPriceTyped')
+              : priceSource.kind === 'latest_purchase'
+                ? currentPriceSource
+                : t('kitchen:fields.unitPriceAverage', {
+                      date: formatter.formatDate(priceSource.effectiveFrom, {
+                          dateStyle: 'medium',
+                      }),
+                  });
 
     /** One field of the draft, and the dirty flag with it — the shape every input below writes. */
     const edit = (patch: Partial<DetailsDraft>) => {
@@ -2754,6 +2826,17 @@ function IngredientEditor({
                       testID: 'kitchen-ingredient-photo-error',
                   },
               ]),
+        ...(priceFailure === null
+            ? []
+            : [
+                  {
+                      key: 'price-error',
+                      tone: 'danger' as const,
+                      label: t('kitchen:editor.saveError'),
+                      detail: priceFailure.message,
+                      testID: 'kitchen-ingredient-price-error',
+                  },
+              ]),
         ...(forkFailure === null
             ? []
             : [
@@ -2863,9 +2946,7 @@ function IngredientEditor({
                   ...(data.pendingNutrition == null && data.per100g != null
                       ? [{ key: 'nutrition', label: t('kitchen:tray.passed.nutrition') }]
                       : []),
-                  ...(data.purchasePrice !== null ||
-                  data.costPer100g !== null ||
-                  (latestPurchase?.unitPriceAmount ?? null) !== null
+                  ...(data.unitPrice !== null
                       ? [{ key: 'price', label: t('kitchen:tray.passed.price') }]
                       : []),
               ];
@@ -3047,14 +3128,14 @@ function IngredientEditor({
                          * page's foot, and no Discard — Cancel is how unsaved work is dropped.
                          * Hidden rather than always disabled on a record this caller cannot write.
                          */}
-                        {platformNotice ? null : (
+                        {platformNotice && !priceDirty ? null : (
                             <Button
                                 testID="kitchen-ingredient-editor-screen-save"
                                 label={t('kitchen:editor.save')}
                                 iconStart={<Icon name="check" size="sm" />}
                                 loading={busy}
                                 // Pressable over an unconfirmed match: the notice says so.
-                                disabled={!editable || currencyMissing || busy}
+                                disabled={!(editable || priceDirty) || currencyMissing || busy}
                                 onPress={save}
                             />
                         )}
@@ -3315,38 +3396,46 @@ function IngredientEditor({
                              * string no cost cascade can multiply.
                              */}
                             {/*
-                             * Read-only: what the kitchen last paid, per the unit it was bought in, and
-                             * from whom. It follows the receipts — the next delivery posted moves it.
+                             * What one stock unit costs today. Typed for stock with no delivery behind
+                             * it; the next delivery with a price moves it.
                              */}
                             {!family.food ? null : (
                                 <QuantityInput
                                     testID="kitchen-ingredient-unit-price"
                                     id="kitchen-ingredient-unit-price"
                                     size="sm"
-                                    readOnly
+                                    readOnly={!canViewCosts}
+                                    disabled={canViewCosts && !priceEditable}
                                     label={t('kitchen:fields.unitPrice')}
-                                    placeholder={currentPricePlaceholder}
-                                    value={currentPriceValue}
-                                    {...(openNeed('price') === undefined
-                                        ? {}
-                                        : { warning: openNeed('price')?.message })}
-                                    {...(latestPurchase === null ||
-                                    latestPurchase.unitPriceAmount === null
+                                    placeholder={
+                                        canViewCosts
+                                            ? t('kitchen:fields.unitPricePlaceholder')
+                                            : t('kitchen:ops.stock.lastPurchaseHidden')
+                                    }
+                                    value={details.unitPrice}
+                                    {...(currency === null || !canViewCosts
                                         ? {}
                                         : {
                                               unit: t('kitchen:fields.unitPricePer', {
-                                                  currency: latestPurchase.costCurrencyCode ?? '',
-                                                  unit:
-                                                      latestPurchase.unitCode === null
-                                                          ? ''
-                                                          : unitCodeLabel(
-                                                                latestPurchase.unitCode,
-                                                                t,
-                                                            ),
+                                                  currency,
+                                                  unit: t(unitShortKey(details.measurementUnit)),
                                               }),
-                                              hint: currentPriceSource,
                                           })}
-                                    onChangeText={() => {}}
+                                    {...flag('unit-price', t('kitchen:sale.priceInvalid'))}
+                                    {...(openNeed('price') === undefined
+                                        ? priceHint === undefined
+                                            ? {}
+                                            : { hint: priceHint }
+                                        : { warning: openNeed('price')?.message })}
+                                    onChangeText={(next) => {
+                                        if (isCreating) {
+                                            edit({ unitPrice: next });
+                                            return;
+                                        }
+                                        setDetails({ ...details, unitPrice: next });
+                                        setPriceDirty(true);
+                                        guard.markDirty();
+                                    }}
                                 />
                             )}
 
@@ -4036,7 +4125,8 @@ function NeedLine({
  */
 function ingredientIssueAnchor(key: string, food: boolean): string | undefined {
     if (key === 'name' || key === 'category') return 'kitchen-ingredient-identity';
-    // Food's price is read off receipts and shown with its units; only packaging has a Cost section.
+    // Food's price stands with its units; only packaging has a Cost section.
+    if (key === 'unit-price') return 'kitchen-ingredient-measurement';
     if (key === 'price') return food ? 'kitchen-ingredient-measurement' : 'kitchen-ingredient-cost';
     if (key === 'pack-price' || key === 'waste') return 'kitchen-ingredient-cost';
     if (key === 'b2b-price' || key === 'b2c-price' || key === 'currency')

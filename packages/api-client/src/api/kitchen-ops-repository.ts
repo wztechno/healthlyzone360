@@ -919,6 +919,7 @@ function mapMonthlyCostReportRow(wire: WireMonthlyCostReportRow): MonthlyCostRep
         grossMarginAmount: wire.gross_margin_amount,
         grossMarginPercent: wire.gross_margin_percent,
         isMarginWithheld: wire.is_margin_withheld,
+        isMarginMissingPrices: wire.is_margin_missing_prices,
         uncostedLineCount: wire.uncosted_line_count,
         mealRevenueAmount: wire.meal_revenue_amount,
         productRevenueAmount: wire.product_revenue_amount,
@@ -2119,6 +2120,7 @@ export function createApiKitchenOpsRepository(transport: Transport): KitchenOpsR
                     currencyCode: dish.currency_code,
                     marginPercent: dish.margin_percent,
                     withheldReason: dish.withheld_reason as DishMargin['withheldReason'],
+                    hasMissingPrices: dish.has_missing_prices,
                     isBelowTarget: dish.is_below_target,
                 })),
             };

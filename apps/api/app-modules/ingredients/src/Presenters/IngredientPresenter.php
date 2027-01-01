@@ -12,6 +12,7 @@ use Healthy360\Ingredients\Models\IngredientAllergen;
 use Healthy360\Ingredients\Models\IngredientBarcode;
 use Healthy360\Ingredients\Models\IngredientCategory;
 use Healthy360\Ingredients\Services\AllergenMappingService;
+use Healthy360\Ingredients\Services\CurrentIngredientPrices;
 use Healthy360\Ingredients\Services\IngredientCatalogueService;
 use Healthy360\Ingredients\Services\IngredientDietService;
 use Healthy360\Support\Identifiers\Gs1;
@@ -42,6 +43,7 @@ final class IngredientPresenter
         private readonly AllergenMappingService $mappings,
         private readonly RecordPhotoService $photos,
         private readonly IngredientDietService $diets,
+        private readonly CurrentIngredientPrices $prices,
     ) {}
 
     /**
@@ -54,6 +56,7 @@ final class IngredientPresenter
      *                                                        client must not render the second as
      *                                                        the first
      * @param  list<string>|null  $diets  the ingredient's diet codes when a list already read them in one query
+     * @param  array{amount: numeric-string, currency_code: string, unit_code: string|null, source: string, effective_from: string}|false|null  $price  its price today when a list already read them in one query; null is "none", false is "not read"
      * @return array{
      *     id: string,
      *     organisation_id: string|null,
@@ -86,6 +89,7 @@ final class IngredientPresenter
      *     b2c_price_amount: string|null,
      *     unit_price_amount: string|null,
      *     price_currency_code: string|null,
+     *     current_price: array{amount: numeric-string, currency_code: string, unit_code: string|null, source: string, effective_from: string}|null,
      *     is_sellable: bool,
      *     yield_factor: string,
      *     forked_from_ingredient_id: string|null,
@@ -104,7 +108,7 @@ final class IngredientPresenter
      *     allergens?: list<array<string, mixed>>
      * }
      */
-    public function ingredient(Ingredient $ingredient, ?iterable $allergens = null, ?array $diets = null): array
+    public function ingredient(Ingredient $ingredient, ?iterable $allergens = null, ?array $diets = null, array|false|null $price = false): array
     {
         $presented = [
             'id' => (string) $ingredient->getKey(),
@@ -185,6 +189,9 @@ final class IngredientPresenter
             'b2c_price_amount' => $ingredient->b2c_price_amount === null ? null : (string) $ingredient->b2c_price_amount,
             'unit_price_amount' => $ingredient->unit_price_amount === null ? null : (string) $ingredient->unit_price_amount,
             'price_currency_code' => $ingredient->price_currency_code,
+            // What one stock unit costs this kitchen today, typed or bought. Null for a caller who
+            // may not see costs, as well as for an ingredient with no price.
+            'current_price' => $price === false ? ($this->prices->for([$ingredient])[(string) $ingredient->getKey()] ?? null) : $price,
             'is_sellable' => $ingredient->is_sellable,
             'yield_factor' => (string) $ingredient->yield_factor,
             'forked_from_ingredient_id' => $ingredient->forked_from_ingredient_id,

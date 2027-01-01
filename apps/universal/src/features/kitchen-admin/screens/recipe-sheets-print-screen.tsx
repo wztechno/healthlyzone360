@@ -1,5 +1,14 @@
 import type { RecipeSheetBundle } from '@healthy360/api-client/contracts';
-import { Button, Callout, Card, ErrorState, Heading, Inline, Skeleton, Stack } from '@healthy360/design-system';
+import {
+    Button,
+    Callout,
+    Card,
+    ErrorState,
+    Heading,
+    Inline,
+    Skeleton,
+    Stack,
+} from '@healthy360/design-system';
 import { RecipeId } from '@healthy360/domain-types';
 import { useLocale } from '@healthy360/i18n';
 import { useQuery } from '@tanstack/react-query';

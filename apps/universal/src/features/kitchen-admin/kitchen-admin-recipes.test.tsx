@@ -3712,16 +3712,22 @@ describe('costing', () => {
             /\$2\.06(?!\d)/,
         );
 
-        // The Packaging and Total cards went with the per-batch packaging table. The line keeping
-        // the cost back is named beside the Cost section, as what stands between this draft and
-        // Publish.
+        // The figure is short of a price, and says so where it stands.
+        expect(screen.getByTestId('kitchen-recipe-cost-unpriced')).toHaveTextContent(
+            /No price, counted as 0: Olive oil/,
+        );
+
+        // The Packaging and Total cards went with the per-batch packaging table. The line the cost
+        // is short of is named beside Raw materials, and is nothing Publish waits for.
         expect(screen.queryByTestId('kitchen-recipe-cost-cards-total')).toBeNull();
         expect(screen.queryByTestId('kitchen-recipe-cost-cards-packaging')).toBeNull();
         await withDeskWidth(async () => {
-            await untilVisible('kitchen-recipe-issues-publish-costs');
-            expect(screen.getByTestId('kitchen-recipe-issues-publish-costs')).toHaveTextContent(
-                /Not costed: Olive oil/,
+            await openTab('production');
+            await untilVisible('kitchen-recipe-issues-uncosted');
+            expect(screen.getByTestId('kitchen-recipe-issues-uncosted')).toHaveTextContent(
+                /No price, counted as 0: Olive oil/,
             );
+            expect(screen.queryByTestId('kitchen-recipe-issues-publish-costs')).toBeNull();
         });
     });
 
@@ -3761,7 +3767,7 @@ describe('costing', () => {
             await openTab('production');
             await untilVisible('kitchen-recipe-issues-uncosted');
             expect(screen.getByTestId('kitchen-recipe-issues-uncosted')).toHaveTextContent(
-                /Not costed: Olive oil/,
+                /No price, counted as 0: Olive oil/,
             );
             expect(screen.getByTestId('kitchen-recipe-checks')).not.toHaveTextContent(
                 /All checks pass/,

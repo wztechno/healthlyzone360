@@ -866,6 +866,19 @@ describe('the cost report', () => {
         );
     });
 
+    it('says a published margin is short of a price', async () => {
+        await renderStubScreen(<CostReportScreen />, {
+            session: kitchenManagerSession(),
+            repositories: {
+                kitchenOps: {
+                    listCostReport: async () => [{ ...costRow(), isMarginMissingPrices: true }],
+                },
+            },
+        });
+
+        await untilVisible('kitchen-cost-report-2026-08-missing-prices');
+    });
+
     it('opens a month by writing it to the address, and shows the month the address names', async () => {
         await renderStubScreen(<CostReportScreen />, {
             session: kitchenManagerSession(),

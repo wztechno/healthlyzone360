@@ -8,6 +8,7 @@ use Healthy360\Ingredients\Contracts\IngredientUsageRegistry;
 use Healthy360\Ingredients\Models\Ingredient;
 use Healthy360\Ingredients\Presenters\IngredientPresenter;
 use Healthy360\Ingredients\Services\AllergenMappingService;
+use Healthy360\Ingredients\Services\CurrentIngredientPrices;
 use Healthy360\Ingredients\Services\IngredientDietService;
 use Healthy360\Ingredients\Services\IngredientListQuery;
 use Healthy360\Support\Api\ApiResponse;
@@ -49,6 +50,7 @@ final class IngredientIndexController
         private readonly IngredientListQuery $list,
         private readonly IngredientUsageRegistry $usage,
         private readonly IngredientDietService $diets,
+        private readonly CurrentIngredientPrices $prices,
     ) {}
 
     /**
@@ -120,12 +122,14 @@ final class IngredientIndexController
         // from something bought in, and its line can send a cook to the recipe behind it.
         $producers = $this->usage->producedByRecipes($ids);
         $diets = $this->diets->codesForMany($ids);
+        $prices = $this->prices->for($rows);
 
         return array_values($rows
             ->map(fn (Ingredient $ingredient): array => $this->presenter->ingredient(
                 $ingredient,
                 $mappings[(string) $ingredient->getKey()] ?? [],
                 $diets[(string) $ingredient->getKey()] ?? [],
+                $prices[(string) $ingredient->getKey()] ?? null,
             ) + ['produced_by_recipe' => $producers[(string) $ingredient->getKey()] ?? null])
             ->all());
     }

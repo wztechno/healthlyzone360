@@ -2869,21 +2869,6 @@ function RecipeEditor({
                             },
                         ]
                       : []),
-                  ...(lines.length > 0 && uncostedCount > 0
-                      ? [
-                            {
-                                key: 'costs',
-                                tab: 'costing' as const,
-                                label: t('kitchen:recipes.tabCosting'),
-                                // The price lives on the ingredient, so that is where the fix is.
-                                onPress: () => {
-                                    if (firstUncosted === null)
-                                        goToSection('costing', 'kitchen-recipe-cost-cascade');
-                                    else openUncosted(firstUncosted);
-                                },
-                            },
-                        ]
-                      : []),
                   ...publishBlockers.flatMap((reason) =>
                       reason.fix === undefined
                           ? []
@@ -3262,12 +3247,7 @@ function RecipeEditor({
             return {
                 key: item.key,
                 tone: 'warning' as const,
-                label:
-                    item.key === 'costs'
-                        ? uncostedNames === ''
-                            ? t('kitchen:recipes.tabCosting')
-                            : t('kitchen:recipes.uncostedLines', { names: uncostedNames })
-                        : (reason?.text ?? item.label),
+                label: reason?.text ?? item.label,
                 detail:
                     item.tab === null
                         ? t('kitchen:recipes.sectionRawMaterials')
@@ -3331,12 +3311,12 @@ function RecipeEditor({
               }));
 
     /*
-     * An unpriced line on a version nobody is editing — a published one, or a reader who may not
-     * publish. The publish strip only speaks on an editable draft, so without this the tray read
-     * "All set" over a row marked "No price yet". Heads-up, not a block: the version is already out.
+     * An unpriced line counts as zero and never stops a publish (owner ruling, 31 Dec 2026), so it
+     * is a heads-up on a draft and on a published version alike: without it the tray read "All
+     * set" over a cost that is short.
      */
     const uncostedNotice: IssueCardItem[] =
-        publishItems.length > 0 || isCreating || uncostedNames === '' || firstUncosted === null
+        isCreating || uncostedNames === '' || firstUncosted === null
             ? []
             : [
                   {
@@ -4509,6 +4489,15 @@ function RecipeEditor({
                             >
                                 {canViewCosts ? (
                                     <Stack space="sm">
+                                        {uncostedNames === '' ? null : (
+                                            <Callout
+                                                testID="kitchen-recipe-cost-unpriced"
+                                                tone="warning"
+                                                title={t('kitchen:recipes.uncostedLines', {
+                                                    names: uncostedNames,
+                                                })}
+                                            />
+                                        )}
                                         {rise === null ? null : (
                                             <Callout
                                                 testID="kitchen-recipe-cost-rise"
@@ -5638,7 +5627,6 @@ function recipeIssueAnchor(key: string): string | undefined {
     )
         return 'kitchen-recipe-lines';
     if (key === 'steps') return 'kitchen-recipe-steps';
-    if (key === 'costs') return 'kitchen-recipe-cost-cascade';
 
     if (key.startsWith('packs-')) return 'kitchen-packs-packs';
     return undefined;

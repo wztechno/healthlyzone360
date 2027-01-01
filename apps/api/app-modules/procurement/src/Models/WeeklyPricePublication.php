@@ -41,6 +41,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $unpriced_count
  * @property int $late_line_count
  * @property bool $has_late_receipts
+ * @property string $kind one of `weekly` (the Monday run) or `typed` (one price typed by hand)
  * @property string|null $supersedes_id
  * @property CarbonImmutable|null $created_at
  * @property-read Collection<int, IngredientWeeklyPrice> $prices
@@ -48,6 +49,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class WeeklyPricePublication extends BaseModel implements OrganisationScoped
 {
     use BelongsToOrganisation;
+
+    public const string KIND_WEEKLY = 'weekly';
+
+    public const string KIND_TYPED = 'typed';
+
+    /**
+     * Which publication speaks for now, newest first. A price typed this week outranks the
+     * publication that opened it: that one averages last week's deliveries.
+     */
+    public const string NEWEST_FIRST = "weekly_price_publications.effective_from_date DESC, (weekly_price_publications.kind = 'typed') DESC,"
+        .' weekly_price_publications.published_at DESC, weekly_price_publications.id DESC';
+
+    protected $attributes = ['kind' => self::KIND_WEEKLY];
 
     public const UPDATED_AT = null;
 

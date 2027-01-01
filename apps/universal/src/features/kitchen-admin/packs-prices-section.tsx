@@ -302,13 +302,20 @@ export function packPrice(
     return typeof amount === 'number' && amount > 0 ? amount : null;
 }
 
-/** A pack's cost when it is complete. A withheld one has no margin to read or keep. */
+/** A pack's cost as far as it is known: an ingredient with no price is in it as zero. */
+function statedCostOf(computed: readonly RecipePackCost[] | null, key: string): CostAmount | null {
+    const cost = computed?.find((entry) => entry.key === key);
+    return cost != null && cost.withheldReason === null ? cost.cost : null;
+}
+
+/** The cost a price may be worked out from: a margin over one short of a price sells too low. */
 function completeCostOf(
     computed: readonly RecipePackCost[] | null,
     key: string,
 ): CostAmount | null {
-    const cost = computed?.find((entry) => entry.key === key);
-    return cost != null && cost.withheldReason === null ? cost.cost : null;
+    return computed?.find((entry) => entry.key === key)?.hasMissingPrices === true
+        ? null
+        : statedCostOf(computed, key);
 }
 
 function priceFieldInvalid(pack: PackDraft, place: PricedPlace): boolean {
@@ -1370,7 +1377,8 @@ export function PackCard({
         serverError('fill') ??
         (attempted && fillInvalid(pack) ? t('kitchen:packs.fillInvalid') : undefined);
 
-    const completeCost = cost != null && cost.withheldReason === null ? cost.cost : null;
+    const statedCost = cost != null && cost.withheldReason === null ? cost.cost : null;
+    const completeCost = cost?.hasMissingPrices === true ? null : statedCost;
     const homeless = pack.sellsIn.length === 0;
     const sellsInId = packsTargets.sellsIn(pack.key);
 
@@ -1752,6 +1760,14 @@ function PackCost({
             <Text variant="bodyStrong" className="tabular-nums">
                 {money(withheld === null ? cost?.cost : null)}
             </Text>
+            {withheld === null && cost?.hasMissingPrices === true ? (
+                <InfoTip
+                    testID={`${testID}-missing-prices`}
+                    icon="alert"
+                    label={t('kitchen:packs.columnCost')}
+                    text={t('kitchen:packs.missingPrices')}
+                />
+            ) : null}
             {withheld === null ? null : (
                 <InfoTip
                     testID={`${testID}-withheld`}
@@ -1912,7 +1928,7 @@ export function PackCostTable({
                 const price = priceOf(row);
                 const margin = packMargin(
                     price,
-                    completeCostOf(computed, row.pack.key)?.amount ?? null,
+                    statedCostOf(computed, row.pack.key)?.amount ?? null,
                 );
                 return figure(row, 'margin', margin === null ? dash : `${String(margin.percent)}%`);
             },

@@ -82,7 +82,7 @@ final readonly class PackCost
      * as plain arrays, and nothing here reads a catalogue table.
      *
      * @param  list<array{key: string, fill_quantity: float|int|string, fill_unit: string, components: list<array{ingredient_id: string, quantity: float|int|string, is_container: bool}>}>  $packs
-     * @return list<array{key: string, contents_amount: numeric-string|null, packaging_amount: numeric-string|null, cost_amount: numeric-string|null, withheld_reason: string|null}>
+     * @return list<array{key: string, contents_amount: numeric-string|null, packaging_amount: numeric-string|null, cost_amount: numeric-string|null, withheld_reason: string|null, has_missing_prices: bool}>
      */
     public function forVersion(RecipeVersion $version, array $packs): array
     {
@@ -104,7 +104,7 @@ final readonly class PackCost
      * One query for the units and one for every component of every pack.
      *
      * @param  list<array{key: string, fill_quantity: float|int|string, fill_unit: string, components: list<array{ingredient_id: string, quantity: float|int|string, is_container: bool}>}>  $packs
-     * @return list<array{key: string, contents_amount: numeric-string|null, packaging_amount: numeric-string|null, cost_amount: numeric-string|null, withheld_reason: string|null}>
+     * @return list<array{key: string, contents_amount: numeric-string|null, packaging_amount: numeric-string|null, cost_amount: numeric-string|null, withheld_reason: string|null, has_missing_prices: bool}>
      */
     public function of(string $organisationId, CostComputation $production, array $packs): array
     {
@@ -152,7 +152,7 @@ final readonly class PackCost
 
             $packaging = $this->packaging($pack['components'], $items, (string) $production->currencyCode);
 
-            if (is_array($packaging)) {
+            if (isset($packaging['reason'])) {
                 $results[] = $this->withheld($key, $contents, $packaging['reason']);
 
                 continue;
@@ -161,9 +161,10 @@ final readonly class PackCost
             $results[] = [
                 'key' => $key,
                 'contents_amount' => $contents,
-                'packaging_amount' => $packaging,
-                'cost_amount' => $this->round(bcadd($contents, $packaging, self::WORKING_SCALE)),
+                'packaging_amount' => $packaging['amount'],
+                'cost_amount' => $this->round(bcadd($contents, $packaging['amount'], self::WORKING_SCALE)),
                 'withheld_reason' => null,
+                'has_missing_prices' => ! $production->isComplete() || $packaging['unpriced'],
             ];
         }
 
@@ -183,7 +184,8 @@ final readonly class PackCost
         ?MeasurementUnit $yieldUnit,
         ?MeasurementUnit $litre,
     ): string|array {
-        if (! $production->isComplete()) {
+        // No lines to cost, which no price would settle. An unpriced line counts as zero.
+        if ($production->currencyCode === null) {
             return ['reason' => self::PRODUCTION_INCOMPLETE];
         }
 
@@ -225,9 +227,9 @@ final readonly class PackCost
      *
      * @param  list<array{ingredient_id: string, quantity: float|int|string, is_container: bool}>  $components
      * @param  array<string, Ingredient>  $items
-     * @return numeric-string|array{reason: string}
+     * @return array{amount: numeric-string, unpriced: bool}|array{reason: string}
      */
-    private function packaging(array $components, array $items, string $currency): string|array
+    private function packaging(array $components, array $items, string $currency): array
     {
         $hasContainer = false;
 
@@ -240,6 +242,7 @@ final readonly class PackCost
         }
 
         $total = '0';
+        $unpriced = false;
 
         foreach ($components as $component) {
             $item = $items[(string) $component['ingredient_id']] ?? null;
@@ -251,7 +254,13 @@ final readonly class PackCost
 
             [$unitCost, $itemCurrency] = $this->versions->packagingCostOf($item);
 
-            if ($unitCost === null || $itemCurrency !== $currency) {
+            if ($unitCost === null) {
+                $unpriced = true;
+
+                continue;
+            }
+
+            if ($itemCurrency !== $currency) {
                 return ['reason' => self::PACKAGING_UNPRICED];
             }
 
@@ -269,12 +278,12 @@ final readonly class PackCost
             );
         }
 
-        return $this->round($total);
+        return ['amount' => $this->round($total), 'unpriced' => $unpriced];
     }
 
     /**
      * @param  numeric-string|null  $contents
-     * @return array{key: string, contents_amount: numeric-string|null, packaging_amount: null, cost_amount: null, withheld_reason: string}
+     * @return array{key: string, contents_amount: numeric-string|null, packaging_amount: null, cost_amount: null, withheld_reason: string, has_missing_prices: bool}
      */
     private function withheld(string $key, ?string $contents, string $reason): array
     {
@@ -284,6 +293,7 @@ final readonly class PackCost
             'packaging_amount' => null,
             'cost_amount' => null,
             'withheld_reason' => $reason,
+            'has_missing_prices' => false,
         ];
     }
 

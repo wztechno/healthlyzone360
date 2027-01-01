@@ -359,6 +359,19 @@ export const zIngredientNutritionPer100g = z.object({
     amounts: z.array(zIngredientNutrientAmount).max(20)
 });
 
+export const zIngredientCurrentPrice = z.object({
+    amount: z.string(),
+    currency_code: z.string().length(3),
+    unit_code: z.string().nullable(),
+    source: z.enum([
+        'computed',
+        'carried_forward',
+        'typed',
+        'latest_purchase'
+    ]),
+    effective_from: z.iso.date()
+});
+
 export const zIngredientBarcode = z.object({
     id: zUuid,
     ingredient_id: zUuid,
@@ -620,6 +633,7 @@ export const zAdminIngredient = z.object({
     b2c_price_amount: z.string().nullish(),
     unit_price_amount: z.string().nullish(),
     price_currency_code: z.string().length(3).nullish(),
+    current_price: zIngredientCurrentPrice.nullish(),
     is_sellable: z.boolean().optional(),
     yield_factor: z.string(),
     forked_from_ingredient_id: zUuid.nullish(),
@@ -1270,7 +1284,8 @@ export const zComputedCost = z.object({
             'unit_unsupported',
             'packaging_unknown',
             'packaging_unpriced'
-        ]).nullable()
+        ]).nullable(),
+        has_missing_prices: z.boolean()
     })).optional()
 });
 
@@ -3379,6 +3394,7 @@ export const zSpreadsheetImportRow = z.object({
             'missing_grams_per_unit',
             'food_columns_ignored',
             'copied_from_library',
+            'price_changed',
             'allergens_changed',
             'allergens_kept',
             'diets_changed'
@@ -5447,7 +5463,8 @@ export const zWeeklyPrice = z.object({
     source: z.enum([
         'computed',
         'carried_forward',
-        'unpriced'
+        'unpriced',
+        'typed'
     ]),
     carry_reason: z.enum([
         'no_purchases',
@@ -5555,6 +5572,7 @@ export const zMonthlyCostReportRow = z.object({
     gross_margin_amount: z.string().nullable(),
     gross_margin_percent: z.string().nullable(),
     is_margin_withheld: z.boolean(),
+    is_margin_missing_prices: z.boolean(),
     uncosted_line_count: z.int(),
     meal_revenue_amount: z.string(),
     product_revenue_amount: z.string(),
@@ -7243,6 +7261,7 @@ export const zDishMargin = z.object({
         'cost_incomplete',
         'currency_mismatch'
     ]).nullable(),
+    has_missing_prices: z.boolean(),
     is_below_target: z.boolean()
 });
 
@@ -12327,6 +12346,31 @@ export const zFillIngredientGapsHeaders = z.object({
 export const zFillIngredientGapsResponse = z.object({
     data: z.object({
         queued: z.int().gte(0)
+    }),
+    meta: zMeta
+});
+
+export const zSetIngredientPriceBody = z.object({
+    amount: z.number().gte(0),
+    currency_code: z.string().length(3)
+});
+
+export const zSetIngredientPriceHeaders = z.object({
+    'X-Organisation-Id': zUuid,
+    'X-Client-Request-Id': z.string().max(128).optional()
+});
+
+export const zSetIngredientPricePath = z.object({
+    ingredient: zUuid
+});
+
+/**
+ * What the ingredient costs now.
+ */
+export const zSetIngredientPriceResponse = z.object({
+    data: z.object({
+        ingredient_id: zUuid,
+        current_price: zIngredientCurrentPrice.nullable()
     }),
     meta: zMeta
 });

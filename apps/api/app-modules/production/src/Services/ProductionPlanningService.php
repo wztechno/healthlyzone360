@@ -259,6 +259,7 @@ final readonly class ProductionPlanningService
                 costSource: $this->costSource($cost),
                 sourceRecipeVersionId: $cost?->sourceRecipeVersionId,
                 effectiveFrom: $cost?->effectiveFrom,
+                isCostPartial: $cost !== null && $cost->isPartial,
             );
         }
 
@@ -325,13 +326,18 @@ final readonly class ProductionPlanningService
             }
 
             $total = bcadd($total, $line->estimatedLineCost, self::WORKING_SCALE);
+
+            if ($line->isCostPartial) {
+                $uncosted[] = $line->stockItemId;
+            }
         }
 
-        if ($conflict || $uncosted !== [] || $currency === null) {
-            return [null, $conflict ? null : $currency, $uncosted, $conflict];
+        if ($conflict || $currency === null) {
+            return [null, null, $uncosted, $conflict];
         }
 
-        return [$this->round($total), $currency, [], false];
+        // An unpriced line counts as zero, and the uncosted list beside the total says so.
+        return [$this->round($total), $currency, $uncosted, false];
     }
 
     /**

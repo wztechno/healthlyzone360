@@ -32,4 +32,7 @@ enum WeeklyPriceSource: string
     case Computed = 'computed';
     case CarriedForward = 'carried_forward';
     case Unpriced = 'unpriced';
+
+    /** Typed by hand, for stock with no receipt behind it. Never written by the Monday run. */
+    case Typed = 'typed';
 }

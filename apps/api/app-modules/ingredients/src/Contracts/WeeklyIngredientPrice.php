@@ -20,7 +20,7 @@ namespace Healthy360\Ingredients\Contracts;
  * recent weekly price **and displays its effective date**. A figure whose age is
  * invisible is one somebody will mistake for this week's.
  *
- * `source` is `computed` or `carried_forward`. There is no member for "unpriced":
+ * `source` is `computed`, `carried_forward`, or `typed` for a price somebody entered by hand. There is no member for "unpriced":
  * an ingredient with no usable price has **no** price object at all, so a caller
  * cannot accidentally read a zero out of one. That is the same reason
  * `CostComputation` reports incompleteness rather than returning a partial total.
@@ -29,7 +29,7 @@ final readonly class WeeklyIngredientPrice
 {
     /**
      * @param  numeric-string  $amount  major currency units (§4.4), per $unitId
-     * @param  'computed'|'carried_forward'|'latest_purchase'  $source
+     * @param  'computed'|'carried_forward'|'typed'|'latest_purchase'  $source
      */
     public function __construct(
         public string $ingredientId,

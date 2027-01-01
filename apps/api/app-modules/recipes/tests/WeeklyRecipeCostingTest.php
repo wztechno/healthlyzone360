@@ -214,7 +214,7 @@ it('costs a produced component from its own recipe, not from its ingredients', f
         ->and($result->lineSources[1]->sourceRecipeVersionId)->toBe((string) $dressingVersion->getKey());
 });
 
-it('withholds a component whose own formulation is only part priced', function (): void {
+it('counts the known part of a component short of a price, and says it is short', function (): void {
     $oil = RecipeWorld::verifiedCleanIngredient($this->organisation, 'Olive oil');
     $oil->default_unit_id = $this->kilograms;
     $oil->save();
@@ -260,9 +260,12 @@ it('withholds a component whose own formulation is only part priced', function (
 
     $result = $this->weekly->cost((string) $this->organisation->getKey(), $salad);
 
-    // A component contributing a total that quietly omitted the lemon would make
-    // the salad read as fully costed. Withheld instead, and named.
-    expect($result->lineSources[1]->source)->toBe(WeeklyLineCost::SOURCE_NONE)
+    // 2 kg of oil at 10.00 over 4 kg is 5.00 a kilo with the lemon at zero, 5.15 with the dressing's
+    // own waste, and half a kilo of it 2.575. The line stays named, so the salad never reads as
+    // fully costed.
+    expect($result->lineSources[1]->source)->toBe(WeeklyLineCost::SOURCE_COMPONENT)
+        ->and($result->lineSources[1]->isPartial)->toBeTrue()
+        ->and($result->production->totalInputCostAmount)->toBe('2.575000')
         ->and($result->production->isComplete())->toBeFalse()
         ->and($result->production->uncostedLineNumbers)->toBe([1])
         ->and($result->ingredientsNeedingInitialPrice())->toBe([(string) $dressing->getKey()]);
@@ -331,7 +334,7 @@ it('falls back to the typed purchase price, and says that is what it did', funct
         ->and($result->ingredientsNeedingInitialPrice())->toBe([(string) $spice->getKey()]);
 });
 
-it('leaves a line with no price anywhere uncosted rather than free', function (): void {
+it('counts a line with no price anywhere as zero, and leaves it uncosted', function (): void {
     $mystery = RecipeWorld::verifiedCleanIngredient($this->organisation, 'Unpriced thing');
     $mystery->default_unit_id = $this->kilograms;
     $mystery->purchase_price_amount = null;
@@ -346,7 +349,7 @@ it('leaves a line with no price anywhere uncosted rather than free', function ()
 
     expect($result->production->totalInputCostAmount)->toBe('0.000000')
         ->and($result->production->isComplete())->toBeFalse()
-        ->and($result->production->currencyCode)->toBeNull()
+        ->and($result->production->uncostedLineNumbers)->toBe([1])
         ->and($result->lineSources[1]->source)->toBe(WeeklyLineCost::SOURCE_NONE)
         ->and($result->lineSources[1]->unitCostAmount)->toBeNull();
 });

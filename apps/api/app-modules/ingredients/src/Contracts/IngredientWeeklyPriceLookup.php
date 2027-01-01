@@ -63,13 +63,14 @@ interface IngredientWeeklyPriceLookup
     public function previousFor(string $organisationId, array $ingredientIds): array;
 
     /**
-     * The prices as one specific publication published them — what a completed
-     * production batch pinned, so that later publications cannot move a historical
-     * estimate.
+     * The prices as they stood when one specific publication was the newest — what
+     * a completed production batch pinned, so that later publications cannot move a
+     * historical estimate.
      *
-     * Reads that publication's own rows rather than "the newest row at or before
-     * its date", because the two differ the moment a week is recomputed and the
-     * pinned answer must be the one the batch actually saw.
+     * An ingredient that publication does not name answers with the price it already
+     * had, because a publication holds only what its own week bought, or one price
+     * typed by hand. A week recomputed afterwards is not read: the pinned answer must
+     * be the one the batch actually saw.
      *
      * @param  list<string>  $ingredientIds
      * @return array<string, WeeklyIngredientPrice> keyed by ingredient id
@@ -87,4 +88,13 @@ interface IngredientWeeklyPriceLookup
      * @return array<string, WeeklyIngredientPrice> keyed by ingredient id, source `latest_purchase`
      */
     public function latestPurchaseFor(string $organisationId, array $ingredientIds): array;
+
+    /**
+     * What each ingredient costs today: its standing price, or the latest purchase
+     * where it has none.
+     *
+     * @param  list<string>  $ingredientIds
+     * @return array<string, WeeklyIngredientPrice> keyed by ingredient id
+     */
+    public function currentFor(string $organisationId, array $ingredientIds): array;
 }

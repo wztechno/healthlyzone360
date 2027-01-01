@@ -959,6 +959,8 @@ export interface DishMargin {
         | 'cost_incomplete'
         | 'currency_mismatch'
         | null;
+    /** An ingredient has no price and counts as zero, so the margin reads high. */
+    readonly hasMissingPrices?: boolean | undefined;
     readonly isBelowTarget: boolean;
 }
 
@@ -1536,6 +1538,8 @@ export interface MonthlyCostReportRow {
     readonly grossMarginPercent: string | null;
     /** Cost is incomplete, so no margin is stated: the exception, line and batch counts say why. */
     readonly isMarginWithheld: boolean;
+    /** The margin is stated and reads high: something used has no price and counts as zero. */
+    readonly isMarginMissingPrices?: boolean | undefined;
     /** Sold lines that drew no costed stock, such as a dish on sale with an empty recipe. */
     readonly uncostedLineCount: number;
     readonly mealRevenueAmount: string;

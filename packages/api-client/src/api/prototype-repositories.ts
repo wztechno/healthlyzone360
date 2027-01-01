@@ -141,6 +141,7 @@ import type {
     ImportUpload,
     RecipeSheetBundle,
     TransferResource,
+    CostAmount,
 } from '../contracts/kitchen-admin.ts';
 import type {
     DietCategory,
@@ -815,6 +816,9 @@ export const apiKitchenAdminRepository: KitchenAdminRepository = {
         _rows: readonly IngredientSuggestionRef[],
     ): Promise<readonly IngredientSuggestionResult[]> {
         return notImplemented(`POST ${BASE}/catalogue/ingredients/confirm-suggestions`);
+    },
+    setIngredientPrice(_ingredientId: IngredientId, _price: CostAmount): Promise<void> {
+        return notImplemented(`PUT ${BASE}/catalogue/ingredients/{ingredient}/price`);
     },
     fillIngredientGaps(): Promise<number> {
         return notImplemented(`POST ${BASE}/catalogue/ingredients/fill-gaps`);

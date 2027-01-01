@@ -6,6 +6,7 @@ import type {
     BranchOperating,
     CreateDeliveryWindowRequest,
     CreateDeliveryZoneRequest,
+    CostAmount,
     CreateIngredientRequest,
     ConfirmIngredientAllergensRequest,
     CreateMealRequest,
@@ -602,6 +603,36 @@ export function useConfirmIngredientSuggestionsMutation(): UseMutationResult<
         // Settled, not succeeded: a later fifty can fail after an earlier one landed. Awaited, so
         // the button stays busy until the list no longer offers the rows it has just confirmed.
         onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.kitchenAdmin.all() }),
+    });
+}
+
+export interface SetIngredientPriceVariables {
+    readonly ingredientId: IngredientId;
+    readonly price: CostAmount;
+}
+
+/**
+ * Type an ingredient's price. Awaits the re-read of that ingredient, so the form never shows the old
+ * price after its Save. Everything costed from it, and the stock it values, re-reads behind it.
+ */
+export function useSetIngredientPriceMutation(): UseMutationResult<
+    void,
+    unknown,
+    SetIngredientPriceVariables
+> {
+    const repositories = useRepositories();
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ ingredientId, price }: SetIngredientPriceVariables) =>
+            repositories.kitchenAdmin.setIngredientPrice(ingredientId, price),
+        onSuccess: async (_saved, { ingredientId }) => {
+            await queryClient.invalidateQueries({
+                queryKey: queryKeys.kitchenAdmin.ingredient(ingredientId),
+            });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.kitchenAdmin.all() });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.kitchenOps.all() });
+        },
     });
 }
 

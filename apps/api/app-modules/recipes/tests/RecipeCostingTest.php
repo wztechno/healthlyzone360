@@ -269,12 +269,14 @@ it('refuses to cost a version whose lines are in two currencies, and names them'
     }
 });
 
-it('reports no currency at all when nothing is costed', function (): void {
+it('states a zero in the kitchen\'s own currency when nothing is costed, and is not complete', function (): void {
     $version = costedVersion($this->kitchen, $this->grams, [['quantity' => '2', 'unit_cost' => null]]);
 
     $computation = $this->costing->computeRecalculated($version);
 
-    expect($computation->currencyCode)->toBeNull()
+    expect($computation->currencyCode)->toBe($this->kitchen->organisation->default_currency_code)
+        ->and($computation->totalInputCostAmount)->toBe('0.000000')
+        ->and($computation->uncostedLineNumbers)->toBe([1])
         ->and($computation->isComplete())->toBeFalse()
 
         // Not "partial": nothing was costed, so there is no half-finished

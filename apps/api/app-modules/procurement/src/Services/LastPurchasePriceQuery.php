@@ -75,7 +75,8 @@ final readonly class LastPurchasePriceQuery
      *     unit_id: string|null,
      *     unit_code: string|null,
      *     unit_price_amount: numeric-string,
-     *     cost_currency_code: string|null
+     *     cost_currency_code: string|null,
+     *     priced_at: string|null
      * }>
      */
     public function perSupplierItem(string $organisationId, string $supplierId, array $stockItemIds): array
@@ -122,6 +123,7 @@ final readonly class LastPurchasePriceQuery
      *     unit_code: string|null,
      *     unit_price_amount: numeric-string,
      *     cost_currency_code: string|null,
+     *     priced_at: string|null,
      *     supplier: array{id: string, code: string, name_en: string}|null
      * }>
      */
@@ -197,6 +199,8 @@ final readonly class LastPurchasePriceQuery
                 'receipt.received_at',
                 'receipt.document_ref',
             ])
+            // When the kitchen learned the price, which a late invoice puts after the delivery.
+            ->selectRaw('coalesce(line.costed_at, line.created_at) as priced_at')
             ->where('receipt.organisation_id', $organisationId)
             ->whereIn('line.stock_item_id', $stockItemIds)
             // An unpriced delivery is quantity history, never a price. Excluded
@@ -230,7 +234,8 @@ final readonly class LastPurchasePriceQuery
      *     unit_id: string|null,
      *     unit_code: string|null,
      *     unit_price_amount: numeric-string,
-     *     cost_currency_code: string|null
+     *     cost_currency_code: string|null,
+     *     priced_at: string|null
      * }
      */
     private function price(array $row): array
@@ -252,6 +257,7 @@ final readonly class LastPurchasePriceQuery
             'unit_code' => $this->text($row['unit_code']),
             'unit_price_amount' => $amount,
             'cost_currency_code' => $this->text($row['cost_currency_code']),
+            'priced_at' => $row['priced_at'] === null ? null : CarbonImmutable::parse((string) $row['priced_at'])->toIso8601String(),
         ];
     }
 
